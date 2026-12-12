@@ -81,6 +81,12 @@ const newConversation = document.querySelector('#new-conversation');
 const conversationHistory = document.querySelector('#conversation-history');
 const conversation = document.querySelector('#conversation');
 const turns = document.querySelector('#turns');
+turns.addEventListener('click', event => {
+  const link = event.target.closest('a[data-workspace-file]');
+  if (!link) return;
+  event.preventDefault();
+  vscode.postMessage({ type: 'openWorkspaceFile', path: link.dataset.workspaceFile });
+});
 const turnTemplate = document.querySelector('#turn-template');
 const welcome = document.querySelector('#welcome');
 const welcomeIcon = document.querySelector('#welcome-icon');

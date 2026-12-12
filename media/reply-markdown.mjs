@@ -3,8 +3,33 @@ import MarkdownIt from '../node_modules/markdown-it/dist/browser/markdown-it.esm
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
 const renderedSources = new WeakMap();
 
-// Web links use VS Code's normal link handling. Other destinations stay as text.
-markdown.validateLink = url => /^https?:\/\//i.test(url) && URL.canParse(url);
+// Local files are opened through the extension host.
+markdown.validateLink = url => (/^https?:\/\//i.test(url) && URL.canParse(url)) || /^\/(?!\/)/.test(url);
+markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+  const token = tokens[index];
+  const href = token.attrGet('href');
+  if (/^\/(?!\/)/.test(href)) {
+    token.attrSet('data-workspace-file', href);
+    token.attrSet('href', '#');
+  }
+  return renderer.renderToken(tokens, index, options);
+};
+
+markdown.block.ruler.before('paragraph', 'browser_status', (state, startLine, endLine, silent) => {
+  const line = state.src.slice(state.bMarks[startLine] + state.tShift[startLine], state.eMarks[startLine]);
+  const match = /^::browser-complete\{title="([^"\r\n]*)"\}\s*$/.exec(line);
+  if (!match) return false;
+  if (!silent) {
+    const open = state.push('paragraph_open', 'p', 1);
+    open.attrSet('class', 'browser-status');
+    const text = state.push('inline', '', 0);
+    text.content = match[1];
+    text.children = [];
+    state.push('paragraph_close', 'p', -1);
+  }
+  state.line = startLine + 1;
+  return true;
+});
 markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
   const alt = renderer.renderInlineAsText(tokens[index].children, options, env);
   return markdown.utils.escapeHtml(alt);

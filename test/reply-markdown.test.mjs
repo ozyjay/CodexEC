@@ -74,3 +74,26 @@ test('Markdown renders web links and text without activating embedded HTML, imag
   assert.match(reply.textContent, /<script>alert\(1\)<\/script>/);
   assert.match(reply.textContent, /Diagram description/);
 });
+
+test('browser status directives render as text and absolute workspace links remain actionable', t => {
+  const { window } = new JSDOM('<div id="reply"></div>');
+  t.after(() => window.close());
+  const reply = window.document.getElementById('reply');
+  renderReply(reply, [
+    '::browser-complete{title="Encountered unavailable browser host"}',
+    '',
+    '[README.md](/Users/example/project/README.md)',
+    '',
+    '`::browser-complete{title="Example"}`',
+    '',
+    '~~~text',
+    '::browser-complete{title="Code example"}',
+    '~~~',
+  ].join('\n'));
+  assert.equal(reply.querySelector('.browser-status').textContent, 'Encountered unavailable browser host');
+  assert.equal(reply.querySelector('a').textContent, 'README.md');
+  assert.equal(reply.querySelector('a').dataset.workspaceFile, '/Users/example/project/README.md');
+  assert.equal(reply.querySelector('a').getAttribute('href'), '#');
+  assert.match(reply.querySelector('code').textContent, /^::browser-complete/);
+  assert.match(reply.querySelector('pre code').textContent, /^::browser-complete/);
+});

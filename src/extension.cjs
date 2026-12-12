@@ -1,6 +1,6 @@
 const vscode = require('vscode');
 const { constants } = require('node:fs');
-const { access, readFile } = require('node:fs/promises');
+const { access, readFile, realpath } = require('node:fs/promises');
 const { homedir } = require('node:os');
 const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
@@ -50,6 +50,20 @@ async function locateCodex() {
     }
   }
   throw new Error('Codex CLI was not found. Install it or set CodexEC: Codex Path.');
+}
+
+async function openWorkspaceFile(file) {
+  const cwd = localWorkspace();
+  if (!cwd || typeof file !== 'string' || !path.isAbsolute(file) || file.includes('\0')) return;
+  try {
+    const root = await realpath(cwd);
+    const destination = await realpath(decodeURIComponent(file));
+    const relative = path.relative(root, destination);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
+    await vscode.window.showTextDocument(vscode.Uri.file(destination));
+  } catch {
+    void vscode.window.showWarningMessage('Could not open this workspace file.');
+  }
 }
 
 async function approve(method, params, item) {
@@ -191,6 +205,9 @@ function activate(context) {
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
+          case 'openWorkspaceFile':
+            void openWorkspaceFile(message.path);
+            break;
           case 'codexSync':
             publish();
             break;
