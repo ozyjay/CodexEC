@@ -1,6 +1,8 @@
 # CodexEC
 
-CodexEC is a planned custom Codex client for VS Code. Its first feature, **Effort Check**, helps you see what your draft is asking Codex to accomplish, what work it implies, and which thinking effort fits.
+CodexEC is a planned VS Code extension with **Chat** and **Codex** modes. Its first feature, **Effort Check**, helps you see what your draft is asking Codex to accomplish, what work it implies, and which thinking effort fits.
+
+Use **Chat** for everyday questions, brainstorming and drafting. Use **Codex** for agent work in the open repository. Both modes share Effort Check.
 
 The design uses one compact control beside the effort selector. Open it for the rationale, apply the suggested setting if it fits, or send with the current setting.
 

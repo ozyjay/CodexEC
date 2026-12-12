@@ -2,6 +2,15 @@
 
 Effort Check helps users refine the purpose of a draft and decide what type and depth of work to ask of Codex. It reassesses the current draft after a short pause in typing.
 
+## Conversation modes
+
+A compact **Chat | Codex** switch in the header keeps the active mode visible while the user writes and sends.
+
+- **Chat** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
+- **Codex** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
+
+Both modes share the same compact disclosure and apply action. Conversation handoff behaviour is an [open decision](architecture.md#open-decisions).
+
 ## Composer
 
 The collapsed control occupies one slot on the existing composer toolbar, beside the thinking effort selector. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. The three states are illustrations. Actual effort labels come from the active model.
@@ -14,6 +23,7 @@ If a missing decision materially changes the work, the disclosure asks one focus
 
 | Draft | Purpose and work | Advice |
 | --- | --- | --- |
+| Compare two ways to explain this concept to a beginner. | In Chat, compare the explanations and judge which fits the audience. | Recommend an effort based on the reasoning the comparison calls for. |
 | Rename the Retry button to Try again in the failed-job dialog. | Adjust a specified label and verify the copy. | Lower effort can fit. |
 | Find out why queue jobs sometimes run twice after a worker restarts. | Trace restart and retry paths and test competing explanations. | Higher effort can fit. |
 | Improve the queue worker. | Establish which outcome the user wants. | Ask whether to prioritise reliability, processing speed or simpler code. |
@@ -21,7 +31,8 @@ If a missing decision materially changes the work, the disclosure asks one focus
 ## Acceptance checks
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the selector and send control. Purpose and work are visible on demand.
-- A changed draft or model makes older advice ineligible for application. Empty drafts hide the chip.
+- The active mode is visible and determines where Send goes. Chat sends a conversational request. Codex sends a workspace agent request.
+- A changed draft, mode or model makes older advice ineligible for application. Empty drafts hide the chip.
 - Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.
 - A clear task gets a recommendation supported by the current model and a brief rationale. Material ambiguity gets one useful question.
 - The chip, details and apply action work with the keyboard. Test light, dark and high-contrast themes.
