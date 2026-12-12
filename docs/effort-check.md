@@ -1,6 +1,6 @@
 # Effort Check UX
 
-Effort Check helps users refine the purpose of a draft and decide what type and depth of work to ask of Codex. It reassesses the current draft after a short pause in typing.
+Effort Check helps users refine the purpose of a draft and decide what type and depth of work to ask of Codex. It can assess the draft after a pause in typing or when the user chooses **Check draft**.
 
 ## Conversation modes
 
@@ -15,9 +15,11 @@ Both modes share the same compact disclosure and apply action. Conversation hand
 
 The collapsed control occupies one slot on the existing composer toolbar, beside the thinking effort selector. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. The three states are illustrations. Actual effort labels come from the active model.
 
+The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. CodexEC remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
+
 Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
 
-If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. For an empty draft or a draft too early to assess, the chip stays hidden.
+If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
 
 ## Examples
 

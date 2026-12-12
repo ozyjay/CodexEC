@@ -107,3 +107,39 @@ test('submits the selected effort while advice is pending and applies only curre
   assert.equal(composer.submit().effort, 'high');
   assert.equal(composer.effort, 'low');
 });
+
+test('on-demand assessment waits for a check and cancels on edits or trigger changes', async t => {
+  const { composer, pending } = delayedAssessment(t);
+  composer.edit(diagnose);
+  composer.configureAssessment('manual');
+  t.mock.timers.tick(1000);
+  assert.equal(pending.length, 0);
+  const check = composer.checkDraft();
+  assert.equal(composer.assessmentState, 'checking');
+  await composer.checkDraft();
+  assert.equal(pending.length, 1);
+
+  const first = pending.shift();
+  composer.edit(rename);
+  assert.equal(first.signal.aborted, true);
+  first.resolve(recommendHigh);
+  await check;
+  assert.equal(composer.advice, null);
+  assert.equal(composer.assessmentState, 'idle');
+  t.mock.timers.tick(1000);
+  assert.equal(pending.length, 0);
+
+  const secondCheck = composer.checkDraft();
+  const second = pending.shift();
+  const revision = composer.revision;
+  composer.configureAssessment('automatic');
+  assert.equal(composer.revision, revision);
+  assert.equal(second.signal.aborted, true);
+  second.resolve(null);
+  await secondCheck;
+  t.mock.timers.tick(450);
+  pending.shift().resolve(assessDraft({ draft: rename, mode: 'codex', model }));
+  await Promise.resolve();
+  assert.equal(composer.advice.effort, 'low');
+  assert.equal(composer.effort, 'medium');
+});

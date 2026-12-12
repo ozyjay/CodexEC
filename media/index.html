@@ -24,7 +24,12 @@
   </div>
   <details class="assessment-settings">
     <summary id="assessment-source">Effort Check · Local</summary>
-    <p id="assessment-description">Use a ChatGPT model to assess your draft in either mode. When enabled, CodexEC sends your current unsent draft after you pause typing and uses your ChatGPT plan.</p>
+    <fieldset class="assessment-trigger">
+      <legend>When to check</legend>
+      <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
+      <label><input type="radio" name="assessment-trigger" value="manual"> On demand</label>
+    </fieldset>
+    <p>When using ChatGPT, CodexEC sends your unsent draft when Effort Check runs and uses your ChatGPT plan.</p>
     <p id="assessment-status" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>
     <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
@@ -42,7 +47,7 @@
     <textarea id="draft" aria-label="Message" rows="3"></textarea>
     <div class="toolbar">
       <select id="effort" aria-label="Thinking effort"></select>
-      <button id="effort-check" class="chip" type="button" aria-expanded="false" aria-controls="effort-details" hidden></button>
+      <button id="effort-check" class="chip" type="button" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
         <h2 id="effort-title" class="effort-title">Effort Check</h2>
         <dl id="effort-summary"></dl>
@@ -58,6 +63,7 @@
     </div>
   </form>
   <p id="status" class="visually-hidden" role="status"></p>
+  <p id="effort-check-status" class="visually-hidden" role="status"></p>
   <template id="turn-template">
     <li class="turn">
       <div class="turn-user">

@@ -25,6 +25,7 @@ const starterDrafts = {
 const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'chat' ? 'chat' : 'codex';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
+const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ...saved.assessmentTriggers };
 let chatEntries = saved.conversations?.chat ?? [];
 let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
 let pendingCodex;
@@ -51,6 +52,8 @@ const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
 const assessmentToggle = document.querySelector('#assessment-toggle');
 const assessmentUsage = document.querySelector('#assessment-usage');
+const triggerInputs = document.querySelectorAll('input[name="assessment-trigger"]');
+const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
 const conversation = document.querySelector('#conversation');
 const turns = document.querySelector('#turns');
@@ -70,6 +73,7 @@ const composer = new Composer({
   model: mode === 'chat' ? chatPreviewModel : disconnectedModel,
   assess: assessCurrentDraft,
   onChange: render,
+  trigger: assessmentTriggers.local,
 });
 if (mode === 'chat') composer.select(selections.chat);
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
@@ -117,6 +121,7 @@ function renderAssessmentSource() {
   const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   assessmentUsage.hidden = !enabled;
+  for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
   const messages = {
     usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
     unavailable: 'ChatGPT could not assess the draft. You can continue with your current effort.',
@@ -128,6 +133,8 @@ function renderAssessmentSource() {
 
 function assessCurrentDraft(context, signal) {
   if (!assessment.enabled) return assessDraft(context);
+  assessmentError = '';
+  renderAssessmentSource();
   if (context.draft.length > 32000 || signal.aborted) return null;
   return new Promise(resolve => {
     const requestId = ++nextRequestId;
@@ -152,24 +159,47 @@ function persist() {
     draft: composer.draft,
     selections: { chat: selections.chat },
     codexSelections: selections.codex,
+    assessmentTriggers,
     conversations: { chat: chatEntries },
   });
 }
 
 function renderAdvice() {
   const { advice } = composer;
+  const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim();
+  const checking = manual && composer.assessmentState === 'checking';
+  const checked = manual && composer.assessmentState === 'noAdvice';
   const chipHadFocus = document.activeElement === chip;
-  chip.hidden = !advice;
+  chip.hidden = !advice && !manual;
+  if (openAdvice && openAdvice !== advice) closeAdvice(false);
+  let text = 'Check draft';
+  let announcement = '';
   if (advice) {
     const label = effortLabels[advice.effort];
-    chip.textContent = advice.question
-      ? 'Clarify goal'
-      : advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
-    chip.title = chip.textContent;
+    text = advice.question ? 'Clarify goal' : advice.effort === composer.effort ? label + ' fits' : 'Suggest ' + label;
+    announcement = text + '.';
+  } else if (checking) {
+    text = 'Checking…';
+    announcement = 'Checking draft.';
+  } else if (checked) {
+    text = 'Check again';
+    announcement = assessmentError ? 'Effort Check could not check the draft.' : 'No effort suggestion for this draft.';
   }
-  if (openAdvice && openAdvice !== advice) closeAdvice(false);
+  if (chip.textContent !== text) chip.textContent = text;
+  chip.title = checked && !assessmentError ? 'No effort suggestion for this draft' : text;
+  if (checking) chip.setAttribute('aria-disabled', 'true');
+  else chip.removeAttribute('aria-disabled');
+  if (advice) {
+    chip.setAttribute('aria-controls', 'effort-details');
+    chip.setAttribute('aria-expanded', String(!!openAdvice));
+  } else {
+    chip.removeAttribute('aria-controls');
+    chip.removeAttribute('aria-expanded');
+  }
   if (openAdvice) apply.hidden = !advice.effort || advice.effort === composer.effort;
-  if (!advice && chipHadFocus) draftField.focus();
+  if (chip.hidden && chipHadFocus) draftField.focus();
+  const statusText = manual ? announcement : '';
+  if (checkStatus.textContent !== statusText) checkStatus.textContent = statusText;
 }
 
 function openDetails() {
@@ -307,8 +337,8 @@ window.addEventListener('message', ({ data }) => {
     assessment = data;
     assessmentError = '';
     if (sourceChanged) {
-      composer.delay = data.enabled ? 1000 : 450;
-      composer.scheduleAssessment();
+      const trigger = assessmentTriggers[data.enabled ? 'chatgpt' : 'local'];
+      composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else renderAssessmentSource();
   } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
     assessmentError = data.error ?? '';
@@ -360,7 +390,19 @@ effortSelect.addEventListener('change', () => {
   }
   persist();
 });
-chip.addEventListener('click', () => openAdvice ? closeAdvice(false) : openDetails());
+for (const input of triggerInputs) {
+  input.addEventListener('change', () => {
+    if (!input.checked) return;
+    assessmentTriggers[assessment.enabled ? 'chatgpt' : 'local'] = input.value;
+    composer.configureAssessment(input.value);
+    persist();
+  });
+}
+chip.addEventListener('click', () => {
+  if (openAdvice) closeAdvice(false);
+  else if (composer.advice) openDetails();
+  else if (composer.assessmentTrigger === 'manual') void composer.checkDraft();
+});
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && openAdvice) {
     event.preventDefault();

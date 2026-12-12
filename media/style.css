@@ -157,6 +157,10 @@ button:disabled { opacity: 0.55; cursor: default; }
 .assessment-settings[open] { padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; }
 .assessment-settings p { margin-top: 5px; overflow-wrap: anywhere; }
 .assessment-settings p:empty { display: none; }
+.assessment-trigger { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 9px 0 0; padding: 0; border: 0; }
+.assessment-trigger legend { margin-bottom: 3px; padding: 0; font-weight: 600; }
+.assessment-trigger label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.assessment-trigger input { margin: 0; accent-color: var(--accent); }
 #assessment-toggle, #assessment-usage { margin-top: 7px; }
 
 main {
@@ -406,6 +410,8 @@ select {
 .chip[aria-expanded="true"], .chip:hover:enabled {
   background: color-mix(in srgb, var(--accent) 16%, var(--surface));
 }
+
+.chip[aria-disabled="true"] { cursor: wait; }
 
 .primary {
   background: var(--vscode-button-background, Highlight);
