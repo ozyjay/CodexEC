@@ -1,3 +1,4 @@
+import { HandoverView } from './handover.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
 import { effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
@@ -102,10 +103,25 @@ let renderedModel;
 let renderedMode;
 let renderedConversation;
 
+const handover = new HandoverView({
+  post: message => vscode.postMessage(message),
+  switchMode(nextMode, draft) {
+    if (draft && !composer.draft.trim()) {
+      draftField.value = draft;
+      composer.edit(draft);
+    }
+    if (nextMode === composer.mode) composer.scheduleAssessment();
+    else switchMode(nextMode);
+    persist();
+    draftField.focus();
+  },
+  invalidate: () => composer.scheduleAssessment(),
+});
+
 const composer = new Composer({
   mode,
   model: disconnectedModel,
-  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger, assessment.enabled),
+  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger, assessment.enabled, handover.attachment),
   onChange: render,
   trigger: assessmentTriggers.local,
 });
@@ -114,6 +130,7 @@ composer.edit(draftField.value);
 renderConversation();
 
 function render() {
+  handover.render(composer.mode, assessment.chatModel, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
@@ -198,13 +215,14 @@ function renderAssessmentSource() {
 
 function checkedModelLabel() {
   if (!checks.result) return '';
-  const { responseModel, requestedModel, contextTurns } = checks.result;
+  const { responseModel, requestedModel, contextTurns, contextSource } = checks.result;
   const model = responseModel === requestedModel.id ? requestedModel.name : responseModel;
   const attribution = model ? 'Checked by ' + model : 'Model used unavailable';
   const request = responseModel !== requestedModel.id ? ' · Requested ' + requestedModel.name : '';
-  const context = contextTurns === undefined ? '' : contextTurns === 0 ? ' · Draft only'
+  const context = contextTurns === undefined || (!contextTurns && contextSource) ? '' : contextTurns === 0 ? ' · Draft only'
     : ' · ' + contextTurns + (contextTurns === 1 ? ' recent turn' : ' recent turns');
-  return attribution + request + context;
+  return attribution + request + context +
+    (contextSource ? ' · Context from ' + (contextSource === 'chat' ? 'Chat' : 'Codex') : '');
 }
 
 function persist() {
@@ -263,7 +281,8 @@ function openDetails() {
   openAdvice = composer.advice;
   if (!openAdvice) return;
   summary.replaceChildren();
-  effortModelUsed.textContent = assessment.enabled ? checkedModelLabel() : 'Checked using local rules';
+  effortModelUsed.textContent = assessment.enabled ? checkedModelLabel()
+    : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';
   effortModelUsed.hidden = !effortModelUsed.textContent;
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
@@ -333,6 +352,7 @@ function renderConversation() {
   const isCodex = composer.mode === 'codex';
   const session = isCodex ? codex : chat;
   const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
+  handover.turns(session.entries);
   const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
   const modeChanged = renderedMode !== composer.mode;
   const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
@@ -369,6 +389,7 @@ function renderConversation() {
       item = turnTemplate.content.firstElementChild.cloneNode(true);
       turns.append(item);
     }
+    handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
     const draft = item.querySelector('.turn-draft');
     if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
     item.dataset.status = entry.status ?? '';
@@ -425,7 +446,10 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
-  if (data?.type === 'assessmentState') {
+  if (data?.type?.startsWith('handover')) {
+    handover.receive(data);
+    render();
+  } else if (data?.type === 'assessmentState') {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId;
     if (data.automaticModel !== assessment.automaticModel ||
         JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions)) {
@@ -456,7 +480,7 @@ window.addEventListener('message', ({ data }) => {
     const historyChanged = codex.historyRevision !== data.historyRevision;
     if (!modelChanged) data.model = codex.model;
     codex = data;
-    if (composer.mode !== 'codex') return;
+    if (composer.mode !== 'codex') return render();
     if (modelChanged) useMode('codex');
     else if (assessment.enabled && historyChanged) composer.scheduleAssessment();
     else render();
@@ -464,7 +488,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'chatState') {
     const historyChanged = chat.historyRevision !== data.historyRevision;
     chat = data;
-    if (composer.mode !== 'chat') return;
+    if (composer.mode !== 'chat') return render();
     if (assessment.enabled && historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
@@ -472,6 +496,10 @@ window.addEventListener('message', ({ data }) => {
     const submission = pendingSubmission;
     pendingSubmission = undefined;
     if (data.accepted) {
+      if (submission.attachmentId && handover.attachment?.id === submission.attachmentId) {
+        handover.attachment = undefined;
+        composer.scheduleAssessment();
+      }
       composer.acceptSubmission(submission);
       if (draftField.value !== composer.draft) draftField.value = composer.draft;
       persist();
@@ -482,15 +510,19 @@ window.addEventListener('message', ({ data }) => {
   }
 });
 
+function switchMode(nextMode) {
+  useMode(nextMode);
+  persist();
+  if (nextMode === 'codex') connect();
+  else if (!assessment.chatModel) vscode.postMessage({ type: 'chatRestore' });
+  renderConversation();
+}
+
 for (const input of modeInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
-    const nextMode = input.value;
-    useMode(nextMode);
-    persist();
-    if (nextMode === 'codex') connect();
-    else if (!assessment.chatModel) vscode.postMessage({ type: 'chatRestore' });
-    renderConversation();
+    handover.remove();
+    switchMode(input.value);
   });
 }
 
@@ -541,10 +573,11 @@ apply.addEventListener('click', () => {
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
   if (send.disabled || send.hidden) return;
-  pendingSubmission = { requestId: ++nextRequestId, ...composer.prepareSubmission() };
+  pendingSubmission = { requestId: ++nextRequestId, attachmentId: handover.attachment?.id, ...composer.prepareSubmission() };
   const { turn, requestId } = pendingSubmission;
   vscode.postMessage({
     type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
+    ...(pendingSubmission.attachmentId && { attachmentId: pendingSubmission.attachmentId }),
     ...(turn.mode === 'codex' ? { modelId: composer.model.id } : {}),
     requestId,
     draft: turn.draft,
@@ -553,6 +586,7 @@ composerForm.addEventListener('submit', event => {
   render();
 });
 newConversation.addEventListener('click', () => {
+  handover.remove();
   if (composer.mode === 'codex') vscode.postMessage({ type: 'codexNew' });
   else {
     legacyChatEntries = [];
@@ -592,6 +626,7 @@ assessmentModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'assessmentModel', id: assessmentModelSelect.value });
 });
+handover.request('sync');
 vscode.postMessage({ type: 'assessmentSync' });
 vscode.postMessage({ type: 'codexSync' });
 vscode.postMessage({ type: 'chatSync' });

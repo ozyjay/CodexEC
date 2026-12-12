@@ -304,3 +304,64 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   assert.match(element('codex-notice').textContent, /missing unavailable/);
   assert.equal(picker.options[0].disabled, false);
 });
+
+test('handover preview, generation, editing, removal and switching invalidate stale checks', async t => {
+  const { messages, receive, element, edit, astra, sol } = await openSidebar(t);
+  const panel = element('handover');
+  panel.showModal = () => { panel.open = true; };
+  panel.close = () => { panel.open = false; panel.onclose(); };
+  receive({ type: 'chatState', entries: [{ status: 'completed', draft: 'Design', reply: 'A ledger' }] });
+  receive({ type: 'codexState', model: sol, entries: [], busy: false });
+  edit('Implement it');
+  element('continue').click();
+  assert.equal(messages.at(-1).action, 'continue');
+  const preview = {
+    type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
+    options: [{ label: 'Here', value: 'current', position: 1 }],
+    items: Array.from({ length: 11 }, (_, index) => ({ index, text: 'User\nDraft ' + index })),
+    sourceLimit: 24000, briefLimit: 6000,
+  };
+  receive(preview);
+  assert.equal(document.querySelectorAll('#exchanges input:checked').length, 8);
+  assert.equal(element('attach-context').disabled, true);
+  assert.equal(messages.at(-1).action, 'continue');
+  element('generate-brief').click();
+  const generate = messages.at(-1);
+  assert.equal(generate.modelId, astra.id);
+  assert.deepEqual(generate.indices, [3, 4, 5, 6, 7, 8, 9, 10]);
+  receive({ type: 'handoverBrief', token: 'token', requestId: generate.requestId, brief: 'Generated' });
+  element('brief').value = 'Edited';
+  element('attach-context').click();
+  assert.equal(messages.at(-1).brief, 'Edited');
+  const attachment = { id: 'approved', source: 'chat', text: 'Edited', format: 'brief' };
+  receive({ type: 'handoverAttached', mode: 'codex', attachment });
+  assert.equal(element('draft').value, 'Implement it');
+  assert.equal(element('attachment').hidden, false);
+  assert.ok(!messages.some(m => m.type === 'codexSend'));
+  const chip = element('effort-check');
+  chip.click();
+  const check = messages.at(-1);
+  assert.equal(check.attachmentId, 'approved');
+  element('review-context').click();
+  assert.equal(element('brief').value, 'Edited');
+  element('brief').value = 'Corrected';
+  element('attach-context').click();
+  assert.equal(messages.at(-1).action, 'edit');
+  receive({ type: 'handoverAttached', mode: 'codex', attachment: { ...attachment, id: 'corrected' } });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: check.requestId });
+  receive({ type: 'assessmentResult', requestId: check.requestId, result: { advice: { effort: 'high' } } });
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
+  receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId, result: {
+    advice: { effort: 'high' }, requestedModel: astra, responseModel: astra.id, contextSource: 'chat', contextTurns: 0,
+  } });
+  await Promise.resolve();
+  chip.click();
+  assert.match(element('effort-model-used').textContent, /Context from Chat/);
+  element('remove-context').click();
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(element('attachment').hidden, true);
+  element('send').click();
+  assert.equal(messages.at(-1).attachmentId, undefined);
+  assert.equal(messages.at(-1).draft, 'Implement it');
+});

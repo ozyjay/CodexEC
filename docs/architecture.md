@@ -17,6 +17,14 @@ CodexEC is a desktop VS Code extension with a shared chat view for general conve
 
 Chat and Codex conversations are saved in VS Code workspace state with separate histories and active conversations. A saved Chat conversation restores its completed turns for follow-ups. A saved Codex conversation retains the App Server thread ID and resumes it before submitting a follow-up. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 
+## Linked conversations
+
+The mode switch returns to the destination mode's active history without transferring messages. Explicit handover uses a workspace-scoped link between stable Chat and Codex record IDs. Each link stores independent positions in the two append-only histories. The position advances past the highest selected exchange on successful completion. Earlier exchanges remain selectable. Existing archives require no migration.
+
+The extension host assembles previews from completed user and assistant text. A selection token and conversation revisions bind an attachment to the reviewed histories. The webview submits an attachment ID. The host validates it and includes the approved snapshot as labelled reference material in the next turn. The original draft remains separate. Chat reconstructs the attachment from the saved turn, while Codex resumes its thread. Further handovers exclude the attachment field and tool activity.
+
+Link creation and replacement take effect after completion. Rejected submissions retain pending context. Failed or interrupted entries keep a reviewable snapshot for retry. Unlinking deletes only the relationship. Linking never schedules background model calls.
+
 ## Draft assessment
 
 Treat assessment as separate from a user-sent turn. Its inputs are the current draft, the active mode, any expressly attached context and the active model's allowed efforts. For model-based assessment, the extension host also supplies up to four completed user and assistant exchanges from that mode's current conversation. Each message excerpt is capped at 1,000 characters. Its result is either a purpose, work summary, supported effort and short rationale, or a focused question when the purpose needs clarification. Incomplete drafts can produce no result.
@@ -27,5 +35,4 @@ Local rules run by default. In each extension host, the user can enable ChatGPT 
 
 ## Open decisions
 
-- Whether switching modes continues the current conversation or starts a thread in the destination mode. If it starts a thread, decide what context the user can carry over.
 - How to locate the Codex CLI and which versions and host environments the first release supports.

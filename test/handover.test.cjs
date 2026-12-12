@@ -1,0 +1,214 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { Handover } = require('../src/handover.cjs');
+const { ConversationStore } = require('../src/conversation-store.cjs');
+const { ChatSession } = require('../src/chat-session.cjs');
+const { CodexSession } = require('../src/codex-session.cjs');
+const { ChatGptConnection } = require('../src/chatgpt-assessment.cjs');
+
+const completed = (draft, reply) => ({ draft, reply, status: 'completed' });
+const finish = () => new Promise(resolve => setImmediate(resolve));
+
+function fixture(values = new Map()) {
+  const storage = {
+    get(key) { return structuredClone(values.get(key)); },
+    async update(key, value) { values.set(key, structuredClone(value)); },
+  };
+  const messages = [], calls = [];
+  const stores = Object.fromEntries(['chat', 'codex'].map(mode =>
+    [mode, new ConversationStore(storage, mode, assert.fail)]));
+  const model = { id: 'example', efforts: ['low'] };
+  const chat = new ChatSession({
+    chatModel: model,
+    async reply(model, history) { calls.push(history); return 'Review complete'; },
+  }, () => {}, record => service.save('chat', record));
+  const codex = new CodexSession({
+    canUseWorkspace: () => true, onChange() {}, onSave: record => service.save('codex', record),
+  });
+  codex.model = model;
+  codex.server = { async request(method, params) {
+    if (method === 'thread/start') return { thread: { id: 'thread' } };
+    if (method === 'thread/resume') return {};
+    calls.push(params);
+    return { turn: { status: 'completed', items: [{ id: 'reply', type: 'agentMessage', text: 'Built the schema' }] } };
+  } };
+  const sessions = { chat, codex };
+  const service = new Handover(storage, stores, sessions, assert.fail);
+  service.post = data => messages.push(data);
+  if (!stores.chat.current()) stores.chat.save({ entries: [
+    completed('Design a tracker', 'Use a ledger'),
+    { draft: 'private', reply: 'partial', status: 'interrupted' },
+    { ...completed('Choose storage', 'Use SQLite'), activities: [{ command: 'private' }],
+      attachment: { text: 'private' } },
+  ] });
+  for (const mode of ['chat', 'codex']) sessions[mode].restoreConversation(stores[mode].current());
+  const select = (mode, action = 'continue', index) => {
+    service.review(mode, action, index);
+    const { token, items, options } = messages.at(-1);
+    return { mode, token, destination: options[0].value, indices: items.map(e => e.index), format: 'original' };
+  };
+  const send = (mode, draft) => service.send(mode, { draft, effort: 'low', attachmentId: service.pending?.id });
+  return { values, service, stores, messages, calls, chat, codex, select, send };
+}
+
+test('Chat → Codex → Chat restores links, separates positions and excludes previous payloads', async () => {
+  const f = fixture();
+  const selection = f.select('chat');
+  assert.deepEqual(selection.indices, [0, 2]);
+  assert.ok(!JSON.stringify(f.messages).includes('private'));
+  f.service.attach(selection);
+  assert.equal(f.service.state('chat'), null);
+  const id = f.service.pending.id;
+  assert.equal(f.service.send('codex', { attachmentId: id, draft: 'Go', effort: 'high' }), false);
+  assert.equal(f.service.pending.id, id);
+  assert.ok(f.send('codex', 'Implement it'));
+  assert.equal(f.service.pending, undefined);
+  assert.equal(f.service.links.length, 0);
+  await finish();
+  assert.match(f.calls[0].input[0].text, /Use SQLite/);
+  assert.equal(f.codex.entries[0].draft, 'Implement it');
+  assert.equal(f.service.links[0].chatPosition, 3);
+  assert.equal(f.service.links[0].codexPosition, 0);
+  const g = fixture(f.values);
+  assert.equal(g.service.state('chat').updates, 1);
+  const reverse = g.select('chat', 'updates');
+  assert.doesNotMatch(JSON.stringify(g.messages.at(-1)), /SQLite/);
+  g.service.attach({ ...reverse, format: 'brief', brief: 'Schema built.' });
+  assert.ok(g.send('chat', 'Review it'));
+  await finish();
+  assert.match(g.calls[0].at(-1).content, /Schema built/);
+  assert.equal(g.service.links[0].chatPosition, 3);
+  assert.equal(g.service.links[0].codexPosition, 1);
+  assert.equal(g.service.state('codex').updates, 1);
+  const h = fixture(g.values);
+  h.send('chat', 'What next?');
+  await finish();
+  assert.equal(h.calls[0].filter(e => e.content.includes('Schema built')).length, 1);
+  await h.service.handle({ mode: 'chat', action: 'unlink', linkId: h.service.links[0].id });
+  assert.equal(fixture(g.values).service.links.length, 0);
+  assert.equal(h.chat.entries[3].attachment.text, 'Schema built.');
+});
+
+test('replacement requires approval and failed handovers are recoverable without moving positions', async () => {
+  const f = fixture();
+  f.service.attach(f.select('chat'));
+  f.send('codex', 'First');
+  await finish();
+  const first = f.service.links[0];
+  const selection = { ...f.select('chat'), destination: 'new' };
+  assert.throws(() => f.service.attach(selection), /replacement/);
+  f.service.attach({ ...selection, replace: true });
+  f.codex.server.request = async () => { throw new Error('Offline'); };
+  f.send('codex', 'Retry this');
+  await finish();
+  assert.deepEqual(f.service.links, [first]);
+  const g = fixture(f.values);
+  assert.equal(g.codex.entries[0].status, 'failed');
+  g.service.attach({ ...g.select('codex', 'retry', 0), replace: true });
+  assert.equal(g.messages.at(-1).draft, 'Retry this');
+  g.send('codex', 'Try again');
+  await finish();
+  assert.equal(g.service.links.length, 1);
+  assert.notEqual(g.service.links[0].id, first.id);
+  assert.equal(g.stores.codex.list().length, 2);
+});
+
+test('oversized selections, obsolete previews and stale or removed attachment IDs cannot send', async () => {
+  const f = fixture();
+  const selection = f.select('chat');
+  assert.throws(() => f.service.attach({ ...selection, indices: [1] }), /24,000/);
+  assert.throws(() => f.service.attach({ ...selection, format: 'brief', brief: 'a'.repeat(6001) }), /6,000/);
+  f.service.attach({ ...selection, format: 'brief', brief: 'First' });
+  const id = f.service.pending.id;
+  await f.service.handle({ mode: 'codex', action: 'edit', id, brief: 'Updated' });
+  assert.equal(f.service.attachment('codex', id), undefined);
+  assert.equal(f.service.pending.text, 'Updated');
+  const edited = f.service.pending.id;
+  f.service.changed();
+  assert.equal(f.messages.at(-1).stale, true);
+  assert.equal(f.service.send('codex', { draft: 'Go', effort: 'low', attachmentId: edited }), false);
+  assert.throws(() => f.service.attach(selection), /changed/);
+  f.stores.chat.save({ entries: [completed('a', 'b'.repeat(24000))] });
+  assert.throws(() => f.service.attach(f.select('chat')), /24,000/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('generation is explicit, selected only and ignores a late result after cancellation', async () => {
+  const f = fixture();
+  let resolve, signal;
+  const connection = { chatModel: { id: 'selected' }, brief(text, abortSignal) {
+    assert.match(text, /SQLite/);
+    assert.doesNotMatch(text, /ledger/);
+    signal = abortSignal;
+    return new Promise(done => { resolve = done; });
+  } };
+  const selection = f.select('chat');
+  assert.equal(signal, undefined);
+  const generating = f.service.generate({ ...selection, indices: [2], modelId: 'selected' }, connection);
+  f.service.clear();
+  assert.equal(signal.aborted, true);
+  resolve('Stale');
+  await generating;
+  assert.equal(f.messages.length, 1);
+});
+
+test('ChatGPT brief and assessment use distinct requests with explicit handover attribution', async () => {
+  const connection = new ChatGptConnection({}, () => {});
+  const requests = [];
+  connection.chatModel = { id: 'reply' };
+  connection.model = { id: 'checker' };
+  connection.assessmentEnabled = true;
+  connection.withClient = (signal, timeout, run) => run({ responses: {
+    async *create(params) {
+      requests.push(params);
+      const text = params.model === 'reply' ? 'A brief' : '{"kind":"none"}';
+      yield { type: 'response.completed', response: {
+        model: params.model, output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+      } };
+    },
+  } }, signal);
+  const signal = new AbortController().signal;
+  const text = await connection.brief('Chosen exchange', signal);
+  const handover = { source: 'chat', text };
+  const result = await connection.assess({ mode: 'codex', draft: 'Build it', handover, allowedEfforts: ['low'] }, signal);
+  assert.equal(result.contextSource, 'chat');
+  assert.deepEqual(requests.map(r => r.model), ['reply', 'checker']);
+  assert.ok(requests.every(r => r.store === false && !r.tools));
+  assert.deepEqual(JSON.parse(requests[1].input[0].content).handover, handover);
+});
+
+test('ordinary switches stay independent and linked actions can reach the archived counterpart', async () => {
+  const f = fixture();
+  f.service.attach(f.select('chat'));
+  f.send('codex', 'First');
+  await finish();
+  const link = f.service.links[0];
+  f.stores.codex.startNew();
+  f.codex.newConversation();
+  f.service.changed();
+  f.send('codex', 'Independent task');
+  await finish();
+  assert.equal(f.calls.at(-1).input[0].text, 'Independent task');
+  assert.equal(f.service.state('codex'), null);
+  f.select('chat');
+  assert.equal(f.messages.at(-1).options[0].value, 'current');
+  await f.service.handle({ action: 'share', mode: 'chat', linkId: link.id });
+  assert.equal(f.messages.at(-1).options[0].value, 'linked');
+  assert.equal(f.messages.at(-1).options[0].position, 3);
+  f.service.clear();
+  await f.service.handle({ action: 'open', mode: 'chat', linkId: link.id });
+  assert.equal(f.stores.codex.activeId, link.codex);
+  assert.equal(f.codex.entries[0].draft, 'First');
+  assert.equal(f.service.pending, undefined);
+});
+
+test('source or destination revision changes block stale selection and submission', () => {
+  const f = fixture();
+  const selection = f.select('chat');
+  f.chat.historyRevision++;
+  assert.throws(() => f.service.attach(selection), /changed/);
+  f.service.attach(f.select('chat'));
+  f.codex.conversationRevision++;
+  assert.equal(f.send('codex', 'Stale'), false);
+  assert.equal(f.codex.entries.length, 0);
+});

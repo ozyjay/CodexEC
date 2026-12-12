@@ -1,3 +1,4 @@
+const { turnText } = require('./handover.cjs');
 const { AppServer } = require('./app-server.cjs');
 const path = require('node:path');
 const { realpath } = require('node:fs/promises');
@@ -156,7 +157,7 @@ class CodexSession {
     return true;
   }
 
-  send(draft, effort) {
+  send(draft, effort, attachment) {
     if (this.active || !this.model || !this.canUseWorkspace(this.cwd)) return false;
     const validEffort = this.model.efforts.length ? this.model.efforts.includes(effort) : effort === '';
     if (!validEffort) return false;
@@ -165,14 +166,14 @@ class CodexSession {
       this.onChange();
       return false;
     }
-    const entry = { draft, effort, reply: '', status: 'inProgress', error: '', activities: [] };
+    const entry = { draft, effort, ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
     const active = { entry, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
     this.error = '';
     this.onChange();
-    void this.runTurn(active, draft, effort);
+    void this.runTurn(active, turnText(entry), effort);
     return true;
   }
 

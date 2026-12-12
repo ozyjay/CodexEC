@@ -160,3 +160,18 @@ test('a late acceptance preserves a suggestion applied to the next draft', async
   assert.equal(composer.effort, 'high');
   assert.equal(composer.preferredEffort, 'medium');
 });
+
+test('local checks use a single attached task for a short follow-up without sending the brief', async () => {
+  const { AssessmentController } = await import('../media/assessment-controller.mjs');
+  const sent = [];
+  const checks = new AssessmentController(message => sent.push(message));
+  const assess = (draft, text, format = 'brief') => checks.assess({ draft, mode: 'codex', model },
+    new AbortController().signal, 'manual', false, { format, text, source: 'chat' });
+  assert.equal(assess('Go ahead', rename).effort, 'low');
+  assert.equal(checks.result.contextSource, 'chat');
+  assert.equal(assess('Implement it.', diagnose).effort, 'high');
+  assert.equal(assess('Go ahead', rename + '\n' + diagnose), null);
+  assert.equal(assess('Go ahead', rename, 'original'), null);
+  assert.equal(assess(diagnose, rename).effort, 'high');
+  assert.ok(sent.every(m => m.type === 'assessmentLocal' && !m.text && !m.draft));
+});

@@ -58,11 +58,22 @@
       Effort Check model
       <select id="assessment-model"></select>
     </label>
-    <p>When Effort Check uses ChatGPT, it sends your unsent draft and excerpts from up to four completed turns in this conversation. Checks use your ChatGPT plan.</p>
+    <p>ChatGPT checks send your draft, any attached context and excerpts from up to four completed turns. Checks use your ChatGPT plan.</p>
     <p id="assessment-status" role="status"></p>
     <p id="assessment-model-used" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>
     <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
+  </details>
+  <details id="linked" hidden>
+    <summary></summary>
+    <p id="linked-title"></p>
+    <div class="handover-actions">
+      <button data-link="updates">Review updates</button>
+      <button data-link="share">Share updates</button>
+      <button data-link="open">Open linked conversation</button>
+      <button data-link="shared">Review shared context</button>
+      <button data-link="unlink">Unlink conversations</button>
+    </div>
   </details>
   <main id="conversation" aria-label="Conversation">
     <div class="welcome" id="welcome">
@@ -72,8 +83,14 @@
       <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
     </div>
     <ol id="turns"></ol>
+    <button id="continue" hidden></button>
   </main>
+  <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
+    <div id="attachment" hidden>
+      <button type="button" id="review-context"></button>
+      <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
+    </div>
     <textarea id="draft" aria-label="Message" rows="3"></textarea>
     <div class="toolbar">
       <select id="effort" aria-label="Thinking effort" hidden></select>
@@ -100,6 +117,7 @@
     <li class="turn">
       <div class="turn-user">
         <p class="turn-text turn-draft"></p>
+        <details class="turn-context" hidden><summary></summary><p></p></details>
       </div>
       <div class="turn-output">
         <p class="turn-meta"></p>
@@ -110,9 +128,42 @@
         <div class="turn-reply" hidden></div>
         <p class="turn-error" hidden></p>
         <button class="restore-draft" type="button" hidden>Restore draft</button>
+        <button class="retry-context" type="button" hidden>Review and retry with context</button>
       </div>
     </li>
   </template>
+  <dialog id="handover" aria-labelledby="handover-title">
+    <h2 id="handover-title"></h2>
+    <section id="handover-selection">
+      <label class="model-field">Destination<select id="destination"></select></label>
+      <label id="replace-link" hidden><input type="checkbox"> Replace existing links after a successful reply</label>
+      <h3>Choose exchanges</h3>
+      <div id="exchanges"></div>
+      <p id="selection-count" role="status"></p>
+      <label class="model-field">Transfer as
+        <select id="context-format">
+          <option value="brief">Editable brief</option>
+          <option value="original">Original messages</option>
+        </select>
+      </label>
+      <div id="generation">
+        <p id="generation-info"></p>
+        <button id="connect-brief" hidden>Connect to ChatGPT</button>
+        <button id="generate-brief">Generate brief with ChatGPT</button>
+      </div>
+    </section>
+    <label id="brief-field" class="model-field">Project brief
+      <textarea id="brief" rows="8" placeholder="Write your own brief or generate one above."></textarea>
+      <span id="brief-count"></span>
+    </label>
+    <div id="context-preview"></div>
+    <p id="context-disclosure">Only Send submits your message. ChatGPT Effort Check includes attached context and may check automatically before you send.</p>
+    <p id="handover-error" role="alert"></p>
+    <div class="handover-actions">
+      <button id="cancel-handover">Cancel</button>
+      <button id="attach-context" class="primary">Continue</button>
+    </div>
+  </dialog>
   <script type="module" src="view.mjs"></script>
 </body>
 </html>

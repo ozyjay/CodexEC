@@ -6,13 +6,21 @@ export class AssessmentController {
     this.nextRequestId = nextRequestId;
   }
 
-  assess(context, signal, trigger, remote) {
+  assess(context, signal, trigger, remote, attachment) {
     this.error = '';
     this.result = undefined;
     const { draft, mode } = context;
     if (signal.aborted) return null;
     if (!remote) {
-      const advice = assessDraft(context);
+      let advice = assessDraft(context);
+      // Only substitute a single, explicit task for a short reference. A transcript
+      // can contain competing proposals that local rules cannot disambiguate.
+      if (!advice && attachment?.format === 'brief' &&
+          /^(?:please )?(?:go ahead|do (?:it|that)|implement (?:it|this|that))[.!]?$/i.test(draft.trim()) &&
+          /^[^\n.!?]{1,300}[.!?]?$/.test(attachment.text.trim())) {
+        advice = assessDraft({ ...context, draft: attachment.text });
+        if (advice) this.result = { contextSource: attachment.source };
+      }
       this.postMessage({
         type: 'assessmentLocal', mode, trigger,
         outcome: advice?.question ? 'clarification' : advice ? 'recommendation' : 'no-suggestion',
@@ -42,7 +50,8 @@ export class AssessmentController {
       }, 50000);
       signal.addEventListener('abort', abort, { once: true });
       this.pending = { requestId, finish };
-      this.postMessage({ type: 'assessmentRequest', requestId, draft, mode, trigger });
+      this.postMessage({ type: 'assessmentRequest', requestId, draft, mode, trigger,
+        ...(attachment && { attachmentId: attachment.id }) });
     });
   }
 

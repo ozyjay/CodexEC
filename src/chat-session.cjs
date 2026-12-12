@@ -1,3 +1,4 @@
+const { turnText } = require('./handover.cjs');
 const { isUsageLimit } = require('./chatgpt-assessment.cjs');
 
 class ChatSession {
@@ -21,17 +22,17 @@ class ChatSession {
     };
   }
 
-  send(draft, effort) {
+  send(draft, effort, attachment) {
     const model = this.connection.chatModel;
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
 
     const history = this.entries.filter(entry => entry.status === 'completed').flatMap(entry => [
-      { role: 'user', content: entry.draft },
+      { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
     ]);
-    history.push({ role: 'user', content: draft });
-    const entry = { draft, effort, reply: '', status: 'inProgress', error: '' };
+    history.push({ role: 'user', content: turnText({ draft, attachment }) });
+    const entry = { draft, effort, ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '' };
     const controller = new AbortController();
     this.active = controller;
     this.entries.push(entry);

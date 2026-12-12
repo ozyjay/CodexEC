@@ -527,3 +527,48 @@ select {
     background: ButtonText;
   }
 }
+
+#linked, #handover-notice {
+  margin: 6px var(--gutter);
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+#linked { max-height: 25vh; overflow: auto; }
+#linked summary, #continue, #review-context { color: var(--accent); }
+#linked summary, .turn-context summary, #exchanges summary { cursor: pointer; }
+#continue { margin: 12px 0 0 auto; background: var(--accent-surface); border-color: var(--accent-line); }
+#continue::after { content: ' →'; }
+#attachment { display: flex; gap: 4px; }
+#review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
+#remove-context { flex: 0 0 29px; font-size: 16px; }
+#handover {
+  width: min(480px, calc(100% - 12px));
+  max-height: 94vh;
+  padding: 13px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+#handover::backdrop { background: rgb(0 0 0 / 42%); }
+#handover h2 { font-size: 1.12em; margin: 0 0 10px; }
+#handover h3 { font-size: 1em; margin: 14px 0 6px; }
+#handover p, #linked p { margin: 7px 0; }
+#handover p:empty { display: none; }
+#exchanges { max-height: 28vh; overflow: auto; border-block: 1px solid var(--line); }
+.exchange { display: flex; align-items: baseline; gap: 5px; padding: 6px 0; }
+.exchange input { margin: 0; accent-color: var(--accent); }
+.exchange details { flex: 1; min-width: 0; }
+.turn-context { margin-top: 6px; text-align: left; }
+.turn-context p, #context-preview p, .exchange p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-context p { max-height: 32vh; overflow: auto; }
+#brief { border: 1px solid var(--line); background: var(--input); font-weight: 400; }
+#brief:focus { border-color: var(--focus); }
+#selection-count, #brief-count, #context-disclosure, #generation-info {
+  color: var(--muted); font-size: 0.93em; font-weight: 400;
+}
+#replace-link { display: block; margin-top: 8px; }
+#handover-error, #handover [data-invalid="true"] { color: var(--vscode-errorForeground, var(--text)); }
+.handover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#handover > .handover-actions { margin-top: 12px; justify-content: flex-end; }

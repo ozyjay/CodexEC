@@ -8,6 +8,7 @@ const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
+const { Handover } = require('./handover.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
@@ -106,7 +107,7 @@ function activate(context) {
     canUseWorkspace: cwd => vscode.workspace.isTrusted && localWorkspace() === cwd,
     version: context.extension.packageJSON.version,
     onChange: publish,
-    onSave: record => codexStore.save(record),
+    onSave: record => handover.save('codex', record),
     approve,
   });
   const auth = new ChatGptAuth({
@@ -119,7 +120,9 @@ function activate(context) {
     chatModelPreference: context.globalState.get(chatModelKey, ''),
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
-    record => chatStore.save(record));
+    record => handover.save('chat', record));
+  const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
+    { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
@@ -140,7 +143,10 @@ function activate(context) {
     const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
     if (!picked || target.active || picked.id === store.activeId) return;
     const record = store.open(picked.id);
-    if (record) target.restoreConversation(record);
+    if (record) {
+      target.restoreConversation(record);
+      handover.changed();
+    }
   }
 
   const provider = {
@@ -148,6 +154,7 @@ function activate(context) {
       currentView = view;
       const { webview } = view;
       webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
+      handover.post = data => void webview.postMessage(data);
       let pendingAssessment;
       function cancelAssessment(reason) {
         if (!pendingAssessment) return;
@@ -161,6 +168,10 @@ function activate(context) {
         const { requestId, draft, mode, trigger } = message;
         if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
             draft.length > 32000 || !assessmentModes.includes(mode)) return;
+        const attachment = handover.attachment(mode, message.attachmentId);
+        if (message.attachmentId && !attachment) {
+          return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
+        }
         cancelAssessment('superseded');
         const controller = new AbortController();
         const started = Date.now();
@@ -183,7 +194,9 @@ function activate(context) {
           contextTurns: history.length,
         });
         try {
-          const result = await assessment.assess({ draft, mode, allowedEfforts, history }, signal);
+          const result = await assessment.assess({ draft, mode, allowedEfforts, history,
+            ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
+          }, signal);
           timeout.throwIfAborted();
           if (controller.signal.aborted) return;
           if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
@@ -207,6 +220,9 @@ function activate(context) {
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
+          case 'handover':
+            void handover.handle(message, assessment);
+            break;
           case 'openWorkspaceFile':
             void openWorkspaceFile(message.path);
             break;
@@ -249,7 +265,7 @@ function activate(context) {
                 typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
             const target = message.type === 'chatSend' ? chat : session;
             const accepted = (target === chat || message.modelId === session.model?.id) &&
-              target.send(message.draft, message.effort);
+              handover.send(target === chat ? 'chat' : 'codex', message);
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;
           }
@@ -260,6 +276,7 @@ function activate(context) {
             if (!session.active) {
               codexStore.startNew();
               session.newConversation();
+              handover.changed();
             }
             break;
           case 'chatStop':
@@ -269,6 +286,7 @@ function activate(context) {
             if (!chat.active) {
               chatStore.startNew();
               chat.newConversation();
+              handover.changed();
             }
             break;
           case 'conversationHistory':
@@ -319,7 +337,11 @@ function activate(context) {
         cancelAssessment('sidebar disposed');
         visibility.dispose();
         messages.dispose();
-        if (currentView === view) currentView = undefined;
+        if (currentView === view) {
+          handover.clear();
+          handover.post = undefined;
+          currentView = undefined;
+        }
       });
       const html = await readFile(vscode.Uri.joinPath(media, 'index.html').fsPath, 'utf8');
       webview.html = html
