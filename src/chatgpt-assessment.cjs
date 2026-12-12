@@ -79,13 +79,14 @@ function describeModel(model) {
 }
 
 class ChatGptConnection {
-  constructor(auth, onChange, assessmentModelPreference = '') {
+  constructor(auth, onChange, { assessmentModelPreference = '', chatModelPreference = '' } = {}) {
     this.auth = auth;
     this.onChange = onChange;
     this.model = null;
     this.models = [];
     this.automaticModel = null;
     this.assessmentModelPreference = assessmentModelPreference;
+    this.chatModelPreference = chatModelPreference;
     this.chatModel = null;
     this.assessmentEnabled = false;
     this.assessmentIntent = false;
@@ -157,7 +158,7 @@ class ChatGptConnection {
       this.models = available;
       this.automaticModel = available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.id)) ?? available[0];
       this.model = available.find(model => model.id === this.assessmentModelPreference) ?? this.automaticModel;
-      this.chatModel = available[0];
+      this.chatModel = available.find(model => model.id === this.chatModelPreference) ?? available[0];
       this.account = profile.email;
     } catch (error) {
       if (!connection.signal.aborted) {
@@ -177,6 +178,15 @@ class ChatGptConnection {
     if (!this.assessmentEnabled || !selected) return false;
     this.assessmentModelPreference = id;
     this.model = selected;
+    this.onChange();
+    return true;
+  }
+
+  selectChatModel(id) {
+    const selected = this.models.find(model => model.id === id);
+    if (!selected) return false;
+    this.chatModelPreference = selected.id;
+    this.chatModel = selected;
     this.onChange();
     return true;
   }
@@ -201,12 +211,12 @@ class ChatGptConnection {
   }
 
   async withClient(signal, timeout, run) {
-    const model = this.chatModel;
+    const catalogue = this.models;
     const profile = await this.auth.current(signal);
     signal.throwIfAborted();
-    if (!profile || this.chatModel !== model) {
+    if (!profile || this.models !== catalogue) {
       const message = 'Connect to ChatGPT again to continue.';
-      if (this.chatModel === model) this.disconnect(message);
+      if (this.models === catalogue) this.disconnect(message);
       throw new Error(message);
     }
     const client = new OpenAI({
@@ -226,7 +236,7 @@ class ChatGptConnection {
       if (error.status !== 401 || signal.aborted) throw error;
       await this.auth.invalidate(profile);
       const message = 'Connect to ChatGPT again to continue.';
-      if (this.chatModel === model) this.disconnect(message);
+      if (this.models === catalogue) this.disconnect(message);
       throw new Error(message);
     }
   }

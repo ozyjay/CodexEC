@@ -24,6 +24,10 @@
   </div>
   <div id="chat-status" class="codex-status" hidden>
     <p id="chat-notice" role="status"></p>
+    <label id="chat-model-field" class="model-field" hidden>
+      Chat reply model
+      <select id="chat-model"></select>
+    </label>
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
   <details class="assessment-settings">
@@ -33,8 +37,8 @@
       <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
       <label><input type="radio" name="assessment-trigger" value="manual"> On demand</label>
     </fieldset>
-    <label id="assessment-model-field" hidden>
-      Checking model
+    <label id="assessment-model-field" class="model-field" hidden>
+      Effort Check model
       <select id="assessment-model"></select>
     </label>
     <p>When using ChatGPT, CodexEC sends your unsent draft when Effort Check runs and uses your ChatGPT plan.</p>

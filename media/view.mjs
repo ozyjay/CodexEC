@@ -53,6 +53,8 @@ const retry = document.querySelector('#codex-retry');
 const chatStatus = document.querySelector('#chat-status');
 const chatNotice = document.querySelector('#chat-notice');
 const chatConnect = document.querySelector('#chat-connect');
+const chatModelField = document.querySelector('#chat-model-field');
+const chatModelSelect = document.querySelector('#chat-model');
 const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
 const assessmentToggle = document.querySelector('#assessment-toggle');
@@ -123,10 +125,12 @@ function render() {
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
-  const chatLabel = assessment.error || (assessment.chatModel ? 'Using ChatGPT plan · ' + assessment.chatModel.name
+  const chatLabel = assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
     : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
   if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
   chatConnect.hidden = !!assessment.chatModel;
+  chatModelField.hidden = !assessment.chatModel;
+  chatModelSelect.disabled = chat.busy || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   renderAssessmentSource();
   starters.hidden = !!composer.draft.trim();
@@ -373,12 +377,15 @@ window.addEventListener('message', ({ data }) => {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId;
     if (data.automaticModel !== assessment.automaticModel ||
         JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions)) {
+      const options = data.modelOptions ?? [];
       assessmentModelSelect.replaceChildren(
         new Option(data.automaticModel ? 'Automatic (' + data.automaticModel + ')' : 'Automatic', ''),
-        ...(data.modelOptions ?? []).map(({ id, name }) => new Option(name, id)),
+        ...options.map(({ id, name }) => new Option(name, id)),
       );
+      chatModelSelect.replaceChildren(...options.map(({ id, name }) => new Option(name, id)));
     }
     assessmentModelSelect.value = data.modelPreference ?? '';
+    chatModelSelect.value = data.chatModel?.id ?? '';
     const chatModelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
     if (!chatModelChanged) data.chatModel = assessment.chatModel;
     assessment = data;
@@ -503,6 +510,10 @@ stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode ==
 chatConnect.addEventListener('click', () => vscode.postMessage({
   type: assessment.connecting ? 'chatCancelConnect' : 'chatConnect',
 }));
+chatModelSelect.addEventListener('change', () => {
+  composer.scheduleAssessment();
+  vscode.postMessage({ type: 'chatModel', id: chatModelSelect.value });
+});
 assessmentToggle.addEventListener('click', () => {
   const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';
   vscode.postMessage({ type });

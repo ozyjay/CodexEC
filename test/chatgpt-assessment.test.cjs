@@ -76,6 +76,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
         { slug: 'hidden-mini', visibility: 'hidden' },
         { slug: 'gpt-6.3-astra', visibility: 'list' },
         { slug: 'fixture-mini', visibility: 'list', display_name: 'Fixture Mini' },
+        { slug: 'gpt-6.2-sol', visibility: 'list', display_name: 'GPT-6.2 Sol' },
       ] });
     }
     assert.equal(url.href, 'https://api.openai.com/v1/responses');
@@ -85,9 +86,10 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     assert.equal(body.store, false);
     assert.equal(body.stream, true);
     assert.equal(body.tools, undefined);
-    if (body.model === 'gpt-6.3-astra') {
+    if (body.reasoning) {
+      const expectedModel = body.input[0].content === 'What can you help with?' ? 'gpt-6.3-astra' : 'gpt-6.2-sol';
+      assert.equal(body.model, expectedModel);
       assert.deepEqual(body.reasoning, { effort: 'high' });
-      assert.deepEqual(body.input, [{ role: 'user', content: 'What can you help with?' }]);
       const delta = { type: 'response.output_text.delta', delta: 'Some ' };
       const completed = { type: 'response.completed', response: { output: [{
         type: 'message', content: [{ type: 'output_text', text: 'Some ideas.' }],
@@ -96,14 +98,14 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
         headers: { 'Content-Type': 'text/event-stream' },
       });
     }
-    assert.equal(body.model, 'fixture-mini');
+    assert.ok(['fixture-mini', 'gpt-6.2-sol'].includes(body.model));
     assert.deepEqual(body.input, [{
       role: 'user',
       content: JSON.stringify({ draft, mode: 'chat', allowedEfforts: ['low', 'high'] }),
     }]);
     const event = {
       type: 'response.completed',
-      response: { model: 'fixture-mini-2026-12-01', output: [{ type: 'message', content: [{
+      response: { model: body.model + '-2026-12-01', output: [{ type: 'message', content: [{
         type: 'output_text',
         text: '{"kind":"recommend","effort":"high","purpose":"Choose a plan.","work":"Compare the costs.","reason":"The decision has trade-offs."}',
       }] }] },
@@ -128,14 +130,23 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     ['fixture-mini', 'fixture-mini-2026-12-01'],
     ['fixture-mini', 'fixture-mini-2026-12-01'],
   ]);
-  service.disable();
-  assert.equal(await service.assess(input, new AbortController().signal), null);
+  assert.equal(service.selectAssessmentModel('gpt-6.2-sol'), true);
+  const checked = await service.assess(input, new AbortController().signal);
+  assert.deepEqual([checked.requestedModel.id, checked.responseModel], ['gpt-6.2-sol', 'gpt-6.2-sol-2026-12-01']);
   assert.ok(service.chatModel.efforts.includes('high'));
   const deltas = [];
   const reply = await service.reply(service.chatModel, [{ role: 'user', content: 'What can you help with?' }],
     'high', new AbortController().signal, delta => deltas.push(delta));
   assert.deepEqual(deltas, ['Some ']);
   assert.equal(reply, 'Some ideas.');
+  assert.equal(service.selectAssessmentModel('fixture-mini'), true);
+  assert.equal(service.selectChatModel('gpt-6.2-sol'), true);
+  assert.equal(service.snapshot().modelId, 'fixture-mini');
+  const solReply = await service.reply(service.chatModel, [{ role: 'user', content: 'Reply using the selected model.' }],
+    'high', new AbortController().signal);
+  assert.equal(solReply, 'Some ideas.');
+  service.disable();
+  assert.equal(await service.assess(input, new AbortController().signal), null);
 });
 
 test('an assessment ignores unsupported effort and requires a completed response', async () => {
@@ -189,7 +200,7 @@ test('checking model choices follow the account catalogue and discard results fr
     };
     return new Response('data: ' + JSON.stringify(event) + '\n\n');
   });
-  const connection = new ChatGptConnection(auth, () => {}, 'unavailable-model');
+  const connection = new ChatGptConnection(auth, () => {}, { assessmentModelPreference: 'unavailable-model' });
   await connection.enable();
   assert.equal(connection.snapshot().modelPreference, '');
   assert.equal(connection.snapshot().modelId, 'test-mini');
@@ -208,7 +219,10 @@ test('checking model choices follow the account catalogue and discard results fr
   assert.equal(connection.selectAssessmentModel(''), true);
   assert.equal(connection.snapshot().modelId, 'test-mini');
 
-  const restored = new ChatGptConnection(auth, () => {}, 'test-reviewer');
+  const restored = new ChatGptConnection(auth, () => {}, {
+    assessmentModelPreference: 'test-reviewer', chatModelPreference: 'test-mini',
+  });
   await restored.enable();
   assert.equal(restored.snapshot().modelId, 'test-reviewer');
+  assert.equal(restored.snapshot().chatModel.id, 'test-mini');
 });

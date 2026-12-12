@@ -8,6 +8,7 @@ const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const assessmentModelKey = 'effortCheck.model';
+const chatModelKey = 'chat.model';
 
 function localWorkspace() {
   const folders = vscode.workspace.workspaceFolders;
@@ -72,11 +73,15 @@ function activate(context) {
     onChange: publish,
     approve,
   });
-  const assessment = new ChatGptConnection(new ChatGptAuth({
+  const auth = new ChatGptAuth({
     secrets: context.secrets,
     storagePath: context.globalStorageUri.fsPath,
     openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
-  }), () => currentView?.webview.postMessage(assessment.snapshot()), context.globalState.get(assessmentModelKey, ''));
+  });
+  const assessment = new ChatGptConnection(auth, () => currentView?.webview.postMessage(assessment.snapshot()), {
+    assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
+    chatModelPreference: context.globalState.get(chatModelKey, ''),
+  });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()));
 
   const provider = {
@@ -131,6 +136,14 @@ function activate(context) {
             break;
           case 'chatCancelConnect':
             assessment.cancelConnection();
+            break;
+          case 'chatModel':
+            if (typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
+              cancelAssessment();
+              void context.globalState.update(chatModelKey, message.id);
+            } else {
+              void webview.postMessage(assessment.snapshot());
+            }
             break;
           case 'codexSend':
           case 'chatSend': {
