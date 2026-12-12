@@ -10,7 +10,7 @@ CodexEC is a desktop VS Code extension with a shared chat view for general conve
 
 ## Mode routing
 
-**Codex** sends submitted tasks to the App Server from the extension host. **Chat** still records submissions locally. Its planned conversational backend should receive only explicitly provided context, with repository tools disabled and effort choices derived from its own model.
+**Codex** sends submitted tasks to the App Server from the extension host. **Chat** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Chat sends the submitted message and visible history from completed turns in the current Chat conversation. The request has no tools and uses `store: false`. Chat selects the first model visible to the connected account and offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
 ## Draft assessment
 
@@ -23,5 +23,4 @@ Local rules run by default. In each extension host, the user can enable ChatGPT 
 ## Open decisions
 
 - Whether switching modes continues the current conversation or starts a thread in the destination mode. If it starts a thread, decide what context the user can carry over.
-- Which backend and sign-in flow support Chat mode, including whether it connects to existing ChatGPT conversations.
 - How to locate the Codex CLI and which versions and host environments the first release supports.

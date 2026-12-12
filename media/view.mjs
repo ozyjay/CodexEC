@@ -1,4 +1,4 @@
-import { assessDraft, chatPreviewModel, effortLabels } from './assessment.mjs';
+import { assessDraft, effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
 
 const vscode = acquireVsCodeApi();
@@ -26,11 +26,12 @@ const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'chat' ? 'chat' : 'codex';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
 const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ...saved.assessmentTriggers };
-let chatEntries = saved.conversations?.chat ?? [];
+let legacyChatEntries = saved.conversations?.chat ?? [];
+let chat = { entries: [], busy: false, stopping: false };
 let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
-let pendingCodex;
+let pendingSubmission;
 let nextRequestId = 0;
-let assessment = { enabled: false, connecting: false, model: '', account: '', error: '' };
+let assessment = { enabled: false, connecting: false, model: '', chatModel: null, account: '', error: '' };
 let pendingAdvice;
 let assessmentError = '';
 
@@ -48,6 +49,9 @@ const status = document.querySelector('#status');
 const codexStatus = document.querySelector('#codex-status');
 const codexNotice = document.querySelector('#codex-notice');
 const retry = document.querySelector('#codex-retry');
+const chatStatus = document.querySelector('#chat-status');
+const chatNotice = document.querySelector('#chat-notice');
+const chatConnect = document.querySelector('#chat-connect');
 const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
 const assessmentToggle = document.querySelector('#assessment-toggle');
@@ -70,44 +74,55 @@ let renderedMode;
 
 const composer = new Composer({
   mode,
-  model: mode === 'chat' ? chatPreviewModel : disconnectedModel,
+  model: disconnectedModel,
   assess: assessCurrentDraft,
   onChange: render,
   trigger: assessmentTriggers.local,
 });
-if (mode === 'chat') composer.select(selections.chat);
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
 composer.edit(draftField.value);
 renderConversation();
 
 function render() {
   const isCodex = composer.mode === 'codex';
+  const session = isCodex ? codex : chat;
+  const model = isCodex ? codex.model : assessment.chatModel;
   for (const input of modeInputs) input.checked = input.value === composer.mode;
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
-    if (isCodex && codex.model && !options.length) options.push(new Option('Default', ''));
+    if (model && !options.length) options.push(new Option('Default', ''));
     effortSelect.replaceChildren(...options);
     renderedModel = composer.model;
   }
   effortSelect.value = composer.effort;
   effortSelect.disabled = !composer.model.efforts.length;
-  effortSelect.title = codex.model && isCodex && effortSelect.disabled
-    ? 'Uses the Codex default for this model'
+  effortSelect.title = model && effortSelect.disabled
+    ? 'Uses the default for this model'
     : 'Thinking effort';
   draftField.placeholder = isCodex ? 'Describe the workspace task…' : 'Ask a question or draft an idea…';
-  send.disabled = !composer.draft.trim() || (isCodex && (!codex.model || codex.busy || !!pendingCodex));
-  send.hidden = isCodex && codex.busy;
-  const sendLabel = isCodex ? 'Send to Codex' : 'Submit locally';
+  send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission;
+  send.hidden = session.busy;
+  const sendLabel = isCodex ? 'Send to Codex' : 'Send to ChatGPT';
   send.title = sendLabel;
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
-  stop.disabled = codex.stopping;
-  newConversation.disabled = isCodex && (codex.busy || !!pendingCodex);
+  stop.disabled = session.stopping;
+  const stopLabel = isCodex ? 'Stop Codex' : 'Stop ChatGPT';
+  stop.title = stopLabel;
+  stop.setAttribute('aria-label', stopLabel);
+  newConversation.disabled = session.busy || !!pendingSubmission;
   codexStatus.hidden = !isCodex;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…' : codex.model?.name ?? '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
+  chatStatus.hidden = isCodex;
+  chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
+  const chatLabel = assessment.error || (assessment.chatModel ? 'Using ChatGPT plan · ' + assessment.chatModel.name
+    : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
+  if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
+  chatConnect.hidden = !!assessment.chatModel;
+  chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   renderAssessmentSource();
   starters.hidden = !!composer.draft.trim();
   renderAdvice();
@@ -160,7 +175,7 @@ function persist() {
     selections: { chat: selections.chat },
     codexSelections: selections.codex,
     assessmentTriggers,
-    conversations: { chat: chatEntries },
+    conversations: { chat: legacyChatEntries },
   });
 }
 
@@ -268,7 +283,7 @@ function renderActivity(details, activities) {
 
 function renderConversation() {
   const isCodex = composer.mode === 'codex';
-  const entries = isCodex ? codex.entries : chatEntries;
+  const entries = isCodex ? codex.entries : [...legacyChatEntries, ...chat.entries];
   const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
   const modeChanged = renderedMode !== composer.mode;
   welcome.hidden = entries.length > 0;
@@ -278,7 +293,7 @@ function renderConversation() {
     welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
     welcomeDescription.textContent = isCodex
       ? 'Ask about the codebase or describe a change to make.'
-      : 'Try Effort Check as you draft. Chat submissions stay local in this preview.';
+      : 'Ask a question, explore an idea or work on a draft.';
     starters.replaceChildren();
     for (const [label, draft] of starterDrafts[renderedMode]) {
       const button = document.createElement('button');
@@ -301,11 +316,12 @@ function renderConversation() {
     let item = turns.children[index];
     if (!item) {
       item = turnTemplate.content.firstElementChild.cloneNode(true);
-      item.querySelector('.turn-draft').textContent = entry.draft;
       turns.append(item);
     }
+    const draft = item.querySelector('.turn-draft');
+    if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
     item.dataset.status = entry.status ?? '';
-    const phase = isCodex ? turnPhases[entry.status] : 'Submitted locally';
+    const phase = entry.status === 'completed' && !isCodex ? 'ChatGPT' : turnPhases[entry.status] ?? 'Saved locally';
     const metadata = item.querySelector('.turn-meta');
     const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
     if (metadata.textContent !== label) metadata.textContent = label;
@@ -321,7 +337,7 @@ function renderConversation() {
 }
 
 function useMode(nextMode) {
-  const model = nextMode === 'chat' ? chatPreviewModel : codex.model ?? disconnectedModel;
+  const model = (nextMode === 'chat' ? assessment.chatModel : codex.model) ?? disconnectedModel;
   const selected = nextMode === 'chat' ? selections.chat
     : selections.codex?.id === model.id ? selections.codex?.effort : undefined;
   composer.setContext(nextMode, model, selected ?? model.defaultEffort);
@@ -334,12 +350,15 @@ function connect() {
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'assessmentState') {
     const sourceChanged = data.enabled !== assessment.enabled || data.model !== assessment.model;
+    const chatModelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
+    if (!chatModelChanged) data.chatModel = assessment.chatModel;
     assessment = data;
     assessmentError = '';
+    if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {
       const trigger = assessmentTriggers[data.enabled ? 'chatgpt' : 'local'];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
-    } else renderAssessmentSource();
+    } else render();
   } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
     assessmentError = data.error ?? '';
     if (assessmentError === 'usage') assessmentSource.parentElement.open = true;
@@ -353,15 +372,21 @@ window.addEventListener('message', ({ data }) => {
     if (modelChanged) useMode('codex');
     else render();
     renderConversation();
-  } else if (data?.type === 'codexSubmission' && pendingCodex?.requestId === data.requestId) {
-    const submission = pendingCodex;
-    pendingCodex = undefined;
-    if (data.accepted && composer.mode === 'codex' && composer.revision === submission.revision) {
+  } else if (data?.type === 'chatState') {
+    chat = data;
+    if (composer.mode !== 'chat') return;
+    render();
+    renderConversation();
+  } else if (data?.type === 'submission' && pendingSubmission?.requestId === data.requestId) {
+    const submission = pendingSubmission;
+    pendingSubmission = undefined;
+    if (data.accepted && composer.revision === submission.revision) {
       draftField.value = '';
       composer.submit();
       persist();
+      if (document.activeElement === document.body || document.activeElement === send) draftField.focus();
     }
-    if (!data.accepted) status.textContent = 'Codex did not accept the task. The draft is still available.';
+    if (!data.accepted) status.textContent = 'Could not send the message. The draft is still available.';
     render();
   }
 });
@@ -373,6 +398,7 @@ for (const input of modeInputs) {
     useMode(nextMode);
     persist();
     if (nextMode === 'codex') connect();
+    else if (!assessment.chatModel) vscode.postMessage({ type: 'chatRestore' });
     renderConversation();
   });
 }
@@ -419,29 +445,21 @@ apply.addEventListener('click', () => {
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
   if (send.disabled || send.hidden) return;
-  if (composer.mode === 'codex') {
-    pendingCodex = { requestId: ++nextRequestId, revision: composer.revision };
-    vscode.postMessage({
-      type: 'codexSend',
-      requestId: pendingCodex.requestId,
-      draft: composer.draft,
-      effort: composer.effort,
-    });
-    render();
-    return;
-  }
-  const turn = composer.submit();
-  if (!turn) return;
-  chatEntries.push(turn);
-  draftField.value = '';
-  draftField.focus();
-  persist();
-  renderConversation();
-  status.textContent = 'Submitted locally with ' + effortLabels[turn.effort] + ' effort.';
+  pendingSubmission = { requestId: ++nextRequestId, revision: composer.revision };
+  vscode.postMessage({
+    type: composer.mode === 'codex' ? 'codexSend' : 'chatSend',
+    requestId: pendingSubmission.requestId,
+    draft: composer.draft,
+    effort: composer.effort,
+  });
+  render();
 });
 newConversation.addEventListener('click', () => {
   if (composer.mode === 'codex') vscode.postMessage({ type: 'codexNew' });
-  else chatEntries = [];
+  else {
+    legacyChatEntries = [];
+    vscode.postMessage({ type: 'chatNew' });
+  }
   draftField.value = '';
   composer.select(composer.preferredEffort);
   composer.edit('');
@@ -451,7 +469,10 @@ newConversation.addEventListener('click', () => {
   status.textContent = 'New conversation started.';
 });
 retry.addEventListener('click', connect);
-stop.addEventListener('click', () => vscode.postMessage({ type: 'codexStop' }));
+stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode === 'codex' ? 'codexStop' : 'chatStop' }));
+chatConnect.addEventListener('click', () => vscode.postMessage({
+  type: assessment.connecting ? 'chatCancelConnect' : 'chatConnect',
+}));
 assessmentToggle.addEventListener('click', () => {
   const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';
   vscode.postMessage({ type });
@@ -459,4 +480,6 @@ assessmentToggle.addEventListener('click', () => {
 assessmentUsage.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
 vscode.postMessage({ type: 'assessmentSync' });
 vscode.postMessage({ type: 'codexSync' });
+vscode.postMessage({ type: 'chatSync' });
 if (mode === 'codex') connect();
+else vscode.postMessage({ type: 'chatRestore' });

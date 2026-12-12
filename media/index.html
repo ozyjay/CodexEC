@@ -22,6 +22,10 @@
     <p id="codex-notice" role="status"></p>
     <button id="codex-retry" type="button" hidden>Retry connection</button>
   </div>
+  <div id="chat-status" class="codex-status" hidden>
+    <p id="chat-notice" role="status"></p>
+    <button id="chat-connect" type="button">Continue with ChatGPT</button>
+  </div>
   <details class="assessment-settings">
     <summary id="assessment-source">Effort Check · Local</summary>
     <fieldset class="assessment-trigger">
@@ -54,7 +58,7 @@
         <p id="effort-question" hidden></p>
         <button id="apply-effort" class="primary" type="button" hidden></button>
       </div>
-      <button id="send" class="icon-button primary" type="submit" title="Submit locally" aria-label="Submit locally" disabled>
+      <button id="send" class="icon-button primary" type="submit" title="Send" aria-label="Send" disabled>
         <span class="icon icon-up" aria-hidden="true"></span>
       </button>
       <button id="stop" class="icon-button" type="button" title="Stop Codex" aria-label="Stop Codex" hidden>

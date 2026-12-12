@@ -5,7 +5,8 @@ const { homedir } = require('node:os');
 const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
-const { ChatGptAssessment, isUsageLimit } = require('./chatgpt-assessment.cjs');
+const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
+const { ChatSession } = require('./chat-session.cjs');
 
 function localWorkspace() {
   const folders = vscode.workspace.workspaceFolders;
@@ -70,15 +71,15 @@ function activate(context) {
     onChange: publish,
     approve,
   });
-  const assessment = new ChatGptAssessment(new ChatGptAuth({
+  const assessment = new ChatGptConnection(new ChatGptAuth({
     secrets: context.secrets,
     storagePath: context.globalStorageUri.fsPath,
     openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
   }), () => currentView?.webview.postMessage(assessment.snapshot()));
+  const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()));
 
   const provider = {
     async resolveWebviewView(view) {
-      const { chatPreviewModel } = await import('../media/assessment.mjs');
       currentView = view;
       const { webview } = view;
       webview.options = { enableScripts: true, localResourceRoots: [media] };
@@ -95,7 +96,8 @@ function activate(context) {
         const controller = new AbortController();
         pendingAssessment = { requestId, controller };
         const signal = controller.signal;
-        const allowedEfforts = mode === 'chat' ? chatPreviewModel.efforts : session.model?.efforts ?? [];
+        const model = mode === 'chat' ? assessment.chatModel : session.model;
+        const allowedEfforts = model?.efforts ?? [];
         try {
           const advice = await assessment.assess({ draft, mode, allowedEfforts }, signal);
           if (!signal.aborted) await webview.postMessage({ type: 'assessmentResult', requestId, advice });
@@ -117,11 +119,25 @@ function activate(context) {
           case 'codexConnect':
             void session.connect();
             break;
-          case 'codexSend': {
+          case 'chatSync':
+            void webview.postMessage(chat.snapshot());
+            break;
+          case 'chatRestore':
+            void assessment.connect(false);
+            break;
+          case 'chatConnect':
+            void assessment.connect();
+            break;
+          case 'chatCancelConnect':
+            assessment.cancelConnection();
+            break;
+          case 'codexSend':
+          case 'chatSend': {
             if (typeof message.draft !== 'string' || !message.draft.trim() ||
                 typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
-            const accepted = session.send(message.draft, message.effort);
-            void webview.postMessage({ type: 'codexSubmission', accepted, requestId: message.requestId });
+            const target = message.type === 'chatSend' ? chat : session;
+            const accepted = target.send(message.draft, message.effort);
+            void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;
           }
           case 'codexStop':
@@ -129,6 +145,12 @@ function activate(context) {
             break;
           case 'codexNew':
             session.newConversation();
+            break;
+          case 'chatStop':
+            chat.stop();
+            break;
+          case 'chatNew':
+            chat.newConversation();
             break;
           case 'assessmentSync':
             void webview.postMessage(assessment.snapshot());
@@ -138,6 +160,7 @@ function activate(context) {
             break;
           case 'assessmentDisable':
             cancelAssessment();
+            if (assessment.connection) assessment.cancelConnection();
             assessment.disable();
             break;
           case 'assessmentRequest':
@@ -169,7 +192,7 @@ function activate(context) {
 
   context.subscriptions.push(
     session,
-    { dispose: () => assessment.disable() },
+    { dispose() { chat.stop(); assessment.disconnect(); } },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       session.server?.close(new Error('The VS Code workspace changed.'));
     }),

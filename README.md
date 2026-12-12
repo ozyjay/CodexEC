@@ -14,11 +14,13 @@ The design uses one compact control beside the effort selector. Open it for the 
 
 Codex mode requires a local Codex CLI installation and uses the CLI's existing sign-in. The integration was checked with CLI 0.137.0. If VS Code cannot find the CLI, set **CodexEC: Codex Path** to its absolute executable path. CodexEC reads the selected model and effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
+In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. CodexEC reuses the ChatGPT connection already saved for Effort Check. Only messages and replies from the current Chat conversation are included in follow-ups.
+
 To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to send your draft, the current mode and the available effort levels for assessment. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new Extension Development Host starts with local rules and retains the ChatGPT connection for when you enable it again.
 
 Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
 
-Expand the activity summary under a Codex task to follow commands and affected files. Codex keeps a thread while the extension host is running. **New conversation** starts a fresh thread for the next task. Chat remains a local preview with sample effort options and local submissions.
+Expand the activity summary under a Codex task to follow commands and affected files. Conversations stay available while the extension host is running. **New conversation** resets the active mode's conversation. Earlier Chat preview entries are displayed as saved locally.
 
 Run `npm test` to check assessment and composer behaviour.
 

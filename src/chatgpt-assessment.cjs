@@ -6,7 +6,7 @@ const instructions = [
   'Identify the intended outcome and the work it implies. In Chat mode, assess the reasoning required for the conversational reply. In Codex mode, also account for workspace investigation, edits and verification when implied.',
   'Use Australian English. Keep every field to one short sentence. Avoid speculation about the repository or the user.',
   'If the draft is empty or incomplete, return {"kind":"none"}. If a missing decision materially changes the work, return {"kind":"clarify","question":"one focused question"}.',
-  'Otherwise pick the lowest suitable value from allowedEfforts, ordered by increasing depth: none, minimal, low, medium, high, xhigh.',
+  'Otherwise pick the lowest suitable value from allowedEfforts, ordered by increasing depth: none, minimal, low, medium, high, xhigh, max.',
   'Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification. If allowedEfforts is empty, return {"kind":"none"}.',
   'For advice, return {"kind":"recommend","effort":"one allowed value","purpose":"outcome","work":"work involved","reason":"why the effort fits"}. Return only a JSON object.',
 ].join('\n');
@@ -30,19 +30,15 @@ function parseAdvice(output, efforts) {
   };
 }
 
-async function requestAdvice(client, model, { draft, mode, allowedEfforts }, signal) {
-  const stream = await client.responses.create({
-    model,
-    instructions,
-    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts }) }],
-    store: false,
-    stream: true,
-  }, { signal });
+async function requestText(client, params, signal, onDelta) {
+  const stream = await client.responses.create({ ...params, store: false, stream: true }, { signal });
   for await (const event of stream) {
+    if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') {
+      onDelta?.(event.delta);
+    }
     if (event.type === 'response.completed') {
-      const text = event.response.output.flatMap(item => item.type === 'message' ? item.content : [])
-        .filter(part => part.type === 'output_text').map(part => part.text).join('');
-      return parseAdvice(text, allowedEfforts);
+      return event.response.output.flatMap(item => item.type === 'message' ? item.content : [])
+        .map(part => part.type === 'output_text' ? part.text : part.type === 'refusal' ? part.refusal : '').join('');
     }
     if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
       const code = event.response?.error?.code ?? event.code;
@@ -51,17 +47,43 @@ async function requestAdvice(client, model, { draft, mode, allowedEfforts }, sig
         error.code = code;
         throw error;
       }
-      throw new Error('ChatGPT could not finish assessing the draft.');
+      throw new Error('ChatGPT could not finish the response.');
     }
   }
-  throw new Error('ChatGPT did not complete the assessment.');
+  throw new Error('ChatGPT did not complete the response.');
 }
 
-class ChatGptAssessment {
+async function requestAdvice(client, model, { draft, mode, allowedEfforts }, signal) {
+  const text = await requestText(client, {
+    model,
+    instructions,
+    input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts }) }],
+  }, signal);
+  return parseAdvice(text, allowedEfforts);
+}
+
+// The sign-in catalogue documents slugs and display names, without effort capabilities.
+const standardEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+const modelEfforts = new Map([
+  ...['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra'].map(id => [id, standardEfforts]),
+  ...['gpt-6.1-terra', 'gpt-6-luna'].map(id => [id, ['none', ...standardEfforts]]),
+  ...['gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17'].map(id => [id, ['none', 'low', 'medium', 'high', 'xhigh']]),
+]);
+
+function describeModel(model) {
+  const id = model.slug;
+  const efforts = modelEfforts.get(id) ?? [];
+  return { id, name: model.display_name ?? id, efforts, defaultEffort: efforts.length ? 'medium' : '' };
+}
+
+class ChatGptConnection {
   constructor(auth, onChange) {
     this.auth = auth;
     this.onChange = onChange;
     this.model = null;
+    this.chatModel = null;
+    this.assessmentEnabled = false;
+    this.assessmentIntent = false;
     this.account = '';
     this.error = '';
   }
@@ -69,7 +91,8 @@ class ChatGptAssessment {
   snapshot() {
     return {
       type: 'assessmentState',
-      enabled: !!this.model,
+      enabled: this.assessmentEnabled,
+      chatModel: this.chatModel,
       model: this.model?.name ?? '',
       account: this.account,
       connecting: !!this.connection,
@@ -78,14 +101,35 @@ class ChatGptAssessment {
   }
 
   async enable() {
-    if (this.model || this.connection) return;
+    this.assessmentIntent = true;
+    await this.connect();
+    if (this.assessmentIntent && this.model) {
+      this.assessmentEnabled = true;
+      this.onChange();
+    }
+  }
+
+  async connect(interactive = true) {
+    if (this.model) return;
+    if (this.connecting) {
+      await this.connecting;
+      if (!interactive || this.model || this.error) return;
+      if (this.connecting) return this.connecting;
+    }
     const connection = new AbortController();
     this.connection = connection;
+    this.connecting = this.loadModels(connection, interactive);
+    return this.connecting;
+  }
+
+  async loadModels(connection, interactive) {
     const signal = AbortSignal.any([connection.signal, AbortSignal.timeout(300000)]);
     this.error = '';
     this.onChange();
     try {
-      const profile = await this.auth.current(signal) ?? await this.auth.signIn(signal);
+      let profile = await this.auth.current(signal);
+      if (!profile && interactive) profile = await this.auth.signIn(signal);
+      if (!profile) return;
       signal.throwIfAborted();
       const response = await fetch(resource + '/models', {
         headers: { Authorization: 'Bearer ' + profile.accessToken },
@@ -94,7 +138,7 @@ class ChatGptAssessment {
       });
       if (response.status === 401) {
         await this.auth.invalidate(profile);
-        throw new Error('Connect to ChatGPT again to enable model-based Effort Check.');
+        throw new Error('Connect to ChatGPT again to continue.');
       }
       if (!response.ok) throw new Error('Could not load models for this ChatGPT account.');
       const { models } = await response.json();
@@ -102,7 +146,8 @@ class ChatGptAssessment {
       const selected = available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.slug)) ?? available[0];
       if (!selected) throw new Error('This ChatGPT connection did not return any available models.');
       signal.throwIfAborted();
-      this.model = { id: selected.slug, name: selected.display_name ?? selected.slug };
+      this.model = describeModel(selected);
+      this.chatModel = describeModel(available[0]);
       this.account = profile.email;
     } catch (error) {
       if (!connection.signal.aborted) {
@@ -111,6 +156,7 @@ class ChatGptAssessment {
     } finally {
       if (this.connection === connection) {
         this.connection = undefined;
+        this.connecting = undefined;
         this.onChange();
       }
     }
@@ -118,13 +164,27 @@ class ChatGptAssessment {
 
   async assess(input, signal) {
     const model = this.model;
-    if (!model || !input.draft.trim() || input.draft.length > 32000) return null;
+    if (!this.assessmentEnabled || !model || !input.draft.trim() || input.draft.length > 32000) return null;
+    return this.withClient(signal, 30000, (client, deadline) => requestAdvice(client, model.id, input, deadline));
+  }
+
+  async reply(model, history, effort, signal, onDelta) {
+    return this.withClient(signal, 120000, (client, deadline) => requestText(client, {
+      model: model.id,
+      instructions: 'You are a conversational assistant in CodexEC. Use Australian English.',
+      input: history,
+      ...(effort ? { reasoning: { effort } } : {}),
+    }, deadline, onDelta));
+  }
+
+  async withClient(signal, timeout, run) {
+    const model = this.model;
     const profile = await this.auth.current(signal);
     signal.throwIfAborted();
-    if (this.model !== model) return null;
-    if (!profile) {
-      this.disable('Connect to ChatGPT again to resume model-based Effort Check.');
-      return null;
+    if (!profile || this.model !== model) {
+      const message = 'Connect to ChatGPT again to continue.';
+      if (this.model === model) this.disconnect(message);
+      throw new Error(message);
     }
     const client = new OpenAI({
       apiKey: profile.accessToken,
@@ -134,31 +194,46 @@ class ChatGptAssessment {
       adminAPIKey: null,
       logLevel: 'off',
       maxRetries: 0,
-      timeout: 30000,
+      timeout,
       fetchOptions: { redirect: 'error' },
     });
     try {
-      return await requestAdvice(client, model.id, input, AbortSignal.any([signal, AbortSignal.timeout(30000)]));
+      return await run(client, AbortSignal.any([signal, AbortSignal.timeout(timeout)]));
     } catch (error) {
       if (error.status !== 401 || signal.aborted) throw error;
       await this.auth.invalidate(profile);
-      if (this.model === model) this.disable('Connect to ChatGPT again to resume model-based Effort Check.');
-      return null;
+      const message = 'Connect to ChatGPT again to continue.';
+      if (this.model === model) this.disconnect(message);
+      throw new Error(message);
     }
   }
 
-  disable(error = '') {
+  disable() {
+    this.assessmentEnabled = false;
+    this.assessmentIntent = false;
+    this.onChange();
+  }
+
+  cancelConnection() {
     this.connection?.abort();
     this.connection = undefined;
+    this.connecting = undefined;
+    this.assessmentIntent = false;
+    this.onChange();
+  }
+
+  disconnect(error = '') {
     this.model = null;
+    this.chatModel = null;
     this.account = '';
     this.error = error;
-    this.onChange();
+    this.assessmentEnabled = false;
+    this.cancelConnection();
   }
 }
 
 function isUsageLimit(error) {
-  return ['subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable'].includes(error.code);
+  return ['subscription_sharing_usage_limit_exceeded', 'subscription_sharing_usage_unavailable'].includes(error?.code);
 }
 
-module.exports = { ChatGptAssessment, requestAdvice, isUsageLimit };
+module.exports = { ChatGptConnection, requestAdvice, isUsageLimit };

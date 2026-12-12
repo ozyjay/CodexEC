@@ -5,7 +5,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { ChatGptAuth } = require('../src/chatgpt-auth.cjs');
-const { ChatGptAssessment, requestAdvice } = require('../src/chatgpt-assessment.cjs');
+const { ChatGptConnection, requestAdvice } = require('../src/chatgpt-assessment.cjs');
 
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
   const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
@@ -74,7 +74,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       assert.equal(new Headers(options.headers).get('authorization'), 'Bearer initial-access');
       return Response.json({ models: [
         { slug: 'hidden-mini', visibility: 'hidden' },
-        { slug: 'fixture-plus', visibility: 'list' },
+        { slug: 'gpt-6.3-astra', visibility: 'list' },
         { slug: 'fixture-mini', visibility: 'list', display_name: 'Fixture Mini' },
       ] });
     }
@@ -82,10 +82,21 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     assert.equal(new Headers(options.headers).get('authorization'), 'Bearer renewed-access');
     assert.equal(options.redirect, 'error');
     const body = JSON.parse(options.body);
-    assert.equal(body.model, 'fixture-mini');
     assert.equal(body.store, false);
     assert.equal(body.stream, true);
     assert.equal(body.tools, undefined);
+    if (body.model === 'gpt-6.3-astra') {
+      assert.deepEqual(body.reasoning, { effort: 'high' });
+      assert.deepEqual(body.input, [{ role: 'user', content: 'What can you help with?' }]);
+      const delta = { type: 'response.output_text.delta', delta: 'Some ' };
+      const completed = { type: 'response.completed', response: { output: [{
+        type: 'message', content: [{ type: 'output_text', text: 'Some ideas.' }],
+      }] } };
+      return new Response([delta, completed].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }
+    assert.equal(body.model, 'fixture-mini');
     assert.deepEqual(body.input, [{
       role: 'user',
       content: JSON.stringify({ draft, mode: 'chat', allowedEfforts: ['low', 'high'] }),
@@ -101,7 +112,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       headers: { 'Content-Type': 'text/event-stream' },
     });
   });
-  const service = new ChatGptAssessment(auth, () => {});
+  const service = new ChatGptConnection(auth, () => {});
   assert.equal(await service.assess({ draft }, new AbortController().signal), null);
   await service.enable();
   assert.equal(service.snapshot().error, '');
@@ -115,6 +126,12 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   assert.deepEqual(results.map(advice => advice.effort), ['high', 'high']);
   service.disable();
   assert.equal(await service.assess(input, new AbortController().signal), null);
+  assert.ok(service.chatModel.efforts.includes('high'));
+  const deltas = [];
+  const reply = await service.reply(service.chatModel, [{ role: 'user', content: 'What can you help with?' }],
+    'high', new AbortController().signal, delta => deltas.push(delta));
+  assert.deepEqual(deltas, ['Some ']);
+  assert.equal(reply, 'Some ideas.');
 });
 
 test('an assessment ignores unsupported effort and requires a completed response', async () => {
