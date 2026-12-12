@@ -16,7 +16,7 @@ Codex mode requires a local Codex CLI installation and uses the CLI's existing s
 
 In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. CodexEC reuses the ChatGPT connection already saved for Effort Check. Only messages and replies from the current Chat conversation are included in follow-ups.
 
-To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to send your draft, the current mode and the available effort levels for assessment. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new Extension Development Host starts with local rules and retains the ChatGPT connection for when you enable it again.
+To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new Extension Development Host starts with local rules and retains the ChatGPT connection for when you enable it again.
 
 Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
 

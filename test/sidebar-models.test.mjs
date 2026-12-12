@@ -68,12 +68,22 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(element('assessment-model-used').textContent, '');
 
   chip.click();
+  const beforeCompletion = messages.at(-1).requestId;
+  receive({ type: 'chatState', historyRevision: 0, busy: true, entries: [] });
+  assert.equal(chip.textContent, 'Checking…');
+  assert.equal(messages.at(-1).requestId, beforeCompletion);
+  receive({ type: 'chatState', historyRevision: 1, busy: false, entries: [] });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: beforeCompletion });
+  receive({ type: 'assessmentResult', requestId: beforeCompletion,
+    result: { advice, requestedModel: sol, responseModel: sol.id, contextTurns: 0 } });
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
   receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId,
-    result: { advice, requestedModel: sol, responseModel: sol.id } });
+    result: { advice, requestedModel: sol, responseModel: sol.id, contextTurns: 1 } });
   await Promise.resolve();
   assert.equal(chip.textContent, 'Suggest Low');
   chip.click();
-  assert.equal(element('effort-model-used').textContent, 'Checked by GPT-6.2 Sol');
+  assert.equal(element('effort-model-used').textContent, 'Checked by GPT-6.2 Sol · 1 recent turn');
 
   change(replyModel, mini.id);
   assert.deepEqual(messages.at(-1), { type: 'chatModel', id: mini.id });
@@ -91,4 +101,40 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   receive({ ...state, chatModel: mini });
   assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
+
+  draft.value = 'Improv the worker.';
+  draft.dispatchEvent(new window.Event('input'));
+  chip.click();
+  receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId, result: {
+    advice: { question: 'Which outcome should take priority?' },
+    requestedModel: astra, responseModel: astra.id, contextTurns: 0,
+  } });
+  await Promise.resolve();
+  assert.equal(chip.textContent, 'Clarify goal');
+  chip.click();
+  assert.equal(element('effort-clarify-next').textContent, 'Edit your draft, then select Check draft again.');
+  draft.value = 'Improve the worker so it retries safely.';
+  draft.dispatchEvent(new window.Event('input'));
+  assert.equal(element('effort-details').hidden, true);
+  assert.equal(chip.textContent, 'Check draft');
+  assert.equal(element('effort').value, 'medium');
+
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  chip.click();
+  const revised = messages.at(-1);
+  assert.equal(revised.draft, draft.value);
+  t.mock.timers.tick(50000);
+  await Promise.resolve();
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: revised.requestId, reason: 'timeout' });
+  assert.equal(chip.textContent, 'Check again');
+  assert.equal(element('effort-check-status').textContent, 'The check timed out. You can check again.');
+  assert.equal(element('send').disabled, false);
+
+  chip.click();
+  receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId, result: {
+    advice, requestedModel: astra, responseModel: astra.id, contextTurns: 0,
+  } });
+  await Promise.resolve();
+  assert.equal(chip.textContent, 'Suggest Low');
+  assert.equal(element('effort').value, 'medium');
 });

@@ -13,6 +13,13 @@ const activityStatuses = {
   interrupted: 'Stopped',
   incomplete: 'Incomplete',
 };
+const assessmentMessages = {
+  cancelled: 'The check was cancelled. You can check again.',
+  timeout: 'The check timed out. You can check again.',
+  usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
+  'invalid-response': 'ChatGPT returned an unreadable check. You can check again.',
+  unavailable: 'ChatGPT could not assess the draft. You can check again or send with your current effort.',
+};
 const starterDrafts = {
   chat: [
     ['Compare two explanations', 'Compare two ways to explain caching to a beginner.'],
@@ -28,8 +35,8 @@ const mode = saved.mode === 'chat' ? 'chat' : 'codex';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
 const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ...saved.assessmentTriggers };
 let legacyChatEntries = saved.conversations?.chat ?? [];
-let chat = { entries: [], busy: false, stopping: false };
-let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
+let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
+let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
 let pendingSubmission;
 let nextRequestId = 0;
 let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
@@ -44,6 +51,7 @@ const chip = document.querySelector('#effort-check');
 const details = document.querySelector('#effort-details');
 const summary = document.querySelector('#effort-summary');
 const question = document.querySelector('#effort-question');
+const clarifyNext = document.querySelector('#effort-clarify-next');
 const apply = document.querySelector('#apply-effort');
 const send = document.querySelector('#send');
 const stop = document.querySelector('#stop');
@@ -149,11 +157,7 @@ function renderAssessmentSource() {
   assessmentUsage.hidden = !enabled;
   assessmentModelField.hidden = !enabled;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
-  const messages = {
-    usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
-    unavailable: 'ChatGPT could not assess the draft. You can continue with your current effort.',
-  };
-  const notice = error || messages[assessmentError] ||
+  const notice = error || assessmentMessages[assessmentError] ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
   let modelUsed = '';
@@ -164,14 +168,25 @@ function renderAssessmentSource() {
 
 function checkedModelLabel() {
   if (!assessmentResult) return '';
-  const { responseModel, requestedModel } = assessmentResult;
-  if (!responseModel) return 'Requested ' + requestedModel.name + ' · model used unavailable';
-  if (responseModel === requestedModel.id) return 'Checked by ' + requestedModel.name;
-  return 'Checked by ' + responseModel + ' · requested ' + requestedModel.name;
+  const { responseModel, requestedModel, contextTurns } = assessmentResult;
+  const model = responseModel === requestedModel.id ? requestedModel.name : responseModel;
+  const attribution = model ? 'Checked by ' + model : 'Model used unavailable';
+  const request = responseModel !== requestedModel.id ? ' · Requested ' + requestedModel.name : '';
+  const context = contextTurns === undefined ? '' : contextTurns === 0 ? ' · Draft only'
+    : ' · ' + contextTurns + (contextTurns === 1 ? ' recent turn' : ' recent turns');
+  return attribution + request + context;
 }
 
 function assessCurrentDraft(context, signal) {
-  if (!assessment.enabled) return assessDraft(context);
+  const trigger = composer.assessmentTrigger;
+  if (!assessment.enabled) {
+    const advice = assessDraft(context);
+    vscode.postMessage({
+      type: 'assessmentLocal', mode: context.mode, trigger,
+      outcome: advice?.question ? 'clarification' : advice ? 'recommendation' : 'no-suggestion',
+    });
+    return advice;
+  }
   assessmentError = '';
   assessmentResult = undefined;
   renderAssessmentSource();
@@ -179,6 +194,7 @@ function assessCurrentDraft(context, signal) {
   return new Promise(resolve => {
     const requestId = ++nextRequestId;
     const finish = advice => {
+      clearTimeout(timeout);
       signal.removeEventListener('abort', abort);
       if (pendingAdvice?.requestId === requestId) pendingAdvice = undefined;
       resolve(advice);
@@ -187,9 +203,14 @@ function assessCurrentDraft(context, signal) {
       vscode.postMessage({ type: 'assessmentCancel', requestId });
       finish(null);
     };
+    const timeout = setTimeout(() => {
+      assessmentError = 'timeout';
+      vscode.postMessage({ type: 'assessmentCancel', requestId, reason: 'timeout' });
+      finish(null);
+    }, 50000);
     signal.addEventListener('abort', abort, { once: true });
     pendingAdvice = { requestId, finish };
-    vscode.postMessage({ type: 'assessmentRequest', requestId, draft: context.draft, mode: context.mode });
+    vscode.postMessage({ type: 'assessmentRequest', requestId, draft: context.draft, mode: context.mode, trigger });
   });
 }
 
@@ -207,10 +228,11 @@ function persist() {
 function renderAdvice() {
   const { advice } = composer;
   const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim();
-  const checking = manual && composer.assessmentState === 'checking';
-  const checked = manual && composer.assessmentState === 'noAdvice';
+  const checking = composer.assessmentState === 'checking';
+  const checked = composer.assessmentState === 'noAdvice';
+  const failure = checked ? assessmentMessages[assessmentError] : '';
   const chipHadFocus = document.activeElement === chip;
-  chip.hidden = !advice && !manual;
+  chip.hidden = !advice && !manual && !failure && !checking;
   if (openAdvice && openAdvice !== advice) closeAdvice(false);
   let text = 'Check draft';
   let announcement = '';
@@ -221,9 +243,9 @@ function renderAdvice() {
   } else if (checking) {
     text = 'Checking…';
     announcement = 'Checking draft.';
-  } else if (checked) {
+  } else if (checked && (manual || failure)) {
     text = 'Check again';
-    announcement = assessmentError ? 'Effort Check could not check the draft.' : 'No effort suggestion for this draft.';
+    announcement = failure || 'No effort suggestion for this draft.';
   }
   if (chip.textContent !== text) chip.textContent = text;
   chip.title = checked && !assessmentError ? 'No effort suggestion for this draft' : text;
@@ -238,7 +260,8 @@ function renderAdvice() {
   }
   if (openAdvice) apply.hidden = !advice.effort || advice.effort === composer.effort;
   if (chip.hidden && chipHadFocus) draftField.focus();
-  const statusText = manual ? announcement : '';
+  checkStatus.classList.toggle('visually-hidden', !failure);
+  const statusText = manual || failure || checking ? announcement : '';
   if (checkStatus.textContent !== statusText) checkStatus.textContent = statusText;
 }
 
@@ -250,6 +273,10 @@ function openDetails() {
   effortModelUsed.hidden = !effortModelUsed.textContent;
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
+  clarifyNext.hidden = !openAdvice.question;
+  clarifyNext.textContent = composer.assessmentTrigger === 'manual'
+    ? 'Edit your draft, then select Check draft again.'
+    : 'Edit your draft to check it again.';
   if (openAdvice.effort) {
     for (const [name, value] of [
       ['Purpose', openAdvice.purpose],
@@ -396,23 +423,27 @@ window.addEventListener('message', ({ data }) => {
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
   } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
-    assessmentError = data.error ?? '';
+    assessmentError = data.cancelled ? 'cancelled' : data.error ?? '';
     assessmentResult = data.result;
     if (assessmentError === 'usage') assessmentSource.parentElement.open = true;
     pendingAdvice.finish(data.result?.advice ?? null);
     renderAssessmentSource();
   } else if (data?.type === 'codexState') {
     const modelChanged = JSON.stringify(codex.model) !== JSON.stringify(data.model);
+    const historyChanged = codex.historyRevision !== data.historyRevision;
     if (!modelChanged) data.model = codex.model;
     codex = data;
     if (composer.mode !== 'codex') return;
     if (modelChanged) useMode('codex');
+    else if (assessment.enabled && historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
   } else if (data?.type === 'chatState') {
+    const historyChanged = chat.historyRevision !== data.historyRevision;
     chat = data;
     if (composer.mode !== 'chat') return;
-    render();
+    if (assessment.enabled && historyChanged) composer.scheduleAssessment();
+    else render();
     renderConversation();
   } else if (data?.type === 'submission' && pendingSubmission?.requestId === data.requestId) {
     const submission = pendingSubmission;
@@ -441,6 +472,7 @@ for (const input of modeInputs) {
 }
 
 draftField.addEventListener('input', () => {
+  assessmentError = '';
   composer.edit(draftField.value);
   persist();
 });
@@ -464,7 +496,7 @@ for (const input of triggerInputs) {
 chip.addEventListener('click', () => {
   if (openAdvice) closeAdvice(false);
   else if (composer.advice) openDetails();
-  else if (composer.assessmentTrigger === 'manual') void composer.checkDraft();
+  else if (!chip.hidden) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && openAdvice) {

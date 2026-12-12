@@ -24,14 +24,17 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   assert.equal(chat.send('First prompt', 'low'), true);
   assert.equal(chat.send('Concurrent prompt', 'low'), false);
   assert.equal(chat.snapshot().entries[0].reply, 'Partial reply');
+  assert.equal(chat.snapshot().historyRevision, 0);
   calls[0].resolve('First full reply');
   await done;
+  assert.equal(chat.snapshot().historyRevision, 1);
 
   done = nextCompletion();
   assert.equal(chat.send('Stopped prompt', 'high'), true);
   chat.stop();
   await done;
   assert.equal(chat.snapshot().entries[1].status, 'interrupted');
+  assert.equal(chat.snapshot().historyRevision, 1);
 
   done = nextCompletion();
   assert.equal(chat.send('Follow-up prompt', 'high'), true);
@@ -45,4 +48,5 @@ test('Chat sends the selected effort and completed Chat history, discarding stop
   await done;
   chat.newConversation();
   assert.deepEqual(chat.snapshot().entries, []);
+  assert.equal(chat.snapshot().historyRevision, 3);
 });

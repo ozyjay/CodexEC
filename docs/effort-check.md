@@ -17,11 +17,17 @@ The collapsed control occupies one slot on the existing composer toolbar, beside
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. CodexEC remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
+ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
+
 Choose the **Chat reply model** above the Chat conversation. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. For checking, **Automatic** prefers a mini model when one is available. The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
 
 Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
 
 If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. Empty drafts hide the chip. In automatic mode, a draft too early to assess also hides it.
+
+After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. Failed checks show a reason and offer **Check again** in either timing mode.
+
+For debugging, choose **CodexEC** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
 
 ## Examples
 
@@ -38,7 +44,7 @@ If a missing decision materially changes the work, the disclosure asks one focus
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the selector and send control. Purpose and work are visible on demand.
 - The active mode is visible and determines where Send goes. Chat sends a conversational request. Codex sends a workspace agent request.
-- A changed draft, mode or model makes older advice ineligible for application. Empty drafts hide the chip.
+- A changed draft, mode, model or completed conversation history makes older advice ineligible for application. Empty drafts hide the chip.
 - Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.
 - A clear task gets a recommendation supported by the current model and a brief rationale. Material ambiguity gets one useful question.
 - The chip, details and apply action work with the keyboard. Test light, dark and high-contrast themes.

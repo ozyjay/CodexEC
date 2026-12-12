@@ -7,8 +7,12 @@ const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
+const { recentAssessmentHistory } = require('./assessment-history.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
+const assessmentModes = ['chat', 'codex'];
+const assessmentTriggers = ['automatic', 'manual'];
+const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
 
 function localWorkspace() {
   const folders = vscode.workspace.workspaceFolders;
@@ -65,6 +69,7 @@ async function approve(method, params, item) {
 function activate(context) {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
+  const log = vscode.window.createOutputChannel('CodexEC', { log: true });
   let currentView;
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
@@ -91,27 +96,55 @@ function activate(context) {
       const { webview } = view;
       webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
       let pendingAssessment;
-      function cancelAssessment() {
-        pendingAssessment?.controller.abort();
+      function cancelAssessment(reason) {
+        if (!pendingAssessment) return;
+        const { requestId, controller, started } = pendingAssessment;
         pendingAssessment = undefined;
+        controller.abort();
+        log.info('Effort Check cancelled', { requestId, reason, elapsedMs: Date.now() - started });
+        void webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
       }
       async function assess(message) {
-        const { requestId, draft, mode } = message;
+        const { requestId, draft, mode, trigger } = message;
         if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
-            draft.length > 32000 || !['chat', 'codex'].includes(mode)) return;
-        cancelAssessment();
+            draft.length > 32000 || !assessmentModes.includes(mode)) return;
+        cancelAssessment('superseded');
         const controller = new AbortController();
-        pendingAssessment = { requestId, controller };
-        const signal = controller.signal;
-        const model = mode === 'chat' ? assessment.chatModel : session.model;
+        const started = Date.now();
+        pendingAssessment = { requestId, controller, started };
+        const timeout = AbortSignal.timeout(45000);
+        const signal = AbortSignal.any([controller.signal, timeout]);
+        const isChat = mode === 'chat';
+        const source = isChat ? chat : session;
+        const historyRevision = source.historyRevision;
+        const history = recentAssessmentHistory(source.entries, source.historyStart);
+        const model = isChat ? assessment.chatModel : session.model;
         const allowedEfforts = model?.efforts ?? [];
+        const checkingModel = assessment.model?.id ?? '';
+        log.info('Effort Check started', {
+          requestId,
+          mode,
+          trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
+          model: /^[a-z0-9._-]{1,128}$/i.test(checkingModel) ? checkingModel : 'unknown',
+          contextTurns: history.length,
+        });
         try {
-          const result = await assessment.assess({ draft, mode, allowedEfforts }, signal);
-          if (!signal.aborted) await webview.postMessage({ type: 'assessmentResult', requestId, result });
-        } catch (error) {
-          if (!signal.aborted) await webview.postMessage({
-            type: 'assessmentResult', requestId, error: isUsageLimit(error) ? 'usage' : 'unavailable',
+          const result = await assessment.assess({ draft, mode, allowedEfforts, history }, signal);
+          timeout.throwIfAborted();
+          if (controller.signal.aborted) return;
+          if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
+          log.info('Effort Check finished', {
+            requestId, outcome: result?.outcome ?? 'unavailable', elapsedMs: Date.now() - started,
           });
+          await webview.postMessage({ type: 'assessmentResult', requestId, result });
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
+          const code = timeout.aborted || error?.name === 'TimeoutError' ? 'timeout'
+            : isUsageLimit(error) ? 'usage'
+              : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
+          log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
+          await webview.postMessage({ type: 'assessmentResult', requestId, error: code });
         } finally {
           if (pendingAssessment?.controller === controller) pendingAssessment = undefined;
         }
@@ -140,7 +173,7 @@ function activate(context) {
             break;
           case 'chatModel':
             if (typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
-              cancelAssessment();
+              cancelAssessment('reply model changed');
               void context.globalState.update(chatModelKey, message.id);
             } else {
               void webview.postMessage(assessment.snapshot());
@@ -174,13 +207,13 @@ function activate(context) {
             void assessment.enable();
             break;
           case 'assessmentDisable':
-            cancelAssessment();
+            cancelAssessment('assessment disabled');
             if (assessment.connection) assessment.cancelConnection();
             assessment.disable();
             break;
           case 'assessmentModel':
             if (typeof message.id === 'string' && assessment.selectAssessmentModel(message.id)) {
-              cancelAssessment();
+              cancelAssessment('checking model changed');
               void context.globalState.update(assessmentModelKey, message.id);
             }
             break;
@@ -188,7 +221,17 @@ function activate(context) {
             void assess(message);
             break;
           case 'assessmentCancel':
-            if (message.requestId === pendingAssessment?.requestId) cancelAssessment();
+            if (message.requestId === pendingAssessment?.requestId) {
+              cancelAssessment(message.reason === 'timeout' ? 'sidebar timed out' : 'composer changed');
+            }
+            break;
+          case 'assessmentLocal':
+            if (assessmentModes.includes(message.mode) && assessmentTriggers.includes(message.trigger) &&
+                localOutcomes.includes(message.outcome)) {
+              log.info('Local Effort Check finished', {
+                mode: message.mode, trigger: message.trigger, outcome: message.outcome,
+              });
+            }
             break;
           case 'assessmentUsage':
             void vscode.env.openExternal(vscode.Uri.parse('https://chatgpt.com/settings/usage'));
@@ -196,10 +239,10 @@ function activate(context) {
         }
       });
       const visibility = view.onDidChangeVisibility(() => {
-        if (!view.visible) cancelAssessment();
+        if (!view.visible) cancelAssessment('sidebar hidden');
       });
       view.onDidDispose(() => {
-        cancelAssessment();
+        cancelAssessment('sidebar disposed');
         visibility.dispose();
         messages.dispose();
         if (currentView === view) currentView = undefined;
@@ -212,6 +255,7 @@ function activate(context) {
   };
 
   context.subscriptions.push(
+    log,
     session,
     { dispose() { chat.stop(); assessment.disconnect(); } },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {

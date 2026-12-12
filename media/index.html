@@ -41,7 +41,7 @@
       Effort Check model
       <select id="assessment-model"></select>
     </label>
-    <p>When using ChatGPT, CodexEC sends your unsent draft when Effort Check runs and uses your ChatGPT plan.</p>
+    <p>When Effort Check uses ChatGPT, it sends your unsent draft and excerpts from up to four completed turns in this conversation. Checks use your ChatGPT plan.</p>
     <p id="assessment-status" role="status"></p>
     <p id="assessment-model-used" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>
@@ -66,6 +66,7 @@
         <p id="effort-model-used" hidden></p>
         <dl id="effort-summary"></dl>
         <p id="effort-question" hidden></p>
+        <p id="effort-clarify-next" hidden></p>
         <button id="apply-effort" class="primary" type="button" hidden></button>
       </div>
       <button id="send" class="icon-button primary" type="submit" title="Send" aria-label="Send" disabled>
@@ -75,9 +76,9 @@
         <span class="icon icon-stop" aria-hidden="true"></span>
       </button>
     </div>
+    <p id="effort-check-status" class="visually-hidden" role="status"></p>
   </form>
   <p id="status" class="visually-hidden" role="status"></p>
-  <p id="effort-check-status" class="visually-hidden" role="status"></p>
   <template id="turn-template">
     <li class="turn">
       <div class="turn-user">

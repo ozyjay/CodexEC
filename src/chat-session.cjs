@@ -5,10 +5,17 @@ class ChatSession {
     this.connection = connection;
     this.onChange = onChange;
     this.entries = [];
+    this.historyRevision = 0;
   }
 
   snapshot() {
-    return { type: 'chatState', entries: this.entries, busy: !!this.active, stopping: !!this.active?.signal.aborted };
+    return {
+      type: 'chatState',
+      entries: this.entries,
+      historyRevision: this.historyRevision,
+      busy: !!this.active,
+      stopping: !!this.active?.signal.aborted,
+    };
   }
 
   send(draft, effort) {
@@ -42,6 +49,7 @@ class ChatSession {
       entry.reply = reply || entry.reply;
       if (!entry.reply.trim()) throw new Error('Empty response.');
       entry.status = 'completed';
+      this.historyRevision++;
     } catch (error) {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
       if (!signal.aborted) {
@@ -64,6 +72,7 @@ class ChatSession {
   newConversation() {
     if (this.active) return;
     this.entries = [];
+    this.historyRevision++;
     this.onChange();
   }
 }

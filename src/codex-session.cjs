@@ -37,6 +37,8 @@ class CodexSession {
     this.onChange = onChange;
     this.approve = approve;
     this.entries = [];
+    this.historyRevision = 0;
+    this.historyStart = 0;
     this.model = null;
     this.error = '';
     this.loading = false;
@@ -48,6 +50,7 @@ class CodexSession {
       type: 'codexState',
       model: this.model,
       entries: this.entries,
+      historyRevision: this.historyRevision,
       error: this.error,
       loading: this.loading,
       busy: !!this.active,
@@ -219,6 +222,7 @@ class CodexSession {
     if (this.active !== active) return;
     active.entry.status = status;
     active.entry.error = error;
+    if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     for (const activity of active.entry.activities) {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
     }
@@ -241,12 +245,16 @@ class CodexSession {
     if (this.active) return;
     this.threadId = undefined;
     this.entries = [];
+    this.historyStart = 0;
+    this.historyRevision++;
     this.onChange();
   }
 
   disconnect(error) {
     this.model = null;
     this.threadId = undefined;
+    this.historyStart = this.entries.length;
+    this.historyRevision++;
     this.error = this.entries.length
       ? error.message + ' Reconnecting starts a new Codex thread.'
       : error.message;

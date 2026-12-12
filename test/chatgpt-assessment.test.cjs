@@ -39,7 +39,8 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       return true;
     },
   });
-  const draft = 'Compare the plans and recommend one given the budget.';
+  const draft = 'Go ahead.';
+  const history = [{ user: 'I need to choose a plan.', assistant: 'Shall I compare the costs across both options?' }];
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     if (url.href === 'https://auth.openai.com/api/accounts/oauth/token') {
@@ -101,7 +102,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     assert.ok(['fixture-mini', 'gpt-6.2-sol'].includes(body.model));
     assert.deepEqual(body.input, [{
       role: 'user',
-      content: JSON.stringify({ draft, mode: 'chat', allowedEfforts: ['low', 'high'] }),
+      content: JSON.stringify({ draft, mode: 'chat', allowedEfforts: ['low', 'high'], history }),
     }]);
     const event = {
       type: 'response.completed',
@@ -119,7 +120,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   await service.enable();
   assert.equal(service.snapshot().error, '');
   assert.equal(service.snapshot().model, 'Fixture Mini');
-  const input = { draft, mode: 'chat', allowedEfforts: ['low', 'high'] };
+  const input = { draft, mode: 'chat', allowedEfforts: ['low', 'high'], history };
   const results = await Promise.all([
     service.assess(input, new AbortController().signal),
     service.assess(input, new AbortController().signal),
@@ -132,6 +133,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   ]);
   assert.equal(service.selectAssessmentModel('gpt-6.2-sol'), true);
   const checked = await service.assess(input, new AbortController().signal);
+  assert.equal(checked.contextTurns, 1);
   assert.deepEqual([checked.requestedModel.id, checked.responseModel], ['gpt-6.2-sol', 'gpt-6.2-sol-2026-12-01']);
   assert.ok(service.chatModel.efforts.includes('high'));
   const deltas = [];
@@ -165,9 +167,26 @@ test('an assessment ignores unsupported effort and requires a completed response
       },
     },
   };
-  assert.deepEqual(await requestAdvice(client, 'sample', input, signal), { advice: null, modelId: '' });
+  assert.deepEqual(await requestAdvice(client, 'sample', input, signal), {
+    advice: null, outcome: 'unsupported-effort', modelId: '',
+  });
   client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
   await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
+});
+
+test('a malformed assessment is distinct from a completed check with no suggestion', async () => {
+  let text = 'I can help with that.';
+  const client = { responses: { async *create() {
+    yield {
+      type: 'response.completed',
+      response: { output: [{ type: 'message', content: [{ type: 'output_text', text }] }] },
+    };
+  } } };
+  const input = { draft: 'Fix the sentence.', mode: 'chat', allowedEfforts: ['low'] };
+  const signal = new AbortController().signal;
+  await assert.rejects(requestAdvice(client, 'test', input, signal), { code: 'invalid-assessment' });
+  text = '{"kind":"none"}';
+  assert.equal((await requestAdvice(client, 'test', input, signal)).outcome, 'no-suggestion');
 });
 
 test('checking model choices follow the account catalogue and discard results from an earlier model', async t => {
