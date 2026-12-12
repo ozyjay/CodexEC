@@ -361,6 +361,7 @@ p { margin: 0; line-height: 1.52; }
 .reply-table .reply-align-right { text-align: right; }
 
 .turn-error { margin-top: 5px; color: var(--vscode-errorForeground, var(--text)); overflow-wrap: anywhere; }
+.restore-draft { margin-top: 7px; }
 
 .turn-activity {
   margin: 7px 0;

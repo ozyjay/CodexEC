@@ -12,7 +12,7 @@ The design uses one compact control beside the effort selector. Open it for the 
 2. Run `npm ci`, then press **F5** and choose **Run CodexEC** if prompted.
 3. Open **CodexEC** from the Activity Bar in the Extension Development Host. New sessions open in **Codex** mode. Connect from a trusted window with one local folder open.
 
-Codex mode requires a local Codex CLI installation and uses the CLI's existing sign-in. The integration was checked with CLI 0.137.0. If VS Code cannot find the CLI, set **CodexEC: Codex Path** to its absolute executable path. CodexEC reads the selected model and effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
+Codex mode uses the local CLI's existing sign-in. CodexEC looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **CodexEC: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. CodexEC reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
 In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. CodexEC reuses the ChatGPT connection already saved for Effort Check. Only messages and replies from the current Chat conversation are included in follow-ups.
 

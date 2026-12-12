@@ -13,7 +13,7 @@ const catalogue = [{
 }];
 
 test('an unlisted configured model keeps its identity and sends with Codex defaults', async () => {
-  const model = resolveModel({ model: 'custom', model_reasoning_effort: 'medium' }, catalogue);
+  const model = resolveModel({ model: 'custom', model_provider: 'custom', model_reasoning_effort: 'medium' }, catalogue);
   assert.deepEqual(model, { id: 'custom', name: 'custom', efforts: [], defaultEffort: '' });
 
   let complete;
@@ -42,7 +42,7 @@ test('an unlisted configured model keeps its identity and sends with Codex defau
     { method: 'thread/start', params: { cwd: process.cwd(), model: 'custom' } },
     {
       method: 'turn/start',
-      params: { threadId: 'thread', input: [{ type: 'text', text: 'Draft', text_elements: [] }] },
+      params: { threadId: 'thread', model: 'custom', input: [{ type: 'text', text: 'Draft', text_elements: [] }] },
     },
   ]);
 });
@@ -54,16 +54,56 @@ test('listed models still use their advertised effort options', () => {
   assert.equal(resolveModel({ model_reasoning_effort: 'medium' }, catalogue).defaultEffort, 'low');
 });
 
-test('an unlisted OpenAI model uses documented efforts within the App Server protocol', () => {
+test('an unlisted OpenAI model uses documented efforts with API key authentication', () => {
   const model = 'gpt-6.2-sol';
   const config = { model, model_provider: 'openai', model_reasoning_effort: 'high' };
-  assert.deepEqual(resolveModel(config, catalogue), {
+  assert.deepEqual(resolveModel(config, catalogue, 'apiKey'), {
     id: model, name: model, efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
   });
-  assert.equal(resolveModel({ model }, catalogue).defaultEffort, 'medium');
+  assert.equal(resolveModel({ model }, catalogue, 'apiKey').defaultEffort, 'medium');
   assert.deepEqual(resolveModel({ ...config, model_provider: 'custom' }, catalogue).efforts, []);
   assert.deepEqual(resolveModel(config, [{ ...catalogue[0], model }]).efforts, ['low', 'high']);
   assert.deepEqual(resolveModel(config, [{ ...catalogue[0], model, supportedReasoningEfforts: [] }]).efforts, []);
+});
+
+test('ChatGPT uses the visible Codex catalogue and can submit on a thread saved with an unavailable model', async () => {
+  const config = { model: 'gpt-6.2-sol', model_reasoning_effort: 'medium' };
+  const hidden = { ...catalogue[0], id: 'hidden', model: 'hidden', hidden: true };
+  const turnError = JSON.stringify({ status: 400, error: { subreason: 'model_not_in_accessible_catalog' } });
+  const cwd = process.cwd();
+  const calls = [];
+  let finish;
+  const completed = new Promise(resolve => { finish = resolve; });
+  const session = new CodexSession({
+    canUseWorkspace: () => true,
+    onChange() {
+      if (session.entries[1]?.status === 'completed') finish();
+    },
+  });
+  session.model = resolveModel(config, [hidden, ...catalogue], 'chatgpt');
+  assert.deepEqual(session.model, {
+    id: 'listed', name: 'Listed model', efforts: ['low', 'high'], defaultEffort: 'low', unavailableModel: config.model,
+  });
+  assert.throws(() => resolveModel(config, [hidden], 'chatgpt'), /listed no alternative/);
+  session.cwd = cwd;
+  session.restoreConversation({
+    threadId: 'saved-thread', cwd, entries: [{ status: 'failed', draft: 'Build the first milestone.', error: turnError }],
+  });
+  assert.equal(session.entries[0].error, 'This task model is unavailable for your Codex account.');
+  session.server = {
+    async request(method, params) {
+      calls.push({ method, params });
+      return { turn: { id: 'turn', status: 'completed' } };
+    },
+  };
+  assert.equal(session.send(session.entries[0].draft, 'medium'), false);
+  assert.equal(session.send(session.entries[0].draft, 'high'), true);
+  await completed;
+  assert.deepEqual(calls, [
+    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed' } },
+    { method: 'turn/start', params: { threadId: 'saved-thread', model: 'listed', effort: 'high',
+      input: [{ type: 'text', text: 'Build the first milestone.', text_elements: [] }] } },
+  ]);
 });
 
 test('tool activity updates in place and stays scoped to the active turn', () => {
@@ -130,7 +170,7 @@ test('a restored Codex conversation resumes its original thread before sending',
   await completed;
   assert.deepEqual(calls, [
     { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed' } },
-    { method: 'turn/start', params: { threadId: 'saved-thread',
+    { method: 'turn/start', params: { threadId: 'saved-thread', model: 'listed',
       input: [{ type: 'text', text: 'Follow up.', text_elements: [] }], effort: 'low' } },
   ]);
   assert.equal(session.entries[0].reply, 'Prior reply.');

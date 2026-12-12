@@ -144,4 +144,24 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   await Promise.resolve();
   assert.equal(chip.textContent, 'Suggest Low');
   assert.equal(element('effort').value, 'medium');
+
+  const fallback = { ...mini, unavailableModel: sol.id };
+  const failed = {
+    draft: 'Build the first playable match.', effort: 'high', status: 'failed',
+    error: 'This task model is unavailable for your Codex account.',
+  };
+  receive({ type: 'codexState', model: fallback, entries: [failed], loading: false, error: '', busy: false });
+  assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-5.4 mini (gpt-6.2-sol unavailable)');
+  assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
+  assert.equal(chip.textContent, 'Check draft');
+  const restore = document.querySelector('.restore-draft');
+  assert.equal(restore.hidden, false);
+  assert.equal(restore.disabled, true);
+  draft.value = '';
+  draft.dispatchEvent(new window.Event('input'));
+  assert.equal(restore.disabled, false);
+  restore.click();
+  assert.equal(draft.value, failed.draft);
+  assert.equal(document.activeElement, draft);
+  assert.ok(!messages.some(message => message.type === 'codexSend'));
 });

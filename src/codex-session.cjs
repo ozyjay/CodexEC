@@ -16,20 +16,45 @@ function displayPath(file, directories) {
   return file;
 }
 
-function resolveModel(config, models) {
-  const selected = config.model
-    ? models.find(model => model.model === config.model || model.id === config.model)
-    : models.find(model => model.isDefault) ?? models.find(model => !model.hidden);
-  const id = selected?.model ?? config.model;
+function findModel(models, id) {
+  return models.find(model => model.model === id || model.id === id);
+}
+
+function usesOpenaiProvider(config) {
+  return config.model_provider == null || config.model_provider === 'openai';
+}
+
+function resolveModel(config, models, accountType) {
+  const configured = config.model ? findModel(models, config.model) : undefined;
+  const openaiProvider = usesOpenaiProvider(config);
+  const useCatalogue = openaiProvider && accountType !== 'apiKey';
+  const unavailableModel = useCatalogue && !configured ? config.model : undefined;
+  const selected = configured ?? (!config.model || unavailableModel
+    ? models.find(model => model.isDefault && !model.hidden) ?? models.find(model => !model.hidden)
+    : undefined);
+  const id = selected?.model ?? (!unavailableModel ? config.model : undefined);
+  if (!id && unavailableModel) throw new Error('The configured model is unavailable and Codex listed no alternative.');
   if (!id) throw new Error('Codex did not return a model. Check your Codex configuration.');
-  const openaiProvider = config.model_provider == null || config.model_provider === 'openai';
-  const documentedEfforts = !selected && openaiProvider ? modelEfforts.get(id) : undefined;
+  const documentedEfforts = !selected && openaiProvider && accountType === 'apiKey' ? modelEfforts.get(id) : undefined;
   const advertisedEfforts = selected?.supportedReasoningEfforts?.map(option => option.reasoningEffort);
   const efforts = (advertisedEfforts ?? documentedEfforts ?? []).filter(effort => supportedEfforts.has(effort));
   const modelDefault = documentedEfforts ? 'medium' : selected?.defaultReasoningEffort;
   const defaultEffort = [config.model_reasoning_effort, modelDefault, efforts[0]]
     .find(effort => efforts.includes(effort)) ?? '';
-  return { id, name: selected?.displayName ?? id, efforts, defaultEffort };
+  return { id, name: selected?.displayName ?? id, efforts, defaultEffort, ...(unavailableModel ? { unavailableModel } : {}) };
+}
+
+function turnErrorMessage(message) {
+  if (!message?.startsWith('{')) return message;
+  try {
+    const { error } = JSON.parse(message) ?? {};
+    if (error?.subreason === 'model_not_in_accessible_catalog') {
+      return 'This task model is unavailable for your Codex account.';
+    }
+  } catch {
+    // Keep messages that are not structured errors.
+  }
+  return message;
 }
 
 class CodexSession {
@@ -89,7 +114,10 @@ class CodexSession {
         models.push(...page.data);
         cursor = page.nextCursor;
       } while (cursor);
-      this.model = resolveModel(config, models);
+      const accountType = config.model && usesOpenaiProvider(config) && !findModel(models, config.model)
+        ? (await this.server.request('account/read', { refreshToken: false })).account?.type
+        : undefined;
+      this.model = resolveModel(config, models, accountType);
     } catch (error) {
       this.server?.close(error);
       this.error = error.message;
@@ -140,6 +168,7 @@ class CodexSession {
       }
       const { turn } = await server.request('turn/start', {
         threadId: this.threadId,
+        model: this.model.id,
         input: [{ type: 'text', text: draft, text_elements: [] }],
         ...(effort ? { effort } : {}),
       });
@@ -241,7 +270,7 @@ class CodexSession {
   finish(active, status, error = '') {
     if (this.active !== active) return;
     active.entry.status = status;
-    active.entry.error = error;
+    active.entry.error = turnErrorMessage(error);
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     for (const activity of active.entry.activities) {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
@@ -271,7 +300,8 @@ class CodexSession {
     this.threadId = record?.threadId;
     this.threadCwd = record?.cwd;
     this.threadLoaded = false;
-    this.entries = record?.entries ?? [];
+    this.entries = (record?.entries ?? []).map(entry =>
+      entry.error ? { ...entry, error: turnErrorMessage(entry.error) } : entry);
     if (this.model) this.error = '';
     this.historyRevision++;
     this.conversationRevision++;

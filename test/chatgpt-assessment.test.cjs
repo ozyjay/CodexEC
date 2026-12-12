@@ -175,7 +175,7 @@ test('an assessment ignores unsupported effort and requires a completed response
   await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
 });
 
-test('the Pong build proposal can receive a recommendation for unlisted GPT-6.2 Sol in Codex mode', async () => {
+test('the Pong build proposal is checked against the available Codex task model', async () => {
   const draft = [
     '# Build proposal: Pong — One More Round',
     'Build a browser-based Pong game with two-player local versus, a full match flow and instant rematches.',
@@ -188,7 +188,10 @@ test('the Pong build proposal can receive a recommendation for unlisted GPT-6.2 
     '## Later milestones',
     'Defer solo challenges and online versus.',
   ].join('\n');
-  const target = resolveModel({ model: 'gpt-6.2-sol', model_reasoning_effort: 'medium' }, []);
+  const target = resolveModel({ model: 'gpt-6.2-sol', model_reasoning_effort: 'medium' }, [{
+    id: 'gpt-5.5', model: 'gpt-5.5', isDefault: true, defaultReasoningEffort: 'medium',
+    supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort })),
+  }], 'chatgpt');
   const client = { responses: { async *create({ input }) {
     const request = JSON.parse(input[0].content);
     assert.deepEqual(request, { draft, mode: 'codex', allowedEfforts: ['low', 'medium', 'high', 'xhigh'], history: [] });

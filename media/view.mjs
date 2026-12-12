@@ -134,10 +134,14 @@ function render() {
   stop.setAttribute('aria-label', stopLabel);
   newConversation.disabled = session.busy || !!pendingSubmission;
   conversationHistory.disabled = newConversation.disabled;
+  for (const button of turns.querySelectorAll('.restore-draft:not([hidden])')) {
+    button.disabled = !!composer.draft.trim() || !!pendingSubmission;
+  }
   codexStatus.hidden = !isCodex;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
+  const fallback = codex.model?.unavailableModel ? ' (' + codex.model.unavailableModel + ' unavailable)' : '';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…'
-    : codex.model ? 'Codex task model · ' + codex.model.name : '');
+    : codex.model ? 'Codex task model · ' + codex.model.name + fallback : '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
@@ -395,6 +399,16 @@ function renderConversation() {
     const error = item.querySelector('.turn-error');
     if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
     error.hidden = !entry.error;
+    const restore = item.querySelector('.restore-draft');
+    restore.hidden = !isCodex || entry.status !== 'failed';
+    restore.disabled = !!composer.draft.trim() || !!pendingSubmission;
+    restore.onclick = restore.hidden ? null : () => {
+      if (composer.draft.trim() || pendingSubmission) return;
+      draftField.value = entry.draft;
+      draftField.focus();
+      composer.edit(entry.draft);
+      persist();
+    };
   }
   if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
 }

@@ -31,15 +31,22 @@ async function locateCodex() {
     throw new Error('Set CodexEC: Codex Path to an absolute executable path.');
   }
   const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  const officialExtension = vscode.extensions.getExtension('openai.chatgpt');
+  const platform = { darwin: 'macos', linux: 'linux', win32: 'windows' }[process.platform];
+  const architecture = { arm64: 'aarch64', x64: 'x86_64' }[process.arch];
+  const bundled = officialExtension && platform && architecture
+    ? path.join(officialExtension.extensionPath, 'bin', platform + '-' + architecture, name)
+    : undefined;
   const directories = [...(process.env.PATH ?? '').split(path.delimiter), path.join(homedir(), '.local', 'bin')];
   if (process.platform === 'darwin') directories.push('/opt/homebrew/bin', '/usr/local/bin');
-  const candidates = configured ? [configured] : directories.filter(path.isAbsolute).map(dir => path.join(dir, name));
+  const standalone = directories.filter(path.isAbsolute).map(dir => path.join(dir, name));
+  const candidates = configured ? [configured] : [bundled, ...standalone].filter(Boolean);
   for (const executable of candidates) {
     try {
       await access(executable, constants.X_OK);
       return { executable, cwd };
     } catch {
-      // Continue through the user environment's executable search path.
+      // Try the next executable.
     }
   }
   throw new Error('Codex CLI was not found. Install it or set CodexEC: Codex Path.');
