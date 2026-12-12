@@ -251,3 +251,56 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   receive({ type: 'codexState', model: fallback, entries: [failed], busy: false });
   assert.equal(element('codex-task-status').hidden, true);
 });
+
+test('Codex picker invalidates pending checks, updates effort and leaves both ChatGPT pickers alone', async t => {
+  const { messages, element, edit, receive, change, astra, sol, mini } = await openSidebar(t);
+  const picker = element('codex-model');
+  assert.equal(element('codex-status').hidden, true);
+  document.querySelector('input[name="mode"][value="codex"]').click();
+  const state = {
+    type: 'codexState', model: sol, automaticModel: sol.name, modelPreference: '',
+    modelOptions: [sol, mini], entries: [], busy: false, historyRevision: 0,
+  };
+  receive({ ...state });
+  assert.equal(element('codex-model-field').hidden, false);
+  assert.equal(picker.options[0].textContent, 'Automatic (' + sol.name + ')');
+  assert.equal(picker.value, '');
+  edit('Find out why jobs sometimes run twice.');
+  const chip = element('effort-check');
+  chip.click();
+  const check = messages.at(-1);
+  change(picker, mini.id);
+  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'codexModel', id: mini.id });
+  assert.equal(element('send').disabled, true);
+  const switched = { ...state, model: mini, modelPreference: mini.id };
+  receive({ ...switched });
+  receive({ type: 'assessmentResult', requestId: check.requestId, result: { advice: { effort: 'low' } } });
+  await Promise.resolve();
+  assert.equal(chip.textContent, 'Check draft');
+  assert.equal(picker.value, mini.id);
+  assert.equal(element('chat-model').value, astra.id);
+  assert.equal(element('assessment-model').value, astra.id);
+  assert.deepEqual([...element('effort').options].map(o => o.value), ['low']);
+  assert.equal(element('draft').value, check.draft);
+  chip.click();
+  element('send').click();
+  const sent = messages.at(-1);
+  assert.equal(sent.type, 'codexSend');
+  assert.equal(sent.modelId, mini.id);
+  assert.equal(sent.effort, 'low');
+  assert.equal(picker.disabled, true);
+  receive({ type: 'submission', requestId: sent.requestId, accepted: true });
+  receive({ ...switched, busy: true });
+  assert.equal(picker.disabled, true);
+  receive({ ...switched });
+  assert.equal(picker.disabled, false);
+  change(picker, '');
+  assert.deepEqual(messages.at(-1), { type: 'codexModel', id: '' });
+  receive({ ...state });
+  assert.equal(element('effort').value, sol.defaultEffort);
+  receive({ ...state, modelPreference: 'missing' });
+  assert.equal(picker.selectedOptions[0].textContent, 'Using ' + sol.name);
+  assert.match(element('codex-notice').textContent, /missing unavailable/);
+  assert.equal(picker.options[0].disabled, false);
+});

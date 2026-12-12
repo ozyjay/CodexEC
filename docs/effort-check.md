@@ -19,6 +19,8 @@ The Effort Check settings offer **Automatically** and **On demand**. Local rules
 
 ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
 
+Choose the **Codex task model** above the Codex conversation. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.
+
 Choose the **Chat reply model** above the Chat conversation. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. For checking, **Automatic** prefers a mini model when one is available. The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
 
 Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.

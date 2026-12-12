@@ -37,7 +37,8 @@ function resolveModel(config, models, accountType) {
   if (!id) throw new Error('Codex did not return a model. Check your Codex configuration.');
   const documentedEfforts = !selected && openaiProvider && accountType === 'apiKey' ? modelEfforts.get(id) : undefined;
   const advertisedEfforts = selected?.supportedReasoningEfforts?.map(option => option.reasoningEffort);
-  const efforts = (advertisedEfforts ?? documentedEfforts ?? []).filter(effort => supportedEfforts.has(effort));
+  const efforts = (advertisedEfforts ?? documentedEfforts ?? []).filter(effort =>
+    supportedEfforts.has(effort) || (advertisedEfforts && effort === 'max'));
   const modelDefault = documentedEfforts ? 'medium' : selected?.defaultReasoningEffort;
   const defaultEffort = [config.model_reasoning_effort, modelDefault, efforts[0]]
     .find(effort => efforts.includes(effort)) ?? '';
@@ -58,7 +59,9 @@ function turnErrorMessage(message) {
 }
 
 class CodexSession {
-  constructor({ locate, canUseWorkspace, version, onChange, approve, onSave = () => {} }) {
+  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {} }) {
+    this.modelPreference = modelPreference;
+    this.models = new Map();
     this.locate = locate;
     this.canUseWorkspace = canUseWorkspace;
     this.version = version;
@@ -79,6 +82,9 @@ class CodexSession {
     return {
       type: 'codexState',
       model: this.model,
+      automaticModel: this.automaticModel?.name,
+      modelPreference: this.modelPreference,
+      modelOptions: Array.from(this.models.values(), ({ id, name }) => ({ id, name })),
       entries: this.entries,
       historyRevision: this.historyRevision,
       conversationRevision: this.conversationRevision,
@@ -118,7 +124,7 @@ class CodexSession {
       const accountType = config.model && usesOpenaiProvider(config) && !findModel(models, config.model)
         ? (await this.server.request('account/read', { refreshToken: false })).account?.type
         : undefined;
-      this.model = resolveModel(config, models, accountType);
+      this.configureModels(config, models, accountType);
     } catch (error) {
       this.server?.close(error);
       this.error = error.message;
@@ -126,6 +132,28 @@ class CodexSession {
       this.loading = false;
       if (!this.disposed) this.onChange();
     }
+  }
+
+  configureModels(config, models, accountType) {
+    this.automaticModel = resolveModel(config, models, accountType);
+    this.models.clear();
+    for (const item of models) {
+      if (item.hidden || !item.model) continue;
+      const model = resolveModel({ ...config, model: item.model }, [item], accountType);
+      this.models.set(model.id, model);
+    }
+    this.model = this.models.get(this.modelPreference) ?? this.automaticModel;
+  }
+
+  selectModel(id) {
+    if (this.active || this.loading || !this.model || this.disposed) return false;
+    const model = id === '' ? this.automaticModel : this.models.get(id);
+    if (!model) return false;
+    this.modelPreference = id;
+    this.model = model;
+    this.error = '';
+    this.onChange();
+    return true;
   }
 
   send(draft, effort) {
@@ -346,6 +374,8 @@ class CodexSession {
   }
 
   disconnect(error) {
+    this.models.clear();
+    this.automaticModel = undefined;
     this.model = null;
     this.threadLoaded = false;
     this.error = this.threadId

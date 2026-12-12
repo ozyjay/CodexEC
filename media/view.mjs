@@ -41,6 +41,7 @@ let legacyChatEntries = saved.conversations?.chat ?? [];
 let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
 let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
 let pendingSubmission;
+let changingCodexModel = false;
 let nextRequestId = 0;
 let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
 const checks = new AssessmentController(message => vscode.postMessage(message), () => ++nextRequestId);
@@ -60,6 +61,8 @@ const stop = document.querySelector('#stop');
 const status = document.querySelector('#status');
 const codexStatus = document.querySelector('#codex-status');
 const codexNotice = document.querySelector('#codex-notice');
+const codexModelField = document.querySelector('#codex-model-field');
+const codexModelSelect = document.querySelector('#codex-model');
 const codexTaskStatus = document.querySelector('#codex-task-status');
 const retry = document.querySelector('#codex-retry');
 const chatStatus = document.querySelector('#chat-status');
@@ -129,7 +132,8 @@ function render() {
     ? 'Uses the default for this model'
     : 'Thinking effort';
   draftField.placeholder = isCodex ? 'Describe the workspace task…' : 'Ask a question or draft an idea…';
-  send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission;
+  send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission ||
+    (isCodex && changingCodexModel);
   send.hidden = session.busy;
   const sendLabel = isCodex ? 'Send to Codex' : 'Send to ChatGPT';
   send.title = sendLabel + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort';
@@ -145,14 +149,19 @@ function render() {
     button.disabled = !!composer.draft.trim() || !!pendingSubmission;
   }
   codexStatus.hidden = !isCodex;
+  codexModelField.hidden = !codex.model;
+  codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
   const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
   if (codexTaskStatus.textContent !== taskStatus) codexTaskStatus.textContent = taskStatus;
   codexTaskStatus.hidden = !taskStatus;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
-  const fallback = codex.model?.unavailableModel ? ' (' + codex.model.unavailableModel + ' unavailable)' : '';
+  const unavailable = codex.modelPreference && codex.modelPreference !== codex.model?.id
+    ? codex.modelPreference : codex.model?.unavailableModel;
+  const fallback = unavailable ? ' (' + unavailable + ' unavailable)' : '';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…'
     : codex.model ? 'Codex task model · ' + codex.model.name + fallback : '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
+  codexNotice.hidden = !!codex.model && !codex.error && !fallback;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
@@ -397,6 +406,24 @@ function connect() {
   vscode.postMessage({ type: 'codexConnect' });
 }
 
+function updateCodexPicker(data) {
+  const { modelOptions = [], modelPreference = '', automaticModel } = data;
+  if (automaticModel !== codex.automaticModel || modelPreference !== codex.modelPreference ||
+      JSON.stringify(modelOptions) !== JSON.stringify(codex.modelOptions)) {
+    const options = modelOptions.map(({ id, name }) => new Option(name, id));
+    if (modelPreference && !modelOptions.some(option => option.id === modelPreference)) {
+      const missing = new Option('Using ' + automaticModel, modelPreference);
+      missing.disabled = true;
+      options.push(missing);
+    }
+    codexModelSelect.replaceChildren(
+      new Option(automaticModel ? 'Automatic (' + automaticModel + ')' : 'Automatic', ''),
+      ...options,
+    );
+  }
+  codexModelSelect.value = modelPreference;
+}
+
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'assessmentState') {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId;
@@ -422,7 +449,10 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'assessmentResult') {
     if (checks.receive(data) && data.error === 'usage') assessmentSource.parentElement.open = true;
   } else if (data?.type === 'codexState') {
-    const modelChanged = JSON.stringify(codex.model) !== JSON.stringify(data.model);
+    updateCodexPicker(data);
+    changingCodexModel = false;
+    const modelChanged = codex.modelPreference !== data.modelPreference ||
+      JSON.stringify(codex.model) !== JSON.stringify(data.model);
     const historyChanged = codex.historyRevision !== data.historyRevision;
     if (!modelChanged) data.model = codex.model;
     codex = data;
@@ -515,6 +545,7 @@ composerForm.addEventListener('submit', event => {
   const { turn, requestId } = pendingSubmission;
   vscode.postMessage({
     type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
+    ...(turn.mode === 'codex' ? { modelId: composer.model.id } : {}),
     requestId,
     draft: turn.draft,
     effort: turn.effort,
@@ -543,6 +574,11 @@ stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode ==
 chatConnect.addEventListener('click', () => vscode.postMessage({
   type: assessment.connecting ? 'chatCancelConnect' : 'chatConnect',
 }));
+codexModelSelect.addEventListener('change', () => {
+  changingCodexModel = true;
+  composer.scheduleAssessment();
+  vscode.postMessage({ type: 'codexModel', id: codexModelSelect.value });
+});
 chatModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'chatModel', id: chatModelSelect.value });

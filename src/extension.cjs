@@ -11,6 +11,7 @@ const { recentAssessmentHistory } = require('./assessment-history.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
+const codexModelKey = 'codex.model';
 const assessmentModes = ['chat', 'codex'];
 const assessmentTriggers = ['automatic', 'manual'];
 const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
@@ -101,6 +102,7 @@ function activate(context) {
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
     locate: locateCodex,
+    modelPreference: context.globalState.get(codexModelKey, ''),
     canUseWorkspace: cwd => vscode.workspace.isTrusted && localWorkspace() === cwd,
     version: context.extension.packageJSON.version,
     onChange: publish,
@@ -226,6 +228,13 @@ function activate(context) {
           case 'chatCancelConnect':
             assessment.cancelConnection();
             break;
+          case 'codexModel':
+            if (typeof message.id === 'string' && session.selectModel(message.id)) {
+              void context.globalState.update(codexModelKey, message.id);
+            } else {
+              publish();
+            }
+            break;
           case 'chatModel':
             if (typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
               cancelAssessment('reply model changed');
@@ -239,7 +248,8 @@ function activate(context) {
             if (typeof message.draft !== 'string' || !message.draft.trim() ||
                 typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
             const target = message.type === 'chatSend' ? chat : session;
-            const accepted = target.send(message.draft, message.effort);
+            const accepted = (target === chat || message.modelId === session.model?.id) &&
+              target.send(message.draft, message.effort);
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;
           }

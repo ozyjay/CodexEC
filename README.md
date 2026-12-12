@@ -14,6 +14,8 @@ The design uses one compact control beside the effort selector. Open it for the 
 
 Codex mode uses the local CLI's existing sign-in. CodexEC looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **CodexEC: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. CodexEC reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
+Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. CodexEC remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
+
 In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. CodexEC reuses the ChatGPT connection already saved for Effort Check. Only messages and replies from the current Chat conversation are included in follow-ups.
 
 To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new Extension Development Host starts with local rules and retains the ChatGPT connection for when you enable it again.

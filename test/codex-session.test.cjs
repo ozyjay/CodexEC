@@ -203,3 +203,53 @@ test('a restored Codex conversation resumes its original thread before sending',
   ]);
   assert.equal(session.entries[0].reply, 'Prior reply.');
 });
+
+test('Codex restores visible preferences and sends the selected model on the same thread', async () => {
+  const alternative = {
+    ...catalogue[0], id: 'catalogue-id', model: 'alternate', displayName: 'Alternate', isDefault: false,
+    supportedReasoningEfforts: [{ reasoningEffort: 'max' }], defaultReasoningEffort: 'max',
+  };
+  const hidden = { ...alternative, model: 'hidden', hidden: true };
+  const session = new CodexSession({
+    modelPreference: 'alternate', canUseWorkspace: () => true, onChange() {},
+  });
+  session.configureModels({ model: 'listed' }, [...catalogue, alternative, hidden]);
+  assert.deepEqual(session.snapshot().modelOptions, [
+    { id: 'listed', name: 'Listed model' }, { id: 'alternate', name: 'Alternate' },
+  ]);
+  assert.equal(session.snapshot().automaticModel, 'Listed model');
+  assert.equal(session.model.id, 'alternate');
+  assert.equal(session.selectModel('hidden'), false);
+  assert.equal(session.selectModel('unknown'), false);
+  assert.equal(session.send('Wrong effort', 'low'), false);
+  const calls = [];
+  session.server = { async request(method, params) {
+    calls.push({ method, ...params });
+    if (method === 'thread/start') return { thread: { id: 'shared' } };
+    return { turn: { status: 'completed' } };
+  } };
+  assert.equal(session.send('First', 'max'), true);
+  assert.equal(session.selectModel(''), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.selectModel(''), true);
+  assert.equal(session.snapshot().modelPreference, '');
+  assert.equal(session.send('Second', 'low'), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(c => [c.method, c.threadId, c.model, c.effort]), [
+    ['thread/start', undefined, 'alternate', undefined],
+    ['turn/start', 'shared', 'alternate', 'max'],
+    ['turn/start', 'shared', 'listed', 'low'],
+  ]);
+});
+
+test('a missing preference falls back to the CLI model without losing the saved choice', () => {
+  const session = new CodexSession({ modelPreference: 'missing', onChange() {} });
+  session.configureModels({ model: 'custom', model_provider: 'custom' }, catalogue);
+  assert.equal(session.model.id, 'custom');
+  assert.equal(session.snapshot().modelPreference, 'missing');
+  session.configureModels({}, [...catalogue, { ...catalogue[0], model: 'missing' }]);
+  assert.equal(session.model.id, 'missing');
+  session.disconnect(new Error('Closed'));
+  assert.equal(session.selectModel('listed'), false);
+  assert.deepEqual(session.snapshot().modelOptions, []);
+});
