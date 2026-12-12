@@ -30,15 +30,17 @@ function resolveModel(config, models) {
 }
 
 class CodexSession {
-  constructor({ locate, canUseWorkspace, version, onChange, approve }) {
+  constructor({ locate, canUseWorkspace, version, onChange, approve, onSave = () => {} }) {
     this.locate = locate;
     this.canUseWorkspace = canUseWorkspace;
     this.version = version;
     this.onChange = onChange;
     this.approve = approve;
+    this.onSave = onSave;
     this.entries = [];
     this.historyRevision = 0;
-    this.historyStart = 0;
+    this.conversationRevision = 0;
+    this.threadLoaded = false;
     this.model = null;
     this.error = '';
     this.loading = false;
@@ -51,6 +53,7 @@ class CodexSession {
       model: this.model,
       entries: this.entries,
       historyRevision: this.historyRevision,
+      conversationRevision: this.conversationRevision,
       error: this.error,
       loading: this.loading,
       busy: !!this.active,
@@ -97,10 +100,16 @@ class CodexSession {
     if (this.active || !this.model || !this.canUseWorkspace(this.cwd)) return false;
     const validEffort = this.model.efforts.length ? this.model.efforts.includes(effort) : effort === '';
     if (!validEffort) return false;
+    if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
+      this.error = 'Open the original workspace folder to continue this Codex conversation.';
+      this.onChange();
+      return false;
+    }
     const entry = { draft, effort, reply: '', status: 'inProgress', error: '', activities: [] };
     const active = { entry, parts: new Map(), approvalItems: new Map() };
     this.active = active;
     this.entries.push(entry);
+    this.saveConversation();
     this.error = '';
     this.onChange();
     void this.runTurn(active, draft, effort);
@@ -112,7 +121,15 @@ class CodexSession {
       const server = this.server;
       if (!this.threadId) {
         const { thread } = await server.request('thread/start', { cwd: this.cwd, model: this.model.id });
+        if (this.active !== active) return;
         this.threadId = thread.id;
+        this.threadCwd = this.cwd;
+        this.threadLoaded = true;
+        this.saveConversation();
+      } else if (!this.threadLoaded) {
+        await server.request('thread/resume', { threadId: this.threadId, cwd: this.cwd, model: this.model.id });
+        if (this.active !== active) return;
+        this.threadLoaded = true;
       }
       if (active.cancelled) {
         this.finish(active, 'interrupted');
@@ -227,6 +244,7 @@ class CodexSession {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
     }
     this.active = undefined;
+    this.saveConversation();
     this.onChange();
   }
 
@@ -242,24 +260,33 @@ class CodexSession {
   }
 
   newConversation() {
+    this.restoreConversation();
+  }
+
+  restoreConversation(record) {
     if (this.active) return;
-    this.threadId = undefined;
-    this.entries = [];
-    this.historyStart = 0;
+    this.threadId = record?.threadId;
+    this.threadCwd = record?.cwd;
+    this.threadLoaded = false;
+    this.entries = record?.entries ?? [];
+    if (this.model) this.error = '';
     this.historyRevision++;
+    this.conversationRevision++;
     this.onChange();
   }
 
   disconnect(error) {
     this.model = null;
-    this.threadId = undefined;
-    this.historyStart = this.entries.length;
-    this.historyRevision++;
-    this.error = this.entries.length
-      ? error.message + ' Reconnecting starts a new Codex thread.'
+    this.threadLoaded = false;
+    this.error = this.threadId
+      ? error.message + ' Reconnect to continue this Codex conversation.'
       : error.message;
     if (this.active) this.finish(this.active, 'failed', error.message);
     else if (!this.disposed) this.onChange();
+  }
+
+  saveConversation() {
+    this.onSave({ entries: this.entries, threadId: this.threadId, cwd: this.threadCwd });
   }
 
   dispose() {

@@ -60,6 +60,7 @@ test('tool activity updates in place and stays scoped to the active turn', () =>
   session.cwd = process.cwd();
   session.activityDirectories = [session.cwd];
   session.threadId = 'thread';
+  session.threadLoaded = true;
   session.server = { async request() { return { turn: { id: 'turn', status: 'inProgress' } }; } };
   assert.equal(session.send('Check tests.', 'low'), true);
 
@@ -89,4 +90,36 @@ test('tool activity updates in place and stays scoped to the active turn', () =>
       lines: ['old name.js → new name.js'], exitCode: null,
     },
   ]);
+});
+
+test('a restored Codex conversation resumes its original thread before sending', async () => {
+  const calls = [];
+  let finish;
+  const completed = new Promise(resolve => { finish = resolve; });
+  const session = new CodexSession({
+    canUseWorkspace: () => true,
+    onChange() {
+      if (session.entries[1]?.status === 'completed') finish();
+    },
+  });
+  const cwd = process.cwd();
+  session.model = resolveModel({}, catalogue);
+  session.cwd = cwd;
+  session.restoreConversation({
+    threadId: 'saved-thread', cwd, entries: [{ status: 'completed', draft: 'First.', reply: 'Prior reply.' }],
+  });
+  session.server = {
+    async request(method, params) {
+      calls.push({ method, params });
+      return { turn: { id: 'turn', status: 'completed' } };
+    },
+  };
+  assert.equal(session.send('Follow up.', 'low'), true);
+  await completed;
+  assert.deepEqual(calls, [
+    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed' } },
+    { method: 'turn/start', params: { threadId: 'saved-thread',
+      input: [{ type: 'text', text: 'Follow up.', text_elements: [] }], effort: 'low' } },
+  ]);
+  assert.equal(session.entries[0].reply, 'Prior reply.');
 });

@@ -1,11 +1,13 @@
 const { isUsageLimit } = require('./chatgpt-assessment.cjs');
 
 class ChatSession {
-  constructor(connection, onChange) {
+  constructor(connection, onChange, onSave = () => {}) {
     this.connection = connection;
     this.onChange = onChange;
+    this.onSave = onSave;
     this.entries = [];
     this.historyRevision = 0;
+    this.conversationRevision = 0;
   }
 
   snapshot() {
@@ -13,6 +15,7 @@ class ChatSession {
       type: 'chatState',
       entries: this.entries,
       historyRevision: this.historyRevision,
+      conversationRevision: this.conversationRevision,
       busy: !!this.active,
       stopping: !!this.active?.signal.aborted,
     };
@@ -32,6 +35,7 @@ class ChatSession {
     const controller = new AbortController();
     this.active = controller;
     this.entries.push(entry);
+    this.onSave({ entries: this.entries });
     this.onChange();
     void this.runTurn(entry, model, history, controller);
     return true;
@@ -59,6 +63,7 @@ class ChatSession {
       }
     } finally {
       this.active = undefined;
+      this.onSave({ entries: this.entries });
       this.onChange();
     }
   }
@@ -70,9 +75,14 @@ class ChatSession {
   }
 
   newConversation() {
+    this.restoreConversation();
+  }
+
+  restoreConversation(record) {
     if (this.active) return;
-    this.entries = [];
+    this.entries = record?.entries ?? [];
     this.historyRevision++;
+    this.conversationRevision++;
     this.onChange();
   }
 }

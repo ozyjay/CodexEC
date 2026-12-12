@@ -1,0 +1,66 @@
+const { randomUUID } = require('node:crypto');
+
+function restore(record) {
+  if (!record) return undefined;
+  const restored = structuredClone(record);
+  for (const entry of restored.entries) {
+    if (entry.status !== 'inProgress') continue;
+    entry.status = 'interrupted';
+    for (const activity of entry.activities ?? []) {
+      if (activity.status === 'inProgress') activity.status = 'interrupted';
+    }
+  }
+  return restored;
+}
+
+class ConversationStore {
+  constructor(storage, mode, onError) {
+    this.storage = storage;
+    this.key = 'conversations.' + mode;
+    this.onError = onError;
+    const saved = storage.get(this.key);
+    this.activeId = saved?.activeId;
+    this.records = new Map((saved?.records ?? []).map(record => [record.id, record]));
+  }
+
+  current() {
+    return restore(this.records.get(this.activeId));
+  }
+
+  list() {
+    return [...this.records.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  save({ entries, threadId, cwd }) {
+    if (!entries.length) return;
+    this.activeId ??= randomUUID();
+    this.records.set(this.activeId, {
+      id: this.activeId,
+      entries: structuredClone(entries),
+      threadId,
+      cwd,
+      updatedAt: Date.now(),
+    });
+    this.write();
+  }
+
+  open(id) {
+    const record = restore(this.records.get(id));
+    if (!record) return undefined;
+    this.activeId = id;
+    this.write();
+    return record;
+  }
+
+  startNew() {
+    this.activeId = undefined;
+    this.write();
+  }
+
+  write() {
+    void this.storage.update(this.key, { activeId: this.activeId, records: [...this.records.values()] })
+      .then(undefined, this.onError);
+  }
+}
+
+module.exports = { ConversationStore };

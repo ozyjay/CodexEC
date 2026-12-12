@@ -13,7 +13,7 @@ Both modes share the same compact disclosure and apply action. Conversation hand
 
 ## Composer
 
-The collapsed control occupies one slot on the existing composer toolbar, beside the thinking effort selector. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. The three states are illustrations. Actual effort labels come from the active model.
+The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. CodexEC remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
@@ -42,7 +42,7 @@ For debugging, choose **CodexEC** in the VS Code **Output** panel. The log recor
 
 ## Acceptance checks
 
-- With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the selector and send control. Purpose and work are visible on demand.
+- With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
 - The active mode is visible and determines where Send goes. Chat sends a conversational request. Codex sends a workspace agent request.
 - A changed draft, mode, model or completed conversation history makes older advice ineligible for application. Empty drafts hide the chip.
 - Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.

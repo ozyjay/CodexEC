@@ -8,6 +8,7 @@ const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
+const { ConversationStore } = require('./conversation-store.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const assessmentModes = ['chat', 'codex'];
@@ -70,6 +71,10 @@ function activate(context) {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
   const log = vscode.window.createOutputChannel('CodexEC', { log: true });
+  const chatStore = new ConversationStore(context.workspaceState, 'chat',
+    () => log.warn('Could not save Chat conversation history.'));
+  const codexStore = new ConversationStore(context.workspaceState, 'codex',
+    () => log.warn('Could not save Codex conversation history.'));
   let currentView;
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
@@ -77,6 +82,7 @@ function activate(context) {
     canUseWorkspace: cwd => vscode.workspace.isTrusted && localWorkspace() === cwd,
     version: context.extension.packageJSON.version,
     onChange: publish,
+    onSave: record => codexStore.save(record),
     approve,
   });
   const auth = new ChatGptAuth({
@@ -88,7 +94,30 @@ function activate(context) {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
   });
-  const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()));
+  const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
+    record => chatStore.save(record));
+  chat.restoreConversation(chatStore.current());
+  session.restoreConversation(codexStore.current());
+
+  async function openHistory(mode) {
+    const target = mode === 'chat' ? chat : session;
+    const store = mode === 'chat' ? chatStore : codexStore;
+    if (target.active) return;
+    const items = store.list().map(record => ({
+      id: record.id,
+      label: record.entries[0].draft.trim().replace(/\s+/g, ' ').slice(0, 80),
+      description: record.id === store.activeId ? 'Current conversation' : undefined,
+    }));
+    const name = mode === 'chat' ? 'Chat' : 'Codex';
+    if (!items.length) {
+      void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
+    if (!picked || target.active || picked.id === store.activeId) return;
+    const record = store.open(picked.id);
+    if (record) target.restoreConversation(record);
+  }
 
   const provider = {
     async resolveWebviewView(view) {
@@ -117,7 +146,7 @@ function activate(context) {
         const isChat = mode === 'chat';
         const source = isChat ? chat : session;
         const historyRevision = source.historyRevision;
-        const history = recentAssessmentHistory(source.entries, source.historyStart);
+        const history = recentAssessmentHistory(source.entries);
         const model = isChat ? assessment.chatModel : session.model;
         const allowedEfforts = model?.efforts ?? [];
         const checkingModel = assessment.model?.id ?? '';
@@ -192,13 +221,22 @@ function activate(context) {
             void session.stop();
             break;
           case 'codexNew':
-            session.newConversation();
+            if (!session.active) {
+              codexStore.startNew();
+              session.newConversation();
+            }
             break;
           case 'chatStop':
             chat.stop();
             break;
           case 'chatNew':
-            chat.newConversation();
+            if (!chat.active) {
+              chatStore.startNew();
+              chat.newConversation();
+            }
+            break;
+          case 'conversationHistory':
+            if (assessmentModes.includes(message.mode)) void openHistory(message.mode);
             break;
           case 'assessmentSync':
             void webview.postMessage(assessment.snapshot());

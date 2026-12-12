@@ -44,6 +44,13 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(replyModel.value, astra.id);
   assert.equal(checker.value, astra.id);
   assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
+  assert.equal(element('effort').hidden, true);
+  change(element('effort-selection'), 'manual');
+  assert.equal(element('effort').hidden, false);
+  change(element('effort-selection'), 'recommendations');
+  assert.equal(element('effort').hidden, true);
+  element('conversation-history').click();
+  assert.deepEqual(messages.at(-1), { type: 'conversationHistory', mode: 'chat' });
   const draft = element('draft');
   draft.value = 'Suggest a way to compare the options.';
   draft.dispatchEvent(new window.Event('input'));

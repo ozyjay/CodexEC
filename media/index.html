@@ -14,9 +14,14 @@
       <label><input type="radio" name="mode" value="chat"><span>Chat</span></label>
       <label><input type="radio" name="mode" value="codex" checked><span>Codex</span></label>
     </fieldset>
-    <button id="new-conversation" class="icon-button" type="button" title="New conversation" aria-label="New conversation">
-      <span class="icon icon-plus" aria-hidden="true"></span>
-    </button>
+    <div class="header-actions">
+      <button id="conversation-history" class="icon-button" type="button" title="Conversation history" aria-label="Conversation history">
+        <span class="icon icon-history" aria-hidden="true"></span>
+      </button>
+      <button id="new-conversation" class="icon-button" type="button" title="New conversation" aria-label="New conversation">
+        <span class="icon icon-plus" aria-hidden="true"></span>
+      </button>
+    </div>
   </header>
   <div id="codex-status" class="codex-status" hidden>
     <p id="codex-notice" role="status"></p>
@@ -32,6 +37,13 @@
   </div>
   <details class="assessment-settings">
     <summary id="assessment-source">Effort Check · Local</summary>
+    <label class="model-field">
+      Effort selection
+      <select id="effort-selection">
+        <option value="recommendations">Recommendations</option>
+        <option value="manual">Manual</option>
+      </select>
+    </label>
     <fieldset class="assessment-trigger">
       <legend>When to check</legend>
       <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
@@ -59,7 +71,7 @@
   <form id="composer" aria-label="Composer">
     <textarea id="draft" aria-label="Message" rows="3"></textarea>
     <div class="toolbar">
-      <select id="effort" aria-label="Thinking effort"></select>
+      <select id="effort" aria-label="Thinking effort" hidden></select>
       <button id="effort-check" class="chip" type="button" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
         <h2 id="effort-title" class="effort-title">Effort Check</h2>

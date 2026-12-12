@@ -33,6 +33,7 @@ const starterDrafts = {
 const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'chat' ? 'chat' : 'codex';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
+let effortSelection = saved.effortSelection === 'manual' ? 'manual' : 'recommendations';
 const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ...saved.assessmentTriggers };
 let legacyChatEntries = saved.conversations?.chat ?? [];
 let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
@@ -47,6 +48,7 @@ let assessmentResult;
 const composerForm = document.querySelector('#composer');
 const draftField = document.querySelector('#draft');
 const effortSelect = document.querySelector('#effort');
+const effortSelectionSelect = document.querySelector('#effort-selection');
 const chip = document.querySelector('#effort-check');
 const details = document.querySelector('#effort-details');
 const summary = document.querySelector('#effort-summary');
@@ -75,6 +77,7 @@ const effortModelUsed = document.querySelector('#effort-model-used');
 const triggerInputs = document.querySelectorAll('input[name="assessment-trigger"]');
 const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
+const conversationHistory = document.querySelector('#conversation-history');
 const conversation = document.querySelector('#conversation');
 const turns = document.querySelector('#turns');
 const turnTemplate = document.querySelector('#turn-template');
@@ -87,6 +90,7 @@ const modeInputs = document.querySelectorAll('input[name="mode"]');
 let openAdvice = null;
 let renderedModel;
 let renderedMode;
+let renderedConversation;
 
 const composer = new Composer({
   mode,
@@ -111,6 +115,8 @@ function render() {
     renderedModel = composer.model;
   }
   effortSelect.value = composer.effort;
+  effortSelect.hidden = effortSelection !== 'manual';
+  effortSelectionSelect.value = effortSelection;
   effortSelect.disabled = !composer.model.efforts.length;
   effortSelect.title = model && effortSelect.disabled
     ? 'Uses the default for this model'
@@ -119,7 +125,7 @@ function render() {
   send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission;
   send.hidden = session.busy;
   const sendLabel = isCodex ? 'Send to Codex' : 'Send to ChatGPT';
-  send.title = sendLabel;
+  send.title = sendLabel + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort';
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
@@ -127,6 +133,7 @@ function render() {
   stop.title = stopLabel;
   stop.setAttribute('aria-label', stopLabel);
   newConversation.disabled = session.busy || !!pendingSubmission;
+  conversationHistory.disabled = newConversation.disabled;
   codexStatus.hidden = !isCodex;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…'
@@ -220,6 +227,7 @@ function persist() {
     draft: composer.draft,
     selections: { chat: selections.chat },
     codexSelections: selections.codex,
+    effortSelection,
     assessmentTriggers,
     conversations: { chat: legacyChatEntries },
   });
@@ -337,9 +345,12 @@ function renderActivity(details, activities) {
 
 function renderConversation() {
   const isCodex = composer.mode === 'codex';
-  const entries = isCodex ? codex.entries : [...legacyChatEntries, ...chat.entries];
+  const session = isCodex ? codex : chat;
+  const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
   const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
   const modeChanged = renderedMode !== composer.mode;
+  const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
+  renderedConversation = session.conversationRevision;
   welcome.hidden = entries.length > 0;
   if (modeChanged) {
     renderedMode = composer.mode;
@@ -365,7 +376,7 @@ function renderConversation() {
     }
   }
 
-  if (modeChanged || turns.children.length > entries.length) turns.replaceChildren();
+  if (conversationChanged || turns.children.length > entries.length) turns.replaceChildren();
   for (const [index, entry] of entries.entries()) {
     let item = turns.children[index];
     if (!item) {
@@ -385,7 +396,7 @@ function renderConversation() {
     if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
     error.hidden = !entry.error;
   }
-  if (modeChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
+  if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
 }
 
 function useMode(nextMode) {
@@ -485,6 +496,11 @@ effortSelect.addEventListener('change', () => {
   }
   persist();
 });
+effortSelectionSelect.addEventListener('change', () => {
+  effortSelection = effortSelectionSelect.value;
+  persist();
+  render();
+});
 for (const input of triggerInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
@@ -537,6 +553,9 @@ newConversation.addEventListener('click', () => {
   draftField.focus();
   status.textContent = 'New conversation started.';
 });
+conversationHistory.addEventListener('click', () => vscode.postMessage({
+  type: 'conversationHistory', mode: composer.mode,
+}));
 retry.addEventListener('click', connect);
 stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode === 'codex' ? 'codexStop' : 'chatStop' }));
 chatConnect.addEventListener('click', () => vscode.postMessage({

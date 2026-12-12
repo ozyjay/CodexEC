@@ -20,7 +20,7 @@ To get model-based suggestions in either mode, expand **Effort Check · Local**,
 
 Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
 
-Expand the activity summary under a Codex task to follow commands and affected files. Conversations stay available while the extension host is running. **New conversation** resets the active mode's conversation. Earlier Chat preview entries are displayed as saved locally.
+Expand the activity summary under a Codex task to follow commands and affected files. Chat and Codex conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Chat includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Chat preview entries are displayed as saved locally.
 
 Run `npm test` to check assessment and composer behaviour.
 

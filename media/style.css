@@ -123,7 +123,10 @@ button:disabled { opacity: 0.55; cursor: default; }
   transform: rotate(45deg);
 }
 .icon-stop::before { inset: 3px; border-radius: 2px; background: currentColor; }
-#new-conversation { margin-left: auto; }
+.header-actions { display: flex; gap: 6px; margin-left: auto; }
+.icon-history { border: 1px solid; border-radius: 50%; }
+.icon-history::before { inset: 2px 5px 5px 6px; background: currentColor; }
+.icon-history::after { inset: 6px 2px 5px 6px; background: currentColor; }
 
 .codex-status { padding: 9px var(--gutter) 0; overflow-wrap: anywhere; }
 
@@ -516,7 +519,7 @@ select {
 @media (forced-colors: active) {
   :root { --focus: Highlight; --accent: LinkText; --accent-line: ButtonText; --line: ButtonText; }
   .mode input:checked + span { border-color: Highlight; }
-  .icon::before, .icon-plus::after, .codex-status[data-state="ready"] p::before {
+  .icon::before, .icon-plus::after, .icon-history::after, .codex-status[data-state="ready"] p::before {
     forced-color-adjust: none;
     background: ButtonText;
   }
