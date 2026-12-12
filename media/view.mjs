@@ -204,7 +204,7 @@ function renderConversation() {
     welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
     welcomeDescription.textContent = isCodex
       ? 'Ask about the codebase or describe a change to make.'
-      : 'Explore a question or draft an idea. Chat submissions stay local in this preview.';
+      : 'Try Effort Check as you draft. Chat submissions stay local in this preview.';
     starters.replaceChildren();
     for (const [label, draft] of starterDrafts[renderedMode]) {
       const button = document.createElement('button');

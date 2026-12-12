@@ -26,6 +26,22 @@ test('recognises the sample requests and respects available efforts', () => {
   }), null);
 });
 
+test('Chat assesses starter drafts, focused questions and decisions using Chat effort options', () => {
+  const draft = 'Help me draft a short project update that covers progress, blockers and next steps.';
+  const decision = 'Compare these plans and recommend one given the deadline and budget.';
+  assert.equal(assessDraft({ draft, mode: 'chat', model }).effort, 'low');
+  assert.equal(assessDraft({ draft, mode: 'codex', model }), null);
+  assert.equal(assessDraft({ draft: 'Define caching.', mode: 'chat', model }).effort, 'low');
+  assert.match(assessDraft({ draft: 'Help me write an email.', mode: 'chat', model }).question, /who will read it/);
+  assert.equal(assessDraft({ draft: decision, mode: 'chat', model }).effort, 'high');
+  assert.equal(assessDraft({
+    draft: decision,
+    mode: 'chat',
+    model: { efforts: ['low', 'medium'] },
+  }), null);
+  assert.equal(assessDraft({ draft: 'Could you help me', mode: 'chat', model }), null);
+});
+
 function delayedAssessment(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pending = [];

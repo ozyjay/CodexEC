@@ -24,6 +24,8 @@ If a missing decision materially changes the work, the disclosure asks one focus
 | Draft | Purpose and work | Advice |
 | --- | --- | --- |
 | Compare two ways to explain this concept to a beginner. | In Chat, compare the explanations and judge which fits the audience. | Recommend an effort based on the reasoning the comparison calls for. |
+| Draft a short project update covering progress, blockers and next steps. | In Chat, turn the specified points into a concise update. | Lower effort can fit. |
+| Help me write an email. | In Chat, identify the audience and intended outcome. | Ask what the email should accomplish and who will read it. |
 | Rename the Retry button to Try again in the failed-job dialog. | Adjust a specified label and verify the copy. | Lower effort can fit. |
 | Find out why queue jobs sometimes run twice after a worker restarts. | Trace restart and retry paths and test competing explanations. | Higher effort can fit. |
 | Improve the queue worker. | Establish which outcome the user wants. | Ask whether to prioritise reliability, processing speed or simpler code. |
