@@ -5,6 +5,16 @@ const vscode = acquireVsCodeApi();
 const chatModel = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
 const disconnectedModel = { efforts: [], defaultEffort: '' };
 const turnPhases = { inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
+const starterDrafts = {
+  chat: [
+    ['Compare two explanations', 'Compare two ways to explain caching to a beginner.'],
+    ['Draft a project update', 'Help me draft a short project update that covers progress, blockers and next steps.'],
+  ],
+  codex: [
+    ['Explore the codebase', 'Explain how this repository is organised and where the main entry points are.'],
+    ['Investigate a flaky test', 'Find out why tests sometimes fail when run together.'],
+  ],
+};
 const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
@@ -30,12 +40,16 @@ const retry = document.querySelector('#codex-retry');
 const newConversation = document.querySelector('#new-conversation');
 const conversation = document.querySelector('#conversation');
 const turns = document.querySelector('#turns');
+const turnTemplate = document.querySelector('#turn-template');
 const welcome = document.querySelector('#welcome');
+const welcomeIcon = document.querySelector('#welcome-icon');
 const welcomeTitle = document.querySelector('#welcome-title');
 const welcomeDescription = document.querySelector('#welcome-description');
+const starters = document.querySelector('#starters');
 const modeInputs = document.querySelectorAll('input[name="mode"]');
 let openAdvice = null;
 let renderedModel;
+let renderedMode;
 
 const composer = new Composer({
   mode,
@@ -69,9 +83,11 @@ function render() {
   stop.disabled = codex.stopping;
   newConversation.disabled = isCodex && (codex.busy || !!pendingCodex);
   codexStatus.hidden = !isCodex;
+  codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…' : codex.model?.name ?? '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
+  starters.hidden = !!composer.draft.trim();
   renderAdvice();
 }
 
@@ -115,9 +131,11 @@ function openDetails() {
     ]) {
       const term = document.createElement('dt');
       const description = document.createElement('dd');
+      const group = document.createElement('div');
       term.textContent = name;
       description.textContent = value;
-      summary.append(term, description);
+      group.append(term, description);
+      summary.append(group);
     }
     apply.textContent = 'Use ' + effortLabels[openAdvice.effort];
   }
@@ -139,36 +157,53 @@ function renderConversation() {
   const isCodex = composer.mode === 'codex';
   const entries = isCodex ? codex.entries : chatEntries;
   const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
+  const modeChanged = renderedMode !== composer.mode;
   welcome.hidden = entries.length > 0;
-  welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
-  welcomeDescription.textContent = isCodex
-    ? 'Send a task to the Codex App Server.'
-    : 'Try Effort Check as you write. Chat submissions stay local in this preview.';
-  turns.replaceChildren();
-  for (const entry of entries) {
-    const item = document.createElement('li');
-    const metadata = document.createElement('p');
-    const message = document.createElement('p');
-    metadata.className = 'turn-meta';
-    metadata.textContent = (isCodex ? turnPhases[entry.status] : 'Submitted locally') + ' · ' + effortLabels[entry.effort];
-    message.className = 'turn-text';
-    message.textContent = entry.draft;
-    item.append(metadata, message);
-    if (entry.reply) {
-      const reply = document.createElement('p');
-      reply.className = 'turn-text turn-reply';
-      reply.textContent = entry.reply;
-      item.append(reply);
+  if (modeChanged) {
+    renderedMode = composer.mode;
+    welcomeIcon.dataset.mode = renderedMode;
+    welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
+    welcomeDescription.textContent = isCodex
+      ? 'Ask about the codebase or describe a change to make.'
+      : 'Explore a question or draft an idea. Chat submissions stay local in this preview.';
+    starters.replaceChildren();
+    for (const [label, draft] of starterDrafts[renderedMode]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'starter';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        if (composer.draft.trim()) return;
+        draftField.value = draft;
+        draftField.focus();
+        composer.edit(draft);
+        persist();
+      });
+      starters.append(button);
     }
-    if (entry.error) {
-      const error = document.createElement('p');
-      error.className = 'turn-error';
-      error.textContent = entry.error;
-      item.append(error);
-    }
-    turns.append(item);
   }
-  if (atEnd) conversation.scrollTop = conversation.scrollHeight;
+
+  if (modeChanged || turns.children.length > entries.length) turns.replaceChildren();
+  for (const [index, entry] of entries.entries()) {
+    let item = turns.children[index];
+    if (!item) {
+      item = turnTemplate.content.firstElementChild.cloneNode(true);
+      item.querySelector('.turn-draft').textContent = entry.draft;
+      turns.append(item);
+    }
+    item.dataset.status = entry.status ?? '';
+    const phase = isCodex ? turnPhases[entry.status] : 'Submitted locally';
+    const metadata = item.querySelector('.turn-meta');
+    const label = phase + ' · ' + effortLabels[entry.effort];
+    if (metadata.textContent !== label) metadata.textContent = label;
+    const reply = item.querySelector('.turn-reply');
+    if (reply.textContent !== (entry.reply ?? '')) reply.textContent = entry.reply ?? '';
+    reply.hidden = !entry.reply;
+    const error = item.querySelector('.turn-error');
+    if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
+    error.hidden = !entry.error;
+  }
+  if (modeChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
 }
 
 function useMode(nextMode) {

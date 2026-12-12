@@ -14,7 +14,9 @@
       <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
       <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
     </fieldset>
-    <button id="new-conversation" type="button" title="New conversation" aria-label="New conversation">+</button>
+    <button id="new-conversation" class="icon-button" type="button" title="New conversation" aria-label="New conversation">
+      <span class="icon icon-plus" aria-hidden="true"></span>
+    </button>
   </header>
   <div id="codex-status" class="codex-status" hidden>
     <p id="codex-notice" role="status"></p>
@@ -22,8 +24,10 @@
   </div>
   <main id="conversation" aria-label="Conversation">
     <div class="welcome" id="welcome">
+      <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>
       <h1 id="welcome-title"></h1>
       <p id="welcome-description"></p>
+      <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
     </div>
     <ol id="turns"></ol>
   </main>
@@ -33,16 +37,32 @@
       <select id="effort" aria-label="Thinking effort"></select>
       <button id="effort-check" class="chip" type="button" aria-expanded="false" aria-controls="effort-details" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
-        <h2 id="effort-title">Effort Check</h2>
+        <h2 id="effort-title" class="effort-title">Effort Check</h2>
         <dl id="effort-summary"></dl>
         <p id="effort-question" hidden></p>
         <button id="apply-effort" class="primary" type="button" hidden></button>
       </div>
-      <button id="send" class="primary" type="submit" title="Submit locally" aria-label="Submit locally" disabled>↑</button>
-      <button id="stop" type="button" title="Stop Codex" aria-label="Stop Codex" hidden>■</button>
+      <button id="send" class="icon-button primary" type="submit" title="Submit locally" aria-label="Submit locally" disabled>
+        <span class="icon icon-up" aria-hidden="true"></span>
+      </button>
+      <button id="stop" class="icon-button" type="button" title="Stop Codex" aria-label="Stop Codex" hidden>
+        <span class="icon icon-stop" aria-hidden="true"></span>
+      </button>
     </div>
   </form>
   <p id="status" class="visually-hidden" role="status"></p>
+  <template id="turn-template">
+    <li class="turn">
+      <div class="turn-user">
+        <p class="turn-text turn-draft"></p>
+      </div>
+      <div class="turn-output">
+        <p class="turn-meta"></p>
+        <p class="turn-text turn-reply" hidden></p>
+        <p class="turn-error" hidden></p>
+      </div>
+    </li>
+  </template>
   <script type="module" src="view.mjs"></script>
 </body>
 </html>
