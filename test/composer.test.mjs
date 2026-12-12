@@ -87,4 +87,5 @@ test('submits the selected effort while advice is pending and applies only curre
   assert.equal(composer.apply(composer.advice), true);
   assert.equal(composer.effort, 'high');
   assert.equal(composer.submit().effort, 'high');
+  assert.equal(composer.effort, 'low');
 });

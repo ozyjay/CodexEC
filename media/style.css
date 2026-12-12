@@ -81,6 +81,8 @@ h1 { margin: 0 0 6px; font-size: 1.25em; }
 h2 { margin: 0 0 8px; font-size: 1em; }
 p { margin: 0; line-height: 1.5; }
 .welcome p, .turn-meta { color: var(--vscode-descriptionForeground, inherit); }
+.codex-status { padding: 6px 12px 0; overflow-wrap: anywhere; }
+#codex-retry { margin-top: 4px; }
 
 #turns {
   display: grid;
@@ -99,6 +101,8 @@ p { margin: 0; line-height: 1.5; }
 
 .turn-meta { margin-bottom: 3px; font-size: 0.9em; }
 .turn-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-reply { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--vscode-widget-border, transparent); }
+.turn-error { margin-top: 6px; color: var(--vscode-errorForeground, CanvasText); overflow-wrap: anywhere; }
 
 #composer {
   position: relative;
@@ -172,7 +176,7 @@ select {
 }
 
 .primary:hover:enabled { background: var(--vscode-button-hoverBackground, Highlight); }
-#send { flex: 0 0 26px; margin-left: auto; font-size: 16px; line-height: 1; }
+#send, #stop { flex: 0 0 26px; margin-left: auto; font-size: 16px; line-height: 1; }
 #new-conversation { min-width: 25px; font-size: 16px; line-height: 1; }
 
 .details {

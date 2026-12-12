@@ -8,15 +8,17 @@ export class Composer {
     this.mode = mode;
     this.model = model;
     this.effort = model.defaultEffort;
+    this.preferredEffort = this.effort;
     this.assess = assess;
     this.onChange = onChange;
     this.delay = delay;
   }
 
-  setContext(mode, model, effort = this.effort) {
+  setContext(mode, model, effort = this.preferredEffort) {
     this.mode = mode;
     this.model = model;
     this.effort = model.efforts.includes(effort) ? effort : model.defaultEffort;
+    this.preferredEffort = this.effort;
     this.scheduleAssessment();
   }
 
@@ -28,18 +30,21 @@ export class Composer {
   select(effort) {
     if (!this.model.efforts.includes(effort)) return;
     this.effort = effort;
+    this.preferredEffort = effort;
     this.onChange();
   }
 
   apply(advice) {
     if (advice !== this.advice || !advice?.effort) return false;
-    this.select(advice.effort);
+    this.effort = advice.effort;
+    this.onChange();
     return true;
   }
 
   submit() {
     if (!this.draft.trim()) return null;
     const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
+    this.effort = this.preferredEffort;
     this.edit('');
     return turn;
   }

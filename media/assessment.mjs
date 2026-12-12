@@ -1,4 +1,6 @@
 export const effortLabels = {
+  none: 'None',
+  minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
   high: 'High',

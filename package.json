@@ -10,8 +10,25 @@
   },
   "categories": ["Other"],
   "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Codex mode requires a trusted local workspace."
+    }
+  },
   "main": "./src/extension.cjs",
   "contributes": {
+    "configuration": {
+      "title": "CodexEC",
+      "properties": {
+        "codexec.codexPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the Codex CLI executable. Leave blank to search PATH and common install locations."
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {

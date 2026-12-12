@@ -16,10 +16,14 @@
     </fieldset>
     <button id="new-conversation" type="button" title="New conversation" aria-label="New conversation">+</button>
   </header>
-  <main id="conversation" aria-label="Local submissions">
+  <div id="codex-status" class="codex-status" hidden>
+    <p id="codex-notice" role="status"></p>
+    <button id="codex-retry" type="button" hidden>Retry connection</button>
+  </div>
+  <main id="conversation" aria-label="Conversation">
     <div class="welcome" id="welcome">
       <h1 id="welcome-title"></h1>
-      <p>Try Effort Check as you write. Submissions stay local in this preview.</p>
+      <p id="welcome-description"></p>
     </div>
     <ol id="turns"></ol>
   </main>
@@ -35,6 +39,7 @@
         <button id="apply-effort" class="primary" type="button" hidden></button>
       </div>
       <button id="send" class="primary" type="submit" title="Submit locally" aria-label="Submit locally" disabled>↑</button>
+      <button id="stop" type="button" title="Stop Codex" aria-label="Stop Codex" hidden>■</button>
     </div>
   </form>
   <p id="status" class="visually-hidden" role="status"></p>

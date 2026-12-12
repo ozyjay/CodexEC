@@ -5,12 +5,12 @@ CodexEC is a desktop VS Code extension with a shared chat view for general conve
 ## VS Code and Codex
 
 - Use a VS Code Webview View for the composer and conversation. Keep workspace access and the Codex process in the extension host. Use VS Code theme tokens and validate messages crossing the view boundary. [VS Code Webview API](https://code.visualstudio.com/api/extension-guides/webview)
-- Start a local `codex app-server` process over stdio. Implement the initialisation handshake, thread and turn lifecycle, streamed events and cancellation against the CLI version in use. Handle approval requests according to the workspace's Codex settings. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-- Read the selected model's supported reasoning efforts and default effort from `model/list`. Send the user's selected effort with the turn. Handle the server's per-thread defaults deliberately so a suggestion cannot become a silent default for later drafts. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+- Codex mode starts a local `codex app-server` process over stdio for one trusted local folder. The extension host handles initialisation, thread and turn lifecycle, streamed text, cancellation and native prompts for command and file approvals. The CLI loads its existing account and workspace policy. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+- Read the effective configuration with `config/read` and the model's capabilities with `model/list`. Send the selected effort explicitly on every turn because the server retains it as a thread default. In the composer, an applied suggestion lasts for the current draft and a manual selection sets the preference. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 
 ## Mode routing
 
-The extension host routes each submitted turn according to the active mode when the user sends. **Codex** uses the App Server and the selected workspace. **Chat** uses a conversational backend, with repository tools disabled and only explicitly provided workspace context included. The Chat backend and sign-in are open decisions. The App Server's model list provides Codex effort options. Chat gets its effort choices from the backend and model selected for that mode.
+**Codex** sends submitted tasks to the App Server from the extension host. **Chat** still records submissions locally. Its planned conversational backend should receive only explicitly provided context, with repository tools disabled and effort choices derived from its own model.
 
 ## Draft assessment
 

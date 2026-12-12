@@ -10,9 +10,13 @@ The design uses one compact control beside the effort selector. Open it for the 
 
 1. Open this repository in desktop VS Code 1.90 or later.
 2. Press **F5** and choose **Run CodexEC** if prompted.
-3. Open **CodexEC** from the Activity Bar in the Extension Development Host. Choose **Codex**, type `Rename the Retry button to Try again in the failed-job dialog.`, and pause.
+3. Open **CodexEC** from the Activity Bar in the Extension Development Host. Choose **Codex** and connect from a trusted window with one local folder open.
 
-The preview runs local assessment rules for a few request patterns and uses sample effort options for each mode. Submissions appear in the active mode's local conversation. Backend connections and streamed replies are pending.
+Codex mode requires a local Codex CLI installation and uses the CLI's existing sign-in. The integration was checked with CLI 0.137.0. If VS Code cannot find the CLI, set **CodexEC: Codex Path** to its absolute executable path. CodexEC reads the selected model and effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
+
+Effort Check runs locally against a few request patterns. Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
+
+Codex keeps a thread while the extension host is running. **New conversation** starts a fresh thread for the next task. Chat remains a local preview with sample effort options and local submissions.
 
 Run `npm test` to check assessment and composer behaviour. The preview has no package dependencies.
 
