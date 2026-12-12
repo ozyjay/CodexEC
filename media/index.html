@@ -39,6 +39,7 @@
     </label>
     <p>When using ChatGPT, CodexEC sends your unsent draft when Effort Check runs and uses your ChatGPT plan.</p>
     <p id="assessment-status" role="status"></p>
+    <p id="assessment-model-used" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>
     <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
   </details>
@@ -58,6 +59,7 @@
       <button id="effort-check" class="chip" type="button" hidden></button>
       <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
         <h2 id="effort-title" class="effort-title">Effort Check</h2>
+        <p id="effort-model-used" hidden></p>
         <dl id="effort-summary"></dl>
         <p id="effort-question" hidden></p>
         <button id="apply-effort" class="primary" type="button" hidden></button>

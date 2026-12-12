@@ -34,6 +34,7 @@ let nextRequestId = 0;
 let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
 let pendingAdvice;
 let assessmentError = '';
+let assessmentResult;
 
 const composerForm = document.querySelector('#composer');
 const draftField = document.querySelector('#draft');
@@ -58,6 +59,8 @@ const assessmentToggle = document.querySelector('#assessment-toggle');
 const assessmentUsage = document.querySelector('#assessment-usage');
 const assessmentModelField = document.querySelector('#assessment-model-field');
 const assessmentModelSelect = document.querySelector('#assessment-model');
+const assessmentModelUsed = document.querySelector('#assessment-model-used');
+const effortModelUsed = document.querySelector('#effort-model-used');
 const triggerInputs = document.querySelectorAll('input[name="assessment-trigger"]');
 const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
@@ -147,11 +150,24 @@ function renderAssessmentSource() {
   const notice = error || messages[assessmentError] ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
+  let modelUsed = '';
+  if (enabled && composer.assessmentState === 'checking') modelUsed = 'Checking with ' + assessment.model + '…';
+  if (enabled && ['ready', 'noAdvice'].includes(composer.assessmentState)) modelUsed = checkedModelLabel();
+  if (assessmentModelUsed.textContent !== modelUsed) assessmentModelUsed.textContent = modelUsed;
+}
+
+function checkedModelLabel() {
+  if (!assessmentResult) return '';
+  const { responseModel, requestedModel } = assessmentResult;
+  if (!responseModel) return 'Requested ' + requestedModel.name + ' · model used unavailable';
+  if (responseModel === requestedModel.id) return 'Checked by ' + requestedModel.name;
+  return 'Checked by ' + responseModel + ' · requested ' + requestedModel.name;
 }
 
 function assessCurrentDraft(context, signal) {
   if (!assessment.enabled) return assessDraft(context);
   assessmentError = '';
+  assessmentResult = undefined;
   renderAssessmentSource();
   if (context.draft.length > 32000 || signal.aborted) return null;
   return new Promise(resolve => {
@@ -224,6 +240,8 @@ function openDetails() {
   openAdvice = composer.advice;
   if (!openAdvice) return;
   summary.replaceChildren();
+  effortModelUsed.textContent = assessment.enabled ? checkedModelLabel() : 'Checked using local rules';
+  effortModelUsed.hidden = !effortModelUsed.textContent;
   question.hidden = !openAdvice.question;
   question.textContent = openAdvice.question ?? '';
   if (openAdvice.effort) {
@@ -372,8 +390,9 @@ window.addEventListener('message', ({ data }) => {
     } else render();
   } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
     assessmentError = data.error ?? '';
+    assessmentResult = data.result;
     if (assessmentError === 'usage') assessmentSource.parentElement.open = true;
-    pendingAdvice.finish(data.advice ?? null);
+    pendingAdvice.finish(data.result?.advice ?? null);
     renderAssessmentSource();
   } else if (data?.type === 'codexState') {
     const modelChanged = JSON.stringify(codex.model) !== JSON.stringify(data.model);

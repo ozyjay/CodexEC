@@ -103,7 +103,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     }]);
     const event = {
       type: 'response.completed',
-      response: { output: [{ type: 'message', content: [{
+      response: { model: 'fixture-mini-2026-12-01', output: [{ type: 'message', content: [{
         type: 'output_text',
         text: '{"kind":"recommend","effort":"high","purpose":"Choose a plan.","work":"Compare the costs.","reason":"The decision has trade-offs."}',
       }] }] },
@@ -123,7 +123,11 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
     service.assess(input, new AbortController().signal),
   ]);
   assert.equal(refreshes, 1);
-  assert.deepEqual(results.map(advice => advice.effort), ['high', 'high']);
+  assert.deepEqual(results.map(result => result.advice.effort), ['high', 'high']);
+  assert.deepEqual(results.map(result => [result.requestedModel.id, result.responseModel]), [
+    ['fixture-mini', 'fixture-mini-2026-12-01'],
+    ['fixture-mini', 'fixture-mini-2026-12-01'],
+  ]);
   service.disable();
   assert.equal(await service.assess(input, new AbortController().signal), null);
   assert.ok(service.chatModel.efforts.includes('high'));
@@ -150,7 +154,7 @@ test('an assessment ignores unsupported effort and requires a completed response
       },
     },
   };
-  assert.equal(await requestAdvice(client, 'sample', input, signal), null);
+  assert.deepEqual(await requestAdvice(client, 'sample', input, signal), { advice: null, modelId: '' });
   client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
   await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
 });
@@ -179,7 +183,7 @@ test('checking model choices follow the account catalogue and discard results fr
     } else assert.equal(model, 'test-reviewer');
     const event = {
       type: 'response.completed',
-      response: { output: [{ type: 'message', content: [{
+      response: { model, output: [{ type: 'message', content: [{
         type: 'output_text', text: JSON.stringify({ kind: 'clarify', question: model + '?' }),
       }] }] },
     };
@@ -197,7 +201,9 @@ test('checking model choices follow the account catalogue and discard results fr
   assert.equal(connection.selectAssessmentModel('test-reviewer'), true);
   finishPrevious();
   assert.equal(await previous, null);
-  assert.equal((await connection.assess(input, controller.signal)).question, 'test-reviewer?');
+  const result = await connection.assess(input, controller.signal);
+  assert.equal(result.advice.question, 'test-reviewer?');
+  assert.equal(result.responseModel, 'test-reviewer');
   assert.equal(connection.chatModel.id, 'chat');
   assert.equal(connection.selectAssessmentModel(''), true);
   assert.equal(connection.snapshot().modelId, 'test-mini');

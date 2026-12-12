@@ -441,6 +441,7 @@ select {
 .details dl div + div { padding-top: 7px; border-top: 1px solid var(--line); }
 .details dt { color: var(--muted); font-size: 0.88em; font-weight: 600; }
 .details dd { margin: 3px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
+#effort-model-used { margin-top: 4px; color: var(--muted); font-size: 0.88em; overflow-wrap: anywhere; }
 #effort-question { margin-top: 7px; }
 #apply-effort { width: 100%; margin-top: 11px; }
 

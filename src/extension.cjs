@@ -100,8 +100,8 @@ function activate(context) {
         const model = mode === 'chat' ? assessment.chatModel : session.model;
         const allowedEfforts = model?.efforts ?? [];
         try {
-          const advice = await assessment.assess({ draft, mode, allowedEfforts }, signal);
-          if (!signal.aborted) await webview.postMessage({ type: 'assessmentResult', requestId, advice });
+          const result = await assessment.assess({ draft, mode, allowedEfforts }, signal);
+          if (!signal.aborted) await webview.postMessage({ type: 'assessmentResult', requestId, result });
         } catch (error) {
           if (!signal.aborted) await webview.postMessage({
             type: 'assessmentResult', requestId, error: isUsageLimit(error) ? 'usage' : 'unavailable',

@@ -37,8 +37,10 @@ async function requestText(client, params, signal, onDelta) {
       onDelta?.(event.delta);
     }
     if (event.type === 'response.completed') {
-      return event.response.output.flatMap(item => item.type === 'message' ? item.content : [])
+      const text = event.response.output.flatMap(item => item.type === 'message' ? item.content : [])
         .map(part => part.type === 'output_text' ? part.text : part.type === 'refusal' ? part.refusal : '').join('');
+      const modelId = typeof event.response.model === 'string' ? event.response.model : '';
+      return { text, modelId };
     }
     if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
       const code = event.response?.error?.code ?? event.code;
@@ -54,12 +56,12 @@ async function requestText(client, params, signal, onDelta) {
 }
 
 async function requestAdvice(client, model, { draft, mode, allowedEfforts }, signal) {
-  const text = await requestText(client, {
+  const { text, modelId } = await requestText(client, {
     model,
     instructions,
     input: [{ role: 'user', content: JSON.stringify({ draft, mode, allowedEfforts }) }],
   }, signal);
-  return parseAdvice(text, allowedEfforts);
+  return { advice: parseAdvice(text, allowedEfforts), modelId };
 }
 
 // The sign-in catalogue documents slugs and display names, without effort capabilities.
@@ -182,17 +184,20 @@ class ChatGptConnection {
   async assess(input, signal) {
     const model = this.model;
     if (!this.assessmentEnabled || !model || !input.draft.trim() || input.draft.length > 32000) return null;
-    const advice = await this.withClient(signal, 30000, (client, deadline) => requestAdvice(client, model.id, input, deadline));
-    return this.model === model && this.assessmentEnabled && !signal.aborted ? advice : null;
+    const { advice, modelId } = await this.withClient(signal, 30000,
+      (client, deadline) => requestAdvice(client, model.id, input, deadline));
+    if (this.model !== model || !this.assessmentEnabled || signal.aborted) return null;
+    return { advice, responseModel: modelId, requestedModel: { id: model.id, name: model.name } };
   }
 
   async reply(model, history, effort, signal, onDelta) {
-    return this.withClient(signal, 120000, (client, deadline) => requestText(client, {
+    const { text } = await this.withClient(signal, 120000, (client, deadline) => requestText(client, {
       model: model.id,
       instructions: 'You are a conversational assistant in CodexEC. Use Australian English.',
       input: history,
       ...(effort ? { reasoning: { effort } } : {}),
     }, deadline, onDelta));
+    return text;
   }
 
   async withClient(signal, timeout, run) {
