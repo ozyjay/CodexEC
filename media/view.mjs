@@ -1,4 +1,5 @@
-import { assessDraft, effortLabels } from './assessment.mjs';
+import { AssessmentController } from './assessment-controller.mjs';
+import { effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
 import { renderReply } from './reply-markdown.mjs';
 
@@ -14,6 +15,7 @@ const activityStatuses = {
   incomplete: 'Incomplete',
 };
 const assessmentMessages = {
+  'too-long': 'Draft exceeds the 32,000-character limit for ChatGPT Effort Check. Shorten it to check, or send with your current effort.',
   cancelled: 'The check was cancelled. You can check again.',
   timeout: 'The check timed out. You can check again.',
   usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
@@ -41,9 +43,7 @@ let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy:
 let pendingSubmission;
 let nextRequestId = 0;
 let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
-let pendingAdvice;
-let assessmentError = '';
-let assessmentResult;
+const checks = new AssessmentController(message => vscode.postMessage(message), () => ++nextRequestId);
 
 const composerForm = document.querySelector('#composer');
 const draftField = document.querySelector('#draft');
@@ -102,7 +102,7 @@ let renderedConversation;
 const composer = new Composer({
   mode,
   model: disconnectedModel,
-  assess: assessCurrentDraft,
+  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger, assessment.enabled),
   onChange: render,
   trigger: assessmentTriggers.local,
 });
@@ -178,7 +178,7 @@ function renderAssessmentSource() {
   assessmentUsage.hidden = !enabled;
   assessmentModelField.hidden = !enabled;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
-  const notice = error || assessmentMessages[assessmentError] ||
+  const notice = error || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
   let modelUsed = '';
@@ -188,51 +188,14 @@ function renderAssessmentSource() {
 }
 
 function checkedModelLabel() {
-  if (!assessmentResult) return '';
-  const { responseModel, requestedModel, contextTurns } = assessmentResult;
+  if (!checks.result) return '';
+  const { responseModel, requestedModel, contextTurns } = checks.result;
   const model = responseModel === requestedModel.id ? requestedModel.name : responseModel;
   const attribution = model ? 'Checked by ' + model : 'Model used unavailable';
   const request = responseModel !== requestedModel.id ? ' · Requested ' + requestedModel.name : '';
   const context = contextTurns === undefined ? '' : contextTurns === 0 ? ' · Draft only'
     : ' · ' + contextTurns + (contextTurns === 1 ? ' recent turn' : ' recent turns');
   return attribution + request + context;
-}
-
-function assessCurrentDraft(context, signal) {
-  const trigger = composer.assessmentTrigger;
-  if (!assessment.enabled) {
-    const advice = assessDraft(context);
-    vscode.postMessage({
-      type: 'assessmentLocal', mode: context.mode, trigger,
-      outcome: advice?.question ? 'clarification' : advice ? 'recommendation' : 'no-suggestion',
-    });
-    return advice;
-  }
-  assessmentError = '';
-  assessmentResult = undefined;
-  renderAssessmentSource();
-  if (context.draft.length > 32000 || signal.aborted) return null;
-  return new Promise(resolve => {
-    const requestId = ++nextRequestId;
-    const finish = advice => {
-      clearTimeout(timeout);
-      signal.removeEventListener('abort', abort);
-      if (pendingAdvice?.requestId === requestId) pendingAdvice = undefined;
-      resolve(advice);
-    };
-    const abort = () => {
-      vscode.postMessage({ type: 'assessmentCancel', requestId });
-      finish(null);
-    };
-    const timeout = setTimeout(() => {
-      assessmentError = 'timeout';
-      vscode.postMessage({ type: 'assessmentCancel', requestId, reason: 'timeout' });
-      finish(null);
-    }, 50000);
-    signal.addEventListener('abort', abort, { once: true });
-    pendingAdvice = { requestId, finish };
-    vscode.postMessage({ type: 'assessmentRequest', requestId, draft: context.draft, mode: context.mode, trigger });
-  });
 }
 
 function persist() {
@@ -252,9 +215,9 @@ function renderAdvice() {
   const manual = composer.assessmentTrigger === 'manual' && !!composer.draft.trim();
   const checking = composer.assessmentState === 'checking';
   const checked = composer.assessmentState === 'noAdvice';
-  const failure = checked ? assessmentMessages[assessmentError] : '';
+  const failure = checked ? assessmentMessages[checks.error] : '';
   const chipHadFocus = document.activeElement === chip;
-  chip.hidden = !advice && !manual && !failure && !checking;
+  chip.hidden = (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
   if (openAdvice && openAdvice !== advice) closeAdvice(false);
   let text = 'Check draft';
   let announcement = '';
@@ -270,7 +233,7 @@ function renderAdvice() {
     announcement = failure || 'No effort suggestion for this draft.';
   }
   if (chip.textContent !== text) chip.textContent = text;
-  chip.title = checked && !assessmentError ? 'No effort suggestion for this draft' : text;
+  chip.title = checked && !checks.error ? 'No effort suggestion for this draft' : text;
   if (checking) chip.setAttribute('aria-disabled', 'true');
   else chip.removeAttribute('aria-disabled');
   if (advice) {
@@ -451,18 +414,13 @@ window.addEventListener('message', ({ data }) => {
     const chatModelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
     if (!chatModelChanged) data.chatModel = assessment.chatModel;
     assessment = data;
-    assessmentError = '';
     if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {
       const trigger = assessmentTriggers[data.enabled ? 'chatgpt' : 'local'];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
-  } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
-    assessmentError = data.cancelled ? 'cancelled' : data.error ?? '';
-    assessmentResult = data.result;
-    if (assessmentError === 'usage') assessmentSource.parentElement.open = true;
-    pendingAdvice.finish(data.result?.advice ?? null);
-    renderAssessmentSource();
+  } else if (data?.type === 'assessmentResult') {
+    if (checks.receive(data) && data.error === 'usage') assessmentSource.parentElement.open = true;
   } else if (data?.type === 'codexState') {
     const modelChanged = JSON.stringify(codex.model) !== JSON.stringify(data.model);
     const historyChanged = codex.historyRevision !== data.historyRevision;
@@ -483,9 +441,9 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type === 'submission' && pendingSubmission?.requestId === data.requestId) {
     const submission = pendingSubmission;
     pendingSubmission = undefined;
-    if (data.accepted && composer.revision === submission.revision) {
-      draftField.value = '';
-      composer.submit();
+    if (data.accepted) {
+      composer.acceptSubmission(submission);
+      if (draftField.value !== composer.draft) draftField.value = composer.draft;
       persist();
       if (document.activeElement === document.body || document.activeElement === send) draftField.focus();
     }
@@ -507,7 +465,6 @@ for (const input of modeInputs) {
 }
 
 draftField.addEventListener('input', () => {
-  assessmentError = '';
   composer.edit(draftField.value);
   persist();
 });
@@ -554,12 +511,13 @@ apply.addEventListener('click', () => {
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
   if (send.disabled || send.hidden) return;
-  pendingSubmission = { requestId: ++nextRequestId, revision: composer.revision };
+  pendingSubmission = { requestId: ++nextRequestId, ...composer.prepareSubmission() };
+  const { turn, requestId } = pendingSubmission;
   vscode.postMessage({
-    type: composer.mode === 'codex' ? 'codexSend' : 'chatSend',
-    requestId: pendingSubmission.requestId,
-    draft: composer.draft,
-    effort: composer.effort,
+    type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
+    requestId,
+    draft: turn.draft,
+    effort: turn.effort,
   });
   render();
 });

@@ -4,6 +4,7 @@ export class Composer {
   pendingAssessment = null;
   assessmentState = 'idle';
   revision = 0;
+  effortRevision = 0;
 
   constructor({ mode, model, assess, onChange, delay = 450, trigger = 'automatic' }) {
     this.mode = mode;
@@ -46,17 +47,23 @@ export class Composer {
 
   apply(advice) {
     if (advice !== this.advice || !advice?.effort) return false;
+    this.effortRevision++;
     this.effort = advice.effort;
     this.onChange();
     return true;
   }
 
-  submit() {
+  prepareSubmission() {
     if (!this.draft.trim()) return null;
     const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
-    this.effort = this.preferredEffort;
-    this.edit('');
-    return turn;
+    return { turn, revision: this.revision, effortRevision: this.effortRevision };
+  }
+
+  acceptSubmission({ revision, effortRevision }) {
+    // Typing can start a new draft before the host accepts the previous one.
+    if (effortRevision === this.effortRevision) this.effort = this.preferredEffort;
+    if (revision === this.revision) this.edit('');
+    else this.onChange();
   }
 
   scheduleAssessment() {

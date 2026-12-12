@@ -91,7 +91,9 @@ test('submits the selected effort while advice is pending and applies only curre
   composer.edit(diagnose);
   composer.select('low');
   t.mock.timers.tick(450);
-  assert.deepEqual(composer.submit(), { mode: 'codex', draft: diagnose, effort: 'low' });
+  const first = composer.prepareSubmission();
+  composer.acceptSubmission(first);
+  assert.deepEqual(first.turn, { mode: 'codex', draft: diagnose, effort: 'low' });
   pending.shift().resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.draft, '');
@@ -104,7 +106,9 @@ test('submits the selected effort while advice is pending and applies only curre
   assert.equal(composer.effort, 'low');
   assert.equal(composer.apply(composer.advice), true);
   assert.equal(composer.effort, 'high');
-  assert.equal(composer.submit().effort, 'high');
+  const second = composer.prepareSubmission();
+  composer.acceptSubmission(second);
+  assert.equal(second.turn.effort, 'high');
   assert.equal(composer.effort, 'low');
 });
 
@@ -142,4 +146,17 @@ test('on-demand assessment waits for a check and cancels on edits or trigger cha
   await Promise.resolve();
   assert.equal(composer.advice.effort, 'low');
   assert.equal(composer.effort, 'medium');
+});
+
+test('a late acceptance preserves a suggestion applied to the next draft', async () => {
+  const composer = new Composer({ mode: 'codex', model, assess: assessDraft, onChange() {}, trigger: 'manual' });
+  composer.edit(rename);
+  const first = composer.prepareSubmission();
+  composer.edit(diagnose);
+  await composer.checkDraft();
+  composer.apply(composer.advice);
+  composer.acceptSubmission(first);
+  assert.equal(composer.draft, diagnose);
+  assert.equal(composer.effort, 'high');
+  assert.equal(composer.preferredEffort, 'medium');
 });

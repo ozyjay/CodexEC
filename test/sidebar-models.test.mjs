@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-test('the sidebar independently switches Chat replies and Effort Check models', async t => {
+async function openSidebar(t) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
   const messages = [];
@@ -21,7 +21,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
     window.close();
     for (const key of ['window', 'document', 'Option', 'acquireVsCodeApi']) delete globalThis[key];
   });
-  await import('../media/view.mjs');
+  await import('../media/view.mjs?test=' + encodeURIComponent(t.name));
 
   const astra = { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
   const sol = { ...astra, id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' };
@@ -37,6 +37,86 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
     node.dispatchEvent(new window.Event('change'));
   };
   receive({ ...state });
+  const edit = value => {
+    element('draft').value = value;
+    element('draft').dispatchEvent(new window.Event('input'));
+  };
+  return { messages, receive, element, change, edit, astra, sol, mini, state };
+}
+
+test('accepting a send restores preferred effort without clearing the next draft', async t => {
+  const { messages, receive, element, edit, astra } = await openSidebar(t);
+  edit('Compare these designs.');
+  const chip = element('effort-check');
+  chip.click();
+  receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId,
+    result: { advice: { effort: 'high' }, requestedModel: astra, responseModel: astra.id } });
+  await Promise.resolve();
+  chip.click();
+  element('apply-effort').click();
+  element('send').click();
+  const sent = messages.at(-1);
+  assert.equal(sent.type, 'chatSend');
+  assert.equal(sent.effort, 'high');
+  receive({ type: 'submission', accepted: false, requestId: sent.requestId });
+  assert.equal(element('draft').value, sent.draft);
+  assert.equal(element('effort').value, 'high');
+  element('send').click();
+  const retry = messages.at(-1);
+  edit('Next draft');
+  chip.click();
+  const check = messages.at(-1);
+  receive({ type: 'submission', accepted: true, requestId: retry.requestId });
+  assert.equal(element('draft').value, 'Next draft');
+  assert.equal(element('effort').value, 'medium');
+  assert.equal(chip.textContent, 'Checking…');
+  assert.equal(messages.at(-1), check);
+  element('send').click();
+  assert.equal(messages.at(-1).effort, 'medium');
+  receive({ type: 'submission', accepted: true, requestId: messages.at(-1).requestId });
+  assert.equal(element('draft').value, '');
+  assert.equal(messages.at(-1).type, 'assessmentCancel');
+});
+
+test('oversized ChatGPT checks explain the limit and leave Send available', async t => {
+  const { messages, element, edit } = await openSidebar(t);
+  const chip = element('effort-check');
+  const status = element('effort-check-status');
+  edit('x'.repeat(32001));
+  chip.click();
+  await Promise.resolve();
+  assert.ok(!messages.some(message => message.type === 'assessmentRequest'));
+  assert.match(status.textContent, /32,000/);
+  assert.equal(status.classList.contains('visually-hidden'), false);
+  assert.equal(chip.hidden, true);
+  assert.equal(element('send').disabled, false);
+  edit('x'.repeat(32000));
+  assert.equal(status.textContent, '');
+  assert.equal(chip.hidden, false);
+  chip.click();
+  assert.equal(messages.at(-1).type, 'assessmentRequest');
+  edit('');
+});
+
+test('automatic checks enforce the size limit only for ChatGPT', async t => {
+  const { messages, element, edit, receive, state } = await openSidebar(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  document.querySelector('input[name="assessment-trigger"][value="automatic"]').click();
+  edit('Compare the implementation options ' + 'x'.repeat(32001));
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  assert.match(element('effort-check-status').textContent, /32,000/);
+  assert.ok(!messages.some(message => message.type === 'assessmentRequest'));
+  receive({ ...state, enabled: false });
+  t.mock.timers.tick(450);
+  await Promise.resolve();
+  assert.equal(messages.at(-1).type, 'assessmentLocal');
+  assert.equal(messages.at(-1).outcome, 'recommendation');
+  assert.equal(element('effort-check-status').textContent, '');
+});
+
+test('the sidebar independently switches Chat replies and Effort Check models', async t => {
+  const { messages, receive, element, change, astra, sol, mini, state } = await openSidebar(t);
   const checker = element('assessment-model');
   const replyModel = element('chat-model');
   assert.match(checker.labels[0].textContent, /Effort Check model/);

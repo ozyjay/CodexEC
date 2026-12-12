@@ -27,6 +27,10 @@ If a missing decision materially changes the work, the disclosure asks one focus
 
 After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. Failed checks show a reason and offer **Check again** in either timing mode.
 
+ChatGPT skips drafts over 32,000 characters. The composer explains the limit and keeps Send available. Shortening the draft allows another check. Local rules have no such limit.
+
+Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. A rejected submission leaves the draft and effort intact.
+
 For debugging, choose **CodexEC** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
 
 ## Examples
