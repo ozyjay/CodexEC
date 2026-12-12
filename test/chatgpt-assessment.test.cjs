@@ -154,3 +154,55 @@ test('an assessment ignores unsupported effort and requires a completed response
   client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
   await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
 });
+
+test('checking model choices follow the account catalogue and discard results from an earlier model', async t => {
+  const auth = { async current() { return { accessToken: 'fixture' }; } };
+  const controller = new AbortController();
+  let finishPrevious;
+  let startPrevious;
+  const started = new Promise(resolve => { startPrevious = resolve; });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (new URL(url).pathname === '/v1/models') {
+      return Response.json({ models: [
+        { slug: 'chat', display_name: 'Chat', visibility: 'list' },
+        { slug: 'test-mini', display_name: 'Test Mini', visibility: 'list' },
+        { slug: 'test-reviewer', display_name: 'Test Reviewer', visibility: 'list' },
+        { slug: 'hidden', visibility: 'hidden' },
+      ] });
+    }
+    const { model } = JSON.parse(options.body);
+    if (model === 'test-mini') {
+      await new Promise(resolve => {
+        finishPrevious = resolve;
+        startPrevious();
+      });
+    } else assert.equal(model, 'test-reviewer');
+    const event = {
+      type: 'response.completed',
+      response: { output: [{ type: 'message', content: [{
+        type: 'output_text', text: JSON.stringify({ kind: 'clarify', question: model + '?' }),
+      }] }] },
+    };
+    return new Response('data: ' + JSON.stringify(event) + '\n\n');
+  });
+  const connection = new ChatGptConnection(auth, () => {}, 'unavailable-model');
+  await connection.enable();
+  assert.equal(connection.snapshot().modelPreference, '');
+  assert.equal(connection.snapshot().modelId, 'test-mini');
+  assert.deepEqual(connection.snapshot().modelOptions.map(model => model.id), ['chat', 'test-mini', 'test-reviewer']);
+  const input = { draft: 'Improve the plan.', mode: 'chat', allowedEfforts: [] };
+  const previous = connection.assess(input, controller.signal);
+  await started;
+  assert.equal(connection.selectAssessmentModel('hidden'), false);
+  assert.equal(connection.selectAssessmentModel('test-reviewer'), true);
+  finishPrevious();
+  assert.equal(await previous, null);
+  assert.equal((await connection.assess(input, controller.signal)).question, 'test-reviewer?');
+  assert.equal(connection.chatModel.id, 'chat');
+  assert.equal(connection.selectAssessmentModel(''), true);
+  assert.equal(connection.snapshot().modelId, 'test-mini');
+
+  const restored = new ChatGptConnection(auth, () => {}, 'test-reviewer');
+  await restored.enable();
+  assert.equal(restored.snapshot().modelId, 'test-reviewer');
+});

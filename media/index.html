@@ -33,6 +33,10 @@
       <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
       <label><input type="radio" name="assessment-trigger" value="manual"> On demand</label>
     </fieldset>
+    <label id="assessment-model-field" hidden>
+      Checking model
+      <select id="assessment-model"></select>
+    </label>
     <p>When using ChatGPT, CodexEC sends your unsent draft when Effort Check runs and uses your ChatGPT plan.</p>
     <p id="assessment-status" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>

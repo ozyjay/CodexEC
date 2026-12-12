@@ -31,7 +31,7 @@ let chat = { entries: [], busy: false, stopping: false };
 let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
 let pendingSubmission;
 let nextRequestId = 0;
-let assessment = { enabled: false, connecting: false, model: '', chatModel: null, account: '', error: '' };
+let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
 let pendingAdvice;
 let assessmentError = '';
 
@@ -56,6 +56,8 @@ const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
 const assessmentToggle = document.querySelector('#assessment-toggle');
 const assessmentUsage = document.querySelector('#assessment-usage');
+const assessmentModelField = document.querySelector('#assessment-model-field');
+const assessmentModelSelect = document.querySelector('#assessment-model');
 const triggerInputs = document.querySelectorAll('input[name="assessment-trigger"]');
 const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
@@ -129,20 +131,21 @@ function render() {
 }
 
 function renderAssessmentSource() {
-  const { enabled, connecting, model, account, error } = assessment;
+  const { enabled, connecting, account, error } = assessment;
   const source = enabled ? 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
   const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   assessmentUsage.hidden = !enabled;
+  assessmentModelField.hidden = !enabled;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
   const messages = {
     usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
     unavailable: 'ChatGPT could not assess the draft. You can continue with your current effort.',
   };
   const notice = error || messages[assessmentError] ||
-    (enabled ? ['Using ChatGPT plan', model, account].filter(Boolean).join(' · ') : '');
+    (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
 }
 
@@ -349,7 +352,15 @@ function connect() {
 
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'assessmentState') {
-    const sourceChanged = data.enabled !== assessment.enabled || data.model !== assessment.model;
+    const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId;
+    if (data.automaticModel !== assessment.automaticModel ||
+        JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions)) {
+      assessmentModelSelect.replaceChildren(
+        new Option(data.automaticModel ? 'Automatic (' + data.automaticModel + ')' : 'Automatic', ''),
+        ...(data.modelOptions ?? []).map(({ id, name }) => new Option(name, id)),
+      );
+    }
+    assessmentModelSelect.value = data.modelPreference ?? '';
     const chatModelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
     if (!chatModelChanged) data.chatModel = assessment.chatModel;
     assessment = data;
@@ -478,6 +489,10 @@ assessmentToggle.addEventListener('click', () => {
   vscode.postMessage({ type });
 });
 assessmentUsage.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
+assessmentModelSelect.addEventListener('change', () => {
+  composer.scheduleAssessment();
+  vscode.postMessage({ type: 'assessmentModel', id: assessmentModelSelect.value });
+});
 vscode.postMessage({ type: 'assessmentSync' });
 vscode.postMessage({ type: 'codexSync' });
 vscode.postMessage({ type: 'chatSync' });

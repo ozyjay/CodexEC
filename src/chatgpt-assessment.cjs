@@ -77,10 +77,13 @@ function describeModel(model) {
 }
 
 class ChatGptConnection {
-  constructor(auth, onChange) {
+  constructor(auth, onChange, assessmentModelPreference = '') {
     this.auth = auth;
     this.onChange = onChange;
     this.model = null;
+    this.models = [];
+    this.automaticModel = null;
+    this.assessmentModelPreference = assessmentModelPreference;
     this.chatModel = null;
     this.assessmentEnabled = false;
     this.assessmentIntent = false;
@@ -94,6 +97,10 @@ class ChatGptConnection {
       enabled: this.assessmentEnabled,
       chatModel: this.chatModel,
       model: this.model?.name ?? '',
+      modelId: this.model?.id ?? '',
+      modelOptions: this.models.map(({ id, name }) => ({ id, name })),
+      automaticModel: this.automaticModel?.name ?? '',
+      modelPreference: this.model?.id === this.assessmentModelPreference ? this.assessmentModelPreference : '',
       account: this.account,
       connecting: !!this.connection,
       error: this.error,
@@ -142,12 +149,13 @@ class ChatGptConnection {
       }
       if (!response.ok) throw new Error('Could not load models for this ChatGPT account.');
       const { models } = await response.json();
-      const available = (models ?? []).filter(model => model.visibility === 'list' && model.slug);
-      const selected = available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.slug)) ?? available[0];
-      if (!selected) throw new Error('This ChatGPT connection did not return any available models.');
+      const available = (models ?? []).filter(model => model.visibility === 'list' && model.slug).map(describeModel);
+      if (!available.length) throw new Error('This ChatGPT connection did not return any available models.');
       signal.throwIfAborted();
-      this.model = describeModel(selected);
-      this.chatModel = describeModel(available[0]);
+      this.models = available;
+      this.automaticModel = available.find(model => /(?:^|[-.])mini(?:$|-)/i.test(model.id)) ?? available[0];
+      this.model = available.find(model => model.id === this.assessmentModelPreference) ?? this.automaticModel;
+      this.chatModel = available[0];
       this.account = profile.email;
     } catch (error) {
       if (!connection.signal.aborted) {
@@ -162,10 +170,20 @@ class ChatGptConnection {
     }
   }
 
+  selectAssessmentModel(id) {
+    const selected = id === '' ? this.automaticModel : this.models.find(model => model.id === id);
+    if (!this.assessmentEnabled || !selected) return false;
+    this.assessmentModelPreference = id;
+    this.model = selected;
+    this.onChange();
+    return true;
+  }
+
   async assess(input, signal) {
     const model = this.model;
     if (!this.assessmentEnabled || !model || !input.draft.trim() || input.draft.length > 32000) return null;
-    return this.withClient(signal, 30000, (client, deadline) => requestAdvice(client, model.id, input, deadline));
+    const advice = await this.withClient(signal, 30000, (client, deadline) => requestAdvice(client, model.id, input, deadline));
+    return this.model === model && this.assessmentEnabled && !signal.aborted ? advice : null;
   }
 
   async reply(model, history, effort, signal, onDelta) {
@@ -178,12 +196,12 @@ class ChatGptConnection {
   }
 
   async withClient(signal, timeout, run) {
-    const model = this.model;
+    const model = this.chatModel;
     const profile = await this.auth.current(signal);
     signal.throwIfAborted();
-    if (!profile || this.model !== model) {
+    if (!profile || this.chatModel !== model) {
       const message = 'Connect to ChatGPT again to continue.';
-      if (this.model === model) this.disconnect(message);
+      if (this.chatModel === model) this.disconnect(message);
       throw new Error(message);
     }
     const client = new OpenAI({
@@ -203,7 +221,7 @@ class ChatGptConnection {
       if (error.status !== 401 || signal.aborted) throw error;
       await this.auth.invalidate(profile);
       const message = 'Connect to ChatGPT again to continue.';
-      if (this.model === model) this.disconnect(message);
+      if (this.chatModel === model) this.disconnect(message);
       throw new Error(message);
     }
   }
@@ -224,6 +242,8 @@ class ChatGptConnection {
 
   disconnect(error = '') {
     this.model = null;
+    this.models = [];
+    this.automaticModel = null;
     this.chatModel = null;
     this.account = '';
     this.error = error;
