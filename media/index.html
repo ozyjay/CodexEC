@@ -11,8 +11,8 @@
 <body>
   <header class="header">
     <fieldset class="mode" aria-label="Conversation mode">
-      <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
-      <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
+      <label><input type="radio" name="mode" value="chat"><span>Chat</span></label>
+      <label><input type="radio" name="mode" value="codex" checked><span>Codex</span></label>
     </fieldset>
     <button id="new-conversation" class="icon-button" type="button" title="New conversation" aria-label="New conversation">
       <span class="icon icon-plus" aria-hidden="true"></span>
@@ -58,6 +58,10 @@
       </div>
       <div class="turn-output">
         <p class="turn-meta"></p>
+        <details class="turn-activity" hidden>
+          <summary></summary>
+          <ol class="activity-items"></ol>
+        </details>
         <p class="turn-text turn-reply" hidden></p>
         <p class="turn-error" hidden></p>
       </div>

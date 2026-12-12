@@ -5,6 +5,14 @@ const vscode = acquireVsCodeApi();
 const chatModel = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
 const disconnectedModel = { efforts: [], defaultEffort: '' };
 const turnPhases = { inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
+const activityStatuses = {
+  inProgress: 'In progress',
+  completed: 'Completed',
+  failed: 'Failed',
+  declined: 'Declined',
+  interrupted: 'Stopped',
+  incomplete: 'Incomplete',
+};
 const starterDrafts = {
   chat: [
     ['Compare two explanations', 'Compare two ways to explain caching to a beginner.'],
@@ -16,7 +24,7 @@ const starterDrafts = {
   ],
 };
 const saved = vscode.getState() ?? {};
-const mode = saved.mode === 'codex' ? 'codex' : 'chat';
+const mode = saved.mode === 'chat' ? 'chat' : 'codex';
 const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
 let chatEntries = saved.conversations?.chat ?? [];
 let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
@@ -66,13 +74,16 @@ function render() {
   const isCodex = composer.mode === 'codex';
   for (const input of modeInputs) input.checked = input.value === composer.mode;
   if (renderedModel !== composer.model) {
-    effortSelect.replaceChildren(
-      ...composer.model.efforts.map(effort => new Option(effortLabels[effort], effort)),
-    );
+    const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
+    if (isCodex && codex.model && !options.length) options.push(new Option('Default', ''));
+    effortSelect.replaceChildren(...options);
     renderedModel = composer.model;
   }
   effortSelect.value = composer.effort;
   effortSelect.disabled = !composer.model.efforts.length;
+  effortSelect.title = codex.model && isCodex && effortSelect.disabled
+    ? 'Uses the Codex default for this model'
+    : 'Thinking effort';
   draftField.placeholder = isCodex ? 'Describe the workspace task…' : 'Ask a question or draft an idea…';
   send.disabled = !composer.draft.trim() || (isCodex && (!codex.model || codex.busy || !!pendingCodex));
   send.hidden = isCodex && codex.busy;
@@ -153,6 +164,34 @@ function closeAdvice(restoreFocus) {
   if (restoreFocus || focusInside) (chip.hidden ? draftField : chip).focus();
 }
 
+function renderActivity(details, activities) {
+  details.hidden = !activities.length;
+  if (details.hidden) return;
+  const summary = details.querySelector('summary');
+  const list = details.querySelector('.activity-items');
+  const inProgress = activities.filter(activity => activity.status === 'inProgress').length;
+  const count = activities.length + (activities.length === 1 ? ' action' : ' actions');
+  const summaryText = inProgress ? count + ' · ' + inProgress + ' in progress' : count;
+  if (summary.textContent !== summaryText) summary.textContent = summaryText;
+
+  for (const [index, activity] of activities.entries()) {
+    let row = list.children[index];
+    if (!row) {
+      row = document.createElement('li');
+      row.append(document.createElement('p'), document.createElement('code'));
+      list.append(row);
+    }
+    row.dataset.status = activity.status;
+    const type = activity.kind === 'command' ? 'Command' : 'File change';
+    const status = activityStatuses[activity.status] ?? activityStatuses.incomplete;
+    const exitCode = activity.exitCode ? ' · Exit ' + activity.exitCode : '';
+    const label = type + ' · ' + status + exitCode;
+    const text = activity.lines.join('\n');
+    if (row.firstElementChild.textContent !== label) row.firstElementChild.textContent = label;
+    if (row.lastElementChild.textContent !== text) row.lastElementChild.textContent = text;
+  }
+}
+
 function renderConversation() {
   const isCodex = composer.mode === 'codex';
   const entries = isCodex ? codex.entries : chatEntries;
@@ -194,8 +233,9 @@ function renderConversation() {
     item.dataset.status = entry.status ?? '';
     const phase = isCodex ? turnPhases[entry.status] : 'Submitted locally';
     const metadata = item.querySelector('.turn-meta');
-    const label = phase + ' · ' + effortLabels[entry.effort];
+    const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
     if (metadata.textContent !== label) metadata.textContent = label;
+    renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
     const reply = item.querySelector('.turn-reply');
     if (reply.textContent !== (entry.reply ?? '')) reply.textContent = entry.reply ?? '';
     reply.hidden = !entry.reply;

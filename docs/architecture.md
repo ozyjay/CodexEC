@@ -6,7 +6,7 @@ CodexEC is a desktop VS Code extension with a shared chat view for general conve
 
 - Use a VS Code Webview View for the composer and conversation. Keep workspace access and the Codex process in the extension host. Use VS Code theme tokens and validate messages crossing the view boundary. [VS Code Webview API](https://code.visualstudio.com/api/extension-guides/webview)
 - Codex mode starts a local `codex app-server` process over stdio for one trusted local folder. The extension host handles initialisation, thread and turn lifecycle, streamed text, cancellation and native prompts for command and file approvals. The CLI loads its existing account and workspace policy. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-- Read the effective configuration with `config/read` and the model's capabilities with `model/list`. Send the selected effort explicitly on every turn because the server retains it as a thread default. In the composer, an applied suggestion lasts for the current draft and a manual selection sets the preference. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+- Read the effective configuration with `config/read` and the model's capabilities with `model/list`. When the catalogue supplies effort options, send the selected effort explicitly on every turn because the server retains it as a thread default. When the configured model has no listed effort options, use Codex's default effort. In the composer, an applied suggestion lasts for the current draft and a manual selection sets the preference. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 
 ## Mode routing
 

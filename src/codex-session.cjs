@@ -1,6 +1,33 @@
 const { AppServer } = require('./app-server.cjs');
+const path = require('node:path');
+const { realpath } = require('node:fs/promises');
 
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+const activityTypes = new Set(['commandExecution', 'fileChange']);
+
+function displayPath(file, directories) {
+  if (!path.isAbsolute(file)) return file;
+  for (const cwd of directories) {
+    const relative = path.relative(cwd, file);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
+    return relative || '.';
+  }
+  return file;
+}
+
+function resolveModel(config, models) {
+  const selected = config.model
+    ? models.find(model => model.model === config.model || model.id === config.model)
+    : models.find(model => model.isDefault) ?? models.find(model => !model.hidden);
+  const id = selected?.model ?? config.model;
+  if (!id) throw new Error('Codex did not return a model. Check your Codex configuration.');
+  const efforts = (selected?.supportedReasoningEfforts ?? [])
+    .map(option => option.reasoningEffort)
+    .filter(effort => supportedEfforts.has(effort));
+  const defaultEffort = [config.model_reasoning_effort, selected?.defaultReasoningEffort, efforts[0]]
+    .find(effort => efforts.includes(effort)) ?? '';
+  return { id, name: selected?.displayName ?? id, efforts, defaultEffort };
+}
 
 class CodexSession {
   constructor({ locate, canUseWorkspace, version, onChange, approve }) {
@@ -35,6 +62,7 @@ class CodexSession {
     this.onChange();
     try {
       const { executable, cwd } = await this.locate();
+      const physicalCwd = await realpath(cwd);
       if (this.disposed) return;
       this.server = new AppServer(executable, cwd, {
         onNotification: (method, params) => this.notify(method, params),
@@ -42,6 +70,7 @@ class CodexSession {
         onClose: error => this.disconnect(error),
       });
       this.cwd = cwd;
+      this.activityDirectories = [cwd, physicalCwd];
       await this.server.initialise(this.version);
       const { config } = await this.server.request('config/read', { cwd });
       const models = [];
@@ -51,17 +80,7 @@ class CodexSession {
         models.push(...page.data);
         cursor = page.nextCursor;
       } while (cursor);
-      const selected = config.model
-        ? models.find(model => model.model === config.model || model.id === config.model)
-        : models.find(model => model.isDefault) ?? models.find(model => !model.hidden);
-      if (!selected) throw new Error('Codex did not list the configured model. Check your Codex configuration.');
-      const efforts = selected.supportedReasoningEfforts
-        .map(option => option.reasoningEffort)
-        .filter(effort => supportedEfforts.has(effort));
-      const defaultEffort = [config.model_reasoning_effort, selected.defaultReasoningEffort, efforts[0]]
-        .find(effort => efforts.includes(effort));
-      if (!defaultEffort) throw new Error('The selected Codex model has no supported thinking efforts.');
-      this.model = { id: selected.model, name: selected.displayName, efforts, defaultEffort };
+      this.model = resolveModel(config, models);
     } catch (error) {
       this.server?.close(error);
       this.error = error.message;
@@ -72,8 +91,10 @@ class CodexSession {
   }
 
   send(draft, effort) {
-    if (this.active || !this.model?.efforts.includes(effort) || !this.canUseWorkspace(this.cwd)) return false;
-    const entry = { draft, effort, reply: '', status: 'inProgress', error: '' };
+    if (this.active || !this.model || !this.canUseWorkspace(this.cwd)) return false;
+    const validEffort = this.model.efforts.length ? this.model.efforts.includes(effort) : effort === '';
+    if (!validEffort) return false;
+    const entry = { draft, effort, reply: '', status: 'inProgress', error: '', activities: [] };
     const active = { entry, parts: new Map(), approvalItems: new Map() };
     this.active = active;
     this.entries.push(entry);
@@ -97,13 +118,13 @@ class CodexSession {
       const { turn } = await server.request('turn/start', {
         threadId: this.threadId,
         input: [{ type: 'text', text: draft, text_elements: [] }],
-        effort,
+        ...(effort ? { effort } : {}),
       });
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
         if (active.cancelled) await this.interrupt(active);
       } else {
-        this.finish(active, turn.status, turn.error?.message);
+        this.finishTurn(active, turn);
       }
     } catch (error) {
       this.finish(active, 'failed', error.message);
@@ -136,28 +157,57 @@ class CodexSession {
     const active = this.active;
     if (!active || !params || params.threadId !== this.threadId) return;
     const turnId = params.turnId ?? params.turn?.id;
-    if (active.turnId && active.turnId !== turnId) return;
+    if (!turnId || (active.turnId && active.turnId !== turnId)) return;
     if (method === 'turn/started') {
       active.turnId = turnId;
       if (active.cancelled) void this.interrupt(active);
-    } else if (method === 'item/started' &&
-        ['commandExecution', 'fileChange'].includes(params.item?.type)) {
-      active.approvalItems.set(params.item.id, params.item);
+      return;
+    }
+    if (!active.turnId) return;
+    if ((method === 'item/started' || method === 'item/completed') && activityTypes.has(params.item?.type)) {
+      if (method === 'item/started') active.approvalItems.set(params.item.id, params.item);
+      else active.approvalItems.delete(params.item.id);
+      this.recordActivity(active, params.item);
+      this.onChange();
     } else if (method === 'item/agentMessage/delta') {
       active.parts.set(params.itemId, (active.parts.get(params.itemId) ?? '') + params.delta);
       this.updateReply(active);
     } else if (method === 'item/completed' && params.item?.type === 'agentMessage') {
       active.parts.set(params.item.id, params.item.text);
       this.updateReply(active);
-    } else if (method === 'item/completed') {
-      active.approvalItems.delete(params.item?.id);
     } else if (method === 'turn/completed') {
-      for (const item of params.turn.items ?? []) {
-        if (item.type === 'agentMessage') active.parts.set(item.id, item.text);
-      }
-      active.entry.reply = [...active.parts.values()].join('\n\n');
-      this.finish(active, params.turn.status, params.turn.error?.message);
+      this.finishTurn(active, params.turn);
     }
+  }
+
+  recordActivity(active, item) {
+    const command = item.type === 'commandExecution';
+    const directories = this.activityDirectories;
+    const lines = command ? [item.command] : item.changes.map(change => {
+      const file = displayPath(change.path, directories);
+      return change.kind.move_path ? file + ' → ' + displayPath(change.kind.move_path, directories) : file;
+    });
+    const activity = {
+      id: item.id,
+      kind: command ? 'command' : 'files',
+      status: item.status,
+      lines,
+      exitCode: command ? item.exitCode : null,
+    };
+    const activities = active.entry.activities;
+    const index = activities.findIndex(previous => previous.id === item.id);
+    if (index === -1) activities.push(activity);
+    else activities[index] = activity;
+  }
+
+  finishTurn(active, turn) {
+    if (this.active !== active) return;
+    for (const item of turn.items ?? []) {
+      if (item.type === 'agentMessage') active.parts.set(item.id, item.text);
+      if (activityTypes.has(item.type)) this.recordActivity(active, item);
+    }
+    active.entry.reply = [...active.parts.values()].join('\n\n');
+    this.finish(active, turn.status, turn.error?.message);
   }
 
   updateReply(active) {
@@ -169,6 +219,9 @@ class CodexSession {
     if (this.active !== active) return;
     active.entry.status = status;
     active.entry.error = error;
+    for (const activity of active.entry.activities) {
+      if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
+    }
     this.active = undefined;
     this.onChange();
   }
@@ -207,4 +260,4 @@ class CodexSession {
   }
 }
 
-module.exports = { CodexSession };
+module.exports = { CodexSession, resolveModel };
