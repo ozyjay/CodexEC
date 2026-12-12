@@ -6,6 +6,7 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const { ChatGptAuth } = require('../src/chatgpt-auth.cjs');
 const { ChatGptConnection, requestAdvice } = require('../src/chatgpt-assessment.cjs');
+const { resolveModel } = require('../src/codex-session.cjs');
 
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
   const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
@@ -172,6 +173,41 @@ test('an assessment ignores unsupported effort and requires a completed response
   });
   client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
   await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
+});
+
+test('the Pong build proposal can receive a recommendation for unlisted GPT-6.2 Sol in Codex mode', async () => {
+  const draft = [
+    '# Build proposal: Pong — One More Round',
+    'Build a browser-based Pong game with two-player local versus, a full match flow and instant rematches.',
+    '## Technical approach',
+    '- Use TypeScript, Vite and Canvas 2D. Separate fixed-timestep simulation, input and rendering.',
+    '- Vary the bounce angle with paddle contact. Cap the ball speed and test for tunnelling at that speed.',
+    '## Acceptance criteria',
+    '- Verify keyboard controls, pause on tab switch and consistent physics across display refresh rates.',
+    '- Run Vitest and verify the production build works on static hosting.',
+    '## Later milestones',
+    'Defer solo challenges and online versus.',
+  ].join('\n');
+  const target = resolveModel({ model: 'gpt-6.2-sol', model_reasoning_effort: 'medium' }, []);
+  const client = { responses: { async *create({ input }) {
+    const request = JSON.parse(input[0].content);
+    assert.deepEqual(request, { draft, mode: 'codex', allowedEfforts: ['low', 'medium', 'high', 'xhigh'], history: [] });
+    const text = JSON.stringify({
+      kind: 'recommend', effort: 'high',
+      purpose: 'Deliver a playable local two-player match.',
+      work: 'Implement the physics, keyboard controls and match flow, then verify the regression cases.',
+      reason: 'The match involves coordinating several components and testing physics edge cases.',
+    });
+    yield {
+      type: 'response.completed',
+      response: { output: [{ type: 'message', content: [{ type: 'output_text', text }] }] },
+    };
+  } } };
+  const result = await requestAdvice(client, 'gpt-6.2-sol',
+    { draft, mode: 'codex', allowedEfforts: target.efforts }, new AbortController().signal);
+  assert.equal(result.outcome, 'recommendation');
+  assert.equal(result.advice.effort, 'high');
+  assert.equal(target.defaultEffort, 'medium');
 });
 
 test('a malformed assessment is distinct from a completed check with no suggestion', async () => {

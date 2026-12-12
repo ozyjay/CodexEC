@@ -1,0 +1,9 @@
+// OpenAI model capabilities used when a model catalogue omits efforts.
+const standardEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+const modelEfforts = new Map([
+  ...['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra'].map(id => [id, standardEfforts]),
+  ...['gpt-6.1-terra', 'gpt-6-luna'].map(id => [id, ['none', ...standardEfforts]]),
+  ...['gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17'].map(id => [id, ['none', 'low', 'medium', 'high', 'xhigh']]),
+]);
+
+module.exports = { modelEfforts };

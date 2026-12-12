@@ -14,6 +14,7 @@ const chatModelKey = 'chat.model';
 const assessmentModes = ['chat', 'codex'];
 const assessmentTriggers = ['automatic', 'manual'];
 const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
+const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
 
 function localWorkspace() {
   const folders = vscode.workspace.workspaceFolders;
@@ -149,12 +150,13 @@ function activate(context) {
         const history = recentAssessmentHistory(source.entries);
         const model = isChat ? assessment.chatModel : session.model;
         const allowedEfforts = model?.efforts ?? [];
-        const checkingModel = assessment.model?.id ?? '';
         log.info('Effort Check started', {
           requestId,
           mode,
           trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
-          model: /^[a-z0-9._-]{1,128}$/i.test(checkingModel) ? checkingModel : 'unknown',
+          model: logModelId(assessment.model?.id),
+          targetModel: logModelId(model?.id),
+          allowedEfforts,
           contextTurns: history.length,
         });
         try {

@@ -1,6 +1,7 @@
 const { AppServer } = require('./app-server.cjs');
 const path = require('node:path');
 const { realpath } = require('node:fs/promises');
+const { modelEfforts } = require('./model-efforts.cjs');
 
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const activityTypes = new Set(['commandExecution', 'fileChange']);
@@ -21,10 +22,12 @@ function resolveModel(config, models) {
     : models.find(model => model.isDefault) ?? models.find(model => !model.hidden);
   const id = selected?.model ?? config.model;
   if (!id) throw new Error('Codex did not return a model. Check your Codex configuration.');
-  const efforts = (selected?.supportedReasoningEfforts ?? [])
-    .map(option => option.reasoningEffort)
-    .filter(effort => supportedEfforts.has(effort));
-  const defaultEffort = [config.model_reasoning_effort, selected?.defaultReasoningEffort, efforts[0]]
+  const openaiProvider = config.model_provider == null || config.model_provider === 'openai';
+  const documentedEfforts = !selected && openaiProvider ? modelEfforts.get(id) : undefined;
+  const advertisedEfforts = selected?.supportedReasoningEfforts?.map(option => option.reasoningEffort);
+  const efforts = (advertisedEfforts ?? documentedEfforts ?? []).filter(effort => supportedEfforts.has(effort));
+  const modelDefault = documentedEfforts ? 'medium' : selected?.defaultReasoningEffort;
+  const defaultEffort = [config.model_reasoning_effort, modelDefault, efforts[0]]
     .find(effort => efforts.includes(effort)) ?? '';
   return { id, name: selected?.displayName ?? id, efforts, defaultEffort };
 }

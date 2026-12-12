@@ -54,6 +54,18 @@ test('listed models still use their advertised effort options', () => {
   assert.equal(resolveModel({ model_reasoning_effort: 'medium' }, catalogue).defaultEffort, 'low');
 });
 
+test('an unlisted OpenAI model uses documented efforts within the App Server protocol', () => {
+  const model = 'gpt-6.2-sol';
+  const config = { model, model_provider: 'openai', model_reasoning_effort: 'high' };
+  assert.deepEqual(resolveModel(config, catalogue), {
+    id: model, name: model, efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
+  });
+  assert.equal(resolveModel({ model }, catalogue).defaultEffort, 'medium');
+  assert.deepEqual(resolveModel({ ...config, model_provider: 'custom' }, catalogue).efforts, []);
+  assert.deepEqual(resolveModel(config, [{ ...catalogue[0], model }]).efforts, ['low', 'high']);
+  assert.deepEqual(resolveModel(config, [{ ...catalogue[0], model, supportedReasoningEfforts: [] }]).efforts, []);
+});
+
 test('tool activity updates in place and stays scoped to the active turn', () => {
   const session = new CodexSession({ canUseWorkspace: () => true, onChange() {} });
   session.model = resolveModel({}, catalogue);
