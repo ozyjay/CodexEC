@@ -120,7 +120,8 @@ function render() {
   newConversation.disabled = session.busy || !!pendingSubmission;
   codexStatus.hidden = !isCodex;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
-  const notice = codex.error || (codex.loading ? 'Connecting to Codex…' : codex.model?.name ?? '');
+  const notice = codex.error || (codex.loading ? 'Connecting to Codex…'
+    : codex.model ? 'Codex task model · ' + codex.model.name : '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
@@ -138,8 +139,8 @@ function render() {
 }
 
 function renderAssessmentSource() {
-  const { enabled, connecting, account, error } = assessment;
-  const source = enabled ? 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
+  const { enabled, connecting, model, account, error } = assessment;
+  const source = enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
   const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';

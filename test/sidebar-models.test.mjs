@@ -43,6 +43,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.match(replyModel.labels[0].textContent, /Chat reply model/);
   assert.equal(replyModel.value, astra.id);
   assert.equal(checker.value, astra.id);
+  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
   const draft = element('draft');
   draft.value = 'Suggest a way to compare the options.';
   draft.dispatchEvent(new window.Event('input'));
@@ -59,6 +60,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   receive({ ...switched });
   assert.equal(checker.value, sol.id);
   assert.equal(replyModel.value, astra.id);
+  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.2 Sol');
   const advice = { effort: 'low', purpose: 'Compare options.', work: 'Identify the criteria.', reason: 'The scope is small.' };
   receive({ type: 'assessmentResult', requestId: previous.requestId,
     result: { advice, requestedModel: astra, responseModel: astra.id } });
@@ -81,4 +83,12 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(element('effort-details').hidden, true);
   assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
   assert.equal(chip.textContent, 'Check draft');
+
+  document.querySelector('input[name="mode"][value="codex"]').click();
+  receive({ type: 'codexState', model: sol, entries: [], loading: false, error: '', busy: false });
+  assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
+  change(checker, astra.id);
+  receive({ ...state, chatModel: mini });
+  assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
+  assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
 });
