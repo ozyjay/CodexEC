@@ -1,0 +1,69 @@
+export class Composer {
+  draft = '';
+  advice = null;
+  pendingAssessment = null;
+  revision = 0;
+
+  constructor({ mode, model, assess, onChange, delay = 450 }) {
+    this.mode = mode;
+    this.model = model;
+    this.effort = model.defaultEffort;
+    this.assess = assess;
+    this.onChange = onChange;
+    this.delay = delay;
+  }
+
+  setContext(mode, model, effort = this.effort) {
+    this.mode = mode;
+    this.model = model;
+    this.effort = model.efforts.includes(effort) ? effort : model.defaultEffort;
+    this.scheduleAssessment();
+  }
+
+  edit(draft) {
+    this.draft = draft;
+    this.scheduleAssessment();
+  }
+
+  select(effort) {
+    if (!this.model.efforts.includes(effort)) return;
+    this.effort = effort;
+    this.onChange();
+  }
+
+  apply(advice) {
+    if (advice !== this.advice || !advice?.effort) return false;
+    this.select(advice.effort);
+    return true;
+  }
+
+  submit() {
+    if (!this.draft.trim()) return null;
+    const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
+    this.edit('');
+    return turn;
+  }
+
+  scheduleAssessment() {
+    clearTimeout(this.pendingAssessment);
+    this.advice = null;
+    const revision = ++this.revision;
+    if (this.draft.trim()) {
+      const context = { draft: this.draft, mode: this.mode, model: this.model };
+      this.pendingAssessment = setTimeout(async () => {
+        let advice;
+        try {
+          advice = await this.assess(context);
+        } catch {
+          // Assessment is optional. A failure leaves the composer available.
+          return;
+        }
+        if (revision !== this.revision || !advice) return;
+        if (!advice.question && !this.model.efforts.includes(advice.effort)) return;
+        this.advice = advice;
+        this.onChange();
+      }, this.delay);
+    }
+    this.onChange();
+  }
+}

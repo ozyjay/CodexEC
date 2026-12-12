@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{cspSource}}; style-src {{cspSource}};">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="{{media}}/">
+  <link rel="stylesheet" href="style.css">
+  <title>CodexEC</title>
+</head>
+<body>
+  <header class="header">
+    <fieldset class="mode" aria-label="Conversation mode">
+      <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
+      <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
+    </fieldset>
+    <button id="new-conversation" type="button" title="New conversation" aria-label="New conversation">+</button>
+  </header>
+  <main id="conversation" aria-label="Local submissions">
+    <div class="welcome" id="welcome">
+      <h1 id="welcome-title"></h1>
+      <p>Try Effort Check as you write. Submissions stay local in this preview.</p>
+    </div>
+    <ol id="turns"></ol>
+  </main>
+  <form id="composer" aria-label="Composer">
+    <textarea id="draft" aria-label="Message" rows="3"></textarea>
+    <div class="toolbar">
+      <select id="effort" aria-label="Thinking effort"></select>
+      <button id="effort-check" class="chip" type="button" aria-expanded="false" aria-controls="effort-details" hidden></button>
+      <div id="effort-details" class="details" role="region" aria-labelledby="effort-title" hidden>
+        <h2 id="effort-title">Effort Check</h2>
+        <dl id="effort-summary"></dl>
+        <p id="effort-question" hidden></p>
+        <button id="apply-effort" class="primary" type="button" hidden></button>
+      </div>
+      <button id="send" class="primary" type="submit" title="Submit locally" aria-label="Submit locally" disabled>↑</button>
+    </div>
+  </form>
+  <p id="status" class="visually-hidden" role="status"></p>
+  <script type="module" src="view.mjs"></script>
+</body>
+</html>

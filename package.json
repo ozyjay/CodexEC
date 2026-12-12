@@ -1,0 +1,38 @@
+{
+  "name": "codexec",
+  "displayName": "CodexEC",
+  "description": "A desktop VS Code composer with Effort Check.",
+  "version": "0.0.1",
+  "publisher": "codexec",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "main": "./src/extension.cjs",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codexec",
+          "title": "CodexEC",
+          "icon": "media/activity.png"
+        }
+      ]
+    },
+    "views": {
+      "codexec": [
+        {
+          "type": "webview",
+          "id": "codexec.conversation",
+          "name": "Conversation",
+          "icon": "media/activity.png"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

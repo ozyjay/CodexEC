@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assessDraft } from '../media/assessment.mjs';
+import { Composer } from '../media/composer.mjs';
+
+const model = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
+const rename = 'Rename the Retry button to Try again in the failed-job dialog.';
+const diagnose = 'Find out why queue jobs sometimes run twice after a worker restarts.';
+const recommendHigh = assessDraft({ draft: diagnose, mode: 'codex', model });
+
+test('recognises the sample requests and respects available efforts', () => {
+  assert.equal(assessDraft({ draft: rename, mode: 'codex', model }).effort, 'low');
+  assert.equal(recommendHigh.effort, 'high');
+  assert.match(assessDraft({ draft: 'Improve the queue worker.', mode: 'codex', model }).question, /reliability/);
+  assert.equal(assessDraft({
+    draft: 'Compare two ways to explain this concept to a beginner.',
+    mode: 'chat',
+    model,
+  }).effort, 'medium');
+  assert.equal(assessDraft({ draft: rename, mode: 'chat', model }), null);
+  assert.equal(assessDraft({ draft: 'Find out', mode: 'codex', model }), null);
+  assert.equal(assessDraft({
+    draft: diagnose,
+    mode: 'codex',
+    model: { efforts: ['low'], defaultEffort: 'low' },
+  }), null);
+});
+
+function delayedAssessment(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pending = [];
+  const composer = new Composer({
+    mode: 'codex',
+    model,
+    assess: () => new Promise(resolve => pending.push(resolve)),
+    onChange() {},
+    delay: 450,
+  });
+  return { composer, pending };
+}
+
+test('ignores pending results after draft, model and mode changes', async t => {
+  const { composer, pending } = delayedAssessment(t);
+  composer.edit(diagnose);
+  t.mock.timers.tick(449);
+  assert.equal(pending.length, 0);
+  t.mock.timers.tick(1);
+  composer.edit(rename);
+  pending.shift()(recommendHigh);
+  await Promise.resolve();
+  assert.equal(composer.advice, null);
+
+  t.mock.timers.tick(450);
+  const nextModel = { efforts: ['medium', 'high'], defaultEffort: 'medium' };
+  composer.select('low');
+  composer.setContext('codex', nextModel);
+  pending.shift()(recommendHigh);
+  await Promise.resolve();
+  assert.equal(composer.advice, null);
+  assert.equal(composer.effort, 'medium');
+
+  t.mock.timers.tick(450);
+  composer.setContext('chat', nextModel);
+  pending.shift()(recommendHigh);
+  await Promise.resolve();
+  assert.equal(composer.advice, null);
+  assert.equal(composer.apply(recommendHigh), false);
+  composer.edit('');
+});
+
+test('submits the selected effort while advice is pending and applies only current advice', async t => {
+  const { composer, pending } = delayedAssessment(t);
+  composer.edit(diagnose);
+  composer.select('low');
+  t.mock.timers.tick(450);
+  assert.deepEqual(composer.submit(), { mode: 'codex', draft: diagnose, effort: 'low' });
+  pending.shift()(recommendHigh);
+  await Promise.resolve();
+  assert.equal(composer.draft, '');
+  assert.equal(composer.advice, null);
+
+  composer.edit(diagnose);
+  t.mock.timers.tick(450);
+  pending.shift()(recommendHigh);
+  await Promise.resolve();
+  assert.equal(composer.effort, 'low');
+  assert.equal(composer.apply(composer.advice), true);
+  assert.equal(composer.effort, 'high');
+  assert.equal(composer.submit().effort, 'high');
+});
