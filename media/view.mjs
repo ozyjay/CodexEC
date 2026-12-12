@@ -1,5 +1,6 @@
 import { assessDraft, effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
+import { renderReply } from './reply-markdown.mjs';
 
 const vscode = acquireVsCodeApi();
 const disconnectedModel = { efforts: [], defaultEffort: '' };
@@ -352,9 +353,7 @@ function renderConversation() {
     const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
     if (metadata.textContent !== label) metadata.textContent = label;
     renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-    const reply = item.querySelector('.turn-reply');
-    if (reply.textContent !== (entry.reply ?? '')) reply.textContent = entry.reply ?? '';
-    reply.hidden = !entry.reply;
+    renderReply(item.querySelector('.turn-reply'), entry.reply ?? '');
     const error = item.querySelector('.turn-error');
     if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
     error.hidden = !entry.error;

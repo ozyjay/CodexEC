@@ -64,6 +64,7 @@ async function approve(method, params, item) {
 
 function activate(context) {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
+  const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
   let currentView;
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
@@ -88,7 +89,7 @@ function activate(context) {
     async resolveWebviewView(view) {
       currentView = view;
       const { webview } = view;
-      webview.options = { enableScripts: true, localResourceRoots: [media] };
+      webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
       let pendingAssessment;
       function cancelAssessment() {
         pendingAssessment?.controller.abort();
