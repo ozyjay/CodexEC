@@ -42,6 +42,8 @@ For debugging, choose **CodexEC** in the VS Code **Output** panel. The log recor
 
 ## Acceptance checks
 
+Codex shows live task status below the task model, including waiting for a response, automatic retries, thinking, writing, tool activity and approval requests. Status clears when the task ends. Stop remains available during automatic retries.
+
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
 - The active mode is visible and determines where Send goes. Chat sends a conversational request. Codex sends a workspace agent request.
 - A changed draft, mode, model or completed conversation history makes older advice ineligible for application. Empty drafts hide the chip.

@@ -60,6 +60,7 @@ const stop = document.querySelector('#stop');
 const status = document.querySelector('#status');
 const codexStatus = document.querySelector('#codex-status');
 const codexNotice = document.querySelector('#codex-notice');
+const codexTaskStatus = document.querySelector('#codex-task-status');
 const retry = document.querySelector('#codex-retry');
 const chatStatus = document.querySelector('#chat-status');
 const chatNotice = document.querySelector('#chat-notice');
@@ -138,6 +139,9 @@ function render() {
     button.disabled = !!composer.draft.trim() || !!pendingSubmission;
   }
   codexStatus.hidden = !isCodex;
+  const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
+  if (codexTaskStatus.textContent !== taskStatus) codexTaskStatus.textContent = taskStatus;
+  codexTaskStatus.hidden = !taskStatus;
   codexStatus.dataset.state = codex.error ? 'error' : codex.model ? 'ready' : 'loading';
   const fallback = codex.model?.unavailableModel ? ' (' + codex.model.unavailableModel + ' unavailable)' : '';
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…'

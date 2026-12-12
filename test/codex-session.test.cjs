@@ -106,6 +106,34 @@ test('ChatGPT uses the visible Codex catalogue and can submit on a thread saved 
   ]);
 });
 
+test('retry status remains active, ignores stale events and clears after completion', async () => {
+  const session = new CodexSession({ canUseWorkspace: () => true, onChange() {} });
+  session.model = resolveModel({}, catalogue);
+  session.cwd = process.cwd();
+  session.threadId = 'thread';
+  session.threadLoaded = true;
+  session.server = { async request() { return { turn: { id: 'turn', status: 'inProgress' } }; } };
+  session.send('Build the match.', 'high');
+  await Promise.resolve();
+  const event = { threadId: 'thread', turnId: 'turn' };
+  session.notify('error', { ...event, willRetry: true, error: { codexErrorInfo: 'serverOverloaded' } });
+  assert.equal(session.snapshot().taskStatus, 'OpenAI servers are busy. Codex will retry automatically.');
+  assert.equal(session.snapshot().busy, true);
+  session.notify('item/started', { ...event, turnId: 'old', item: { type: 'reasoning' } });
+  assert.match(session.snapshot().taskStatus, /servers are busy/);
+  session.notify('item/started', { ...event, item: { type: 'reasoning' } });
+  assert.equal(session.snapshot().taskStatus, 'Thinking…');
+  session.notify('thread/status/changed', { threadId: 'thread', status: {
+    type: 'active', activeFlags: ['waitingOnApproval'],
+  } });
+  assert.equal(session.snapshot().taskStatus, 'Waiting for your approval…');
+  session.notify('item/agentMessage/delta', { ...event, itemId: 'reply', delta: 'Done.' });
+  assert.equal(session.snapshot().taskStatus, 'Writing a response…');
+  session.notify('turn/completed', { ...event, turn: { id: 'turn', status: 'completed' } });
+  assert.equal(session.snapshot().taskStatus, '');
+  assert.equal(session.snapshot().busy, false);
+});
+
 test('tool activity updates in place and stays scoped to the active turn', () => {
   const session = new CodexSession({ canUseWorkspace: () => true, onChange() {} });
   session.model = resolveModel({}, catalogue);

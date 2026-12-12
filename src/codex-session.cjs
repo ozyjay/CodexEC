@@ -86,6 +86,7 @@ class CodexSession {
       loading: this.loading,
       busy: !!this.active,
       stopping: !!this.active?.cancelled,
+      taskStatus: this.active?.cancelled ? 'Stopping…' : this.active?.taskStatus ?? '',
     };
   }
 
@@ -137,7 +138,7 @@ class CodexSession {
       return false;
     }
     const entry = { draft, effort, reply: '', status: 'inProgress', error: '', activities: [] };
-    const active = { entry, parts: new Map(), approvalItems: new Map() };
+    const active = { entry, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -174,6 +175,7 @@ class CodexSession {
       });
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
+        if (active.taskStatus === 'Starting task…') this.setTaskStatus(active, 'Waiting for Codex…');
         if (active.cancelled) await this.interrupt(active);
       } else {
         this.finishTurn(active, turn);
@@ -208,14 +210,40 @@ class CodexSession {
   notify(method, params) {
     const active = this.active;
     if (!active || !params || params.threadId !== this.threadId) return;
+    if (method === 'thread/status/changed') {
+      const flags = params.status?.activeFlags ?? [];
+      if (flags.includes('waitingOnApproval')) this.setTaskStatus(active, 'Waiting for your approval…');
+      else if (flags.includes('waitingOnUserInput')) this.setTaskStatus(active, 'Waiting for your input…');
+      return;
+    }
     const turnId = params.turnId ?? params.turn?.id;
     if (!turnId || (active.turnId && active.turnId !== turnId)) return;
     if (method === 'turn/started') {
       active.turnId = turnId;
+      this.setTaskStatus(active, 'Waiting for Codex…');
       if (active.cancelled) void this.interrupt(active);
       return;
     }
     if (!active.turnId) return;
+    if (method === 'error') {
+      if (params.willRetry) {
+        const reason = params.error?.codexErrorInfo === 'serverOverloaded'
+          ? 'OpenAI servers are busy.' : 'The connection was interrupted.';
+        this.setTaskStatus(active, reason + ' Codex will retry automatically.');
+      } else this.setTaskStatus(active, 'Codex reported an error. Waiting for the task to finish…');
+      return;
+    }
+    if (method === 'item/started') {
+      const labels = {
+        reasoning: 'Thinking…', agentMessage: 'Writing a response…',
+        commandExecution: 'Running a command…', fileChange: 'Editing files…',
+        mcpToolCall: 'Using a tool…', webSearch: 'Searching the web…',
+      };
+      this.setTaskStatus(active, labels[params.item?.type] ?? 'Working…');
+    }
+    if (method === 'item/reasoning/summaryTextDelta') {
+      this.setTaskStatus(active, 'Thinking…');
+    }
     if ((method === 'item/started' || method === 'item/completed') && activityTypes.has(params.item?.type)) {
       if (method === 'item/started') active.approvalItems.set(params.item.id, params.item);
       else active.approvalItems.delete(params.item.id);
@@ -264,6 +292,13 @@ class CodexSession {
 
   updateReply(active) {
     active.entry.reply = [...active.parts.values()].join('\n\n');
+    active.taskStatus = 'Writing a response…';
+    this.onChange();
+  }
+
+  setTaskStatus(active, status) {
+    if (this.active !== active || active.taskStatus === status) return;
+    active.taskStatus = status;
     this.onChange();
   }
 
@@ -287,7 +322,9 @@ class CodexSession {
     const active = this.active;
     if (!active || params?.threadId !== this.threadId || active.cancelled ||
         (active.turnId && params.turnId !== active.turnId)) return { decision: 'cancel' };
+    this.setTaskStatus(active, 'Waiting for your approval…');
     const decision = await this.approve(method, params, active.approvalItems.get(params.itemId));
+    if (this.active === active) this.setTaskStatus(active, 'Working…');
     return { decision: this.active === active && !active.cancelled ? decision : 'cancel' };
   }
 

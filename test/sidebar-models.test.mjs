@@ -164,4 +164,10 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(draft.value, failed.draft);
   assert.equal(document.activeElement, draft);
   assert.ok(!messages.some(message => message.type === 'codexSend'));
+  receive({ type: 'codexState', model: fallback, entries: [failed], busy: true,
+    taskStatus: 'OpenAI servers are busy. Codex will retry automatically.' });
+  assert.equal(element('codex-task-status').hidden, false);
+  assert.match(element('codex-task-status').textContent, /retry automatically/);
+  receive({ type: 'codexState', model: fallback, entries: [failed], busy: false });
+  assert.equal(element('codex-task-status').hidden, true);
 });
