@@ -18,9 +18,10 @@ Treat assessment as separate from a user-sent turn. Its inputs are the current d
 
 Debounce assessment. Tie each result to the draft, mode and model that produced it, and discard results that arrive after any of them changes. A send action takes the committed selector value independently of assessment.
 
+Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. CodexEC saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API with the draft, mode and allowed efforts as inputs. Assessments have no tools and use `store: false`. Edits and mode or model changes cancel pending assessments. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+
 ## Open decisions
 
 - Whether switching modes continues the current conversation or starts a thread in the destination mode. If it starts a thread, decide what context the user can carry over.
 - Which backend and sign-in flow support Chat mode, including whether it connects to existing ChatGPT conversations.
-- How assessment runs, including local versus model-backed analysis and how to communicate any processing of unsent text.
 - How to locate the Codex CLI and which versions and host environments the first release supports.

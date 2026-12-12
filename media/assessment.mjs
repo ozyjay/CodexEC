@@ -7,6 +7,8 @@ export const effortLabels = {
   xhigh: 'Extra high',
 };
 
+export const chatPreviewModel = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
+
 const smallEdit = /^(?:please\s+)?(?:rename|change|replace|update)\s+.+?\s+(?:to|with)\s+\S/i;
 const intermittent = /\b(?:sometimes|intermittent(?:ly)?|sporadic(?:ally)?|flaky)\b/i;
 const investigation = /\b(?:why|investigate|diagnose|debug|find out|trace)\b/i;

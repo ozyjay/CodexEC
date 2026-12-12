@@ -22,6 +22,13 @@
     <p id="codex-notice" role="status"></p>
     <button id="codex-retry" type="button" hidden>Retry connection</button>
   </div>
+  <details class="assessment-settings">
+    <summary id="assessment-source">Effort Check · Local</summary>
+    <p id="assessment-description">Use a ChatGPT model to assess your draft in either mode. When enabled, CodexEC sends your current unsent draft after you pause typing and uses your ChatGPT plan.</p>
+    <p id="assessment-status" role="status"></p>
+    <button id="assessment-usage" type="button" hidden>Manage usage</button>
+    <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
+  </details>
   <main id="conversation" aria-label="Conversation">
     <div class="welcome" id="welcome">
       <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>

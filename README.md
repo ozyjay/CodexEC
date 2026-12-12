@@ -9,16 +9,18 @@ The design uses one compact control beside the effort selector. Open it for the 
 ## Run the preview
 
 1. Open this repository in desktop VS Code 1.90 or later.
-2. Press **F5** and choose **Run CodexEC** if prompted.
+2. Run `npm ci`, then press **F5** and choose **Run CodexEC** if prompted.
 3. Open **CodexEC** from the Activity Bar in the Extension Development Host. New sessions open in **Codex** mode. Connect from a trusted window with one local folder open.
 
 Codex mode requires a local Codex CLI installation and uses the CLI's existing sign-in. The integration was checked with CLI 0.137.0. If VS Code cannot find the CLI, set **CodexEC: Codex Path** to its absolute executable path. CodexEC reads the selected model and effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
-Effort Check runs locally against a few request patterns. Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
+To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. CodexEC sends your unsent draft after a pause, along with the current mode and available effort levels. Choose **Use local rules** to stop remote assessments. Each new Extension Development Host starts with local rules and retains the ChatGPT connection for when you enable it again.
+
+Try typing `Find out why queue jobs sometimes run twice after a worker restarts.` and pausing. Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
 
 Expand the activity summary under a Codex task to follow commands and affected files. Codex keeps a thread while the extension host is running. **New conversation** starts a fresh thread for the next task. Chat remains a local preview with sample effort options and local submissions.
 
-Run `npm test` to check assessment and composer behaviour. The preview has no package dependencies.
+Run `npm test` to check assessment and composer behaviour.
 
 ## Project guide
 

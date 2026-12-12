@@ -1,0 +1,247 @@
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
+const { createServer } = require('node:http');
+const { mkdir } = require('node:fs/promises');
+const { lock } = require('proper-lockfile');
+
+const issuer = 'https://auth.openai.com';
+const resource = 'https://api.openai.com/v1';
+const planScope = 'chatgpt.tokens.use.direct';
+const scope = ['openid', 'profile', 'email', 'offline_access', 'resource.invoke', planScope].join(' ');
+const sessionKey = 'chatgpt.assessment.session';
+const hostKey = 'chatgpt.assessment.host';
+const dynamicClientId = 'dynamic_agent_client';
+
+function hasPlan(scopes) {
+  return typeof scopes === 'string' && scopes.split(/\s+/).includes(planScope);
+}
+
+function randomValue() {
+  return randomBytes(32).toString('base64url');
+}
+
+function browserSignIn({ profile, hostId, openExternal, signal }) {
+  const state = randomValue();
+  const nonce = randomValue();
+  const verifier = randomValue();
+  const callbackPath = '/auth/callback';
+  let redirectUri;
+  let accepted = false;
+  let cancel;
+  const server = createServer();
+  const callback = new Promise((resolve, reject) => {
+    cancel = () => reject(signal.reason);
+    if (signal.aborted) return cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    server.on('error', reject);
+    server.on('request', (request, response) => {
+      const url = URL.canParse(request.url, 'http://127.0.0.1')
+        ? new URL(request.url, 'http://127.0.0.1') : null;
+      if (request.method !== 'GET' || url?.pathname !== callbackPath ||
+          request.headers.host !== new URL(redirectUri).host || url.searchParams.get('state') !== state || accepted) {
+        response.writeHead(404).end();
+        return;
+      }
+      accepted = true;
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+        .end('You can close this tab and return to CodexEC.');
+      resolve(url.searchParams);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      redirectUri = `http://127.0.0.1:${server.address().port}${callbackPath}`;
+      const url = new URL(issuer + '/api/accounts/authorize');
+      url.search = new URLSearchParams({
+        client_id: profile?.clientId ?? dynamicClientId,
+        ext_agent_host_id: hostId,
+        response_type: 'code',
+        redirect_uri: redirectUri,
+        resource,
+        scope,
+        state,
+        nonce,
+        code_challenge_method: 'S256',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      });
+      if (!profile) url.searchParams.set('agent_name_hint', 'CodexEC');
+      if (profile?.idToken) url.searchParams.set('id_token_hint', profile.idToken);
+      Promise.resolve().then(() => openExternal(url.toString())).then(opened => {
+        if (!opened) reject(new Error('The browser did not open for ChatGPT sign-in.'));
+      }, reject);
+    });
+  });
+
+  return callback.then(params => {
+    if (params.has('error')) throw new Error('ChatGPT sign-in was declined or could not finish.');
+    const clientId = params.get('client_id') ?? profile?.clientId;
+    const code = params.get('code');
+    if (!clientId?.startsWith('oaiapp_') || !code || (profile && clientId !== profile.clientId)) {
+      throw new Error('ChatGPT sent an incomplete sign-in response.');
+    }
+    return { clientId, code, redirectUri, verifier, nonce };
+  }).finally(() => {
+    signal.removeEventListener('abort', cancel);
+    server.close();
+    if (signal.aborted) server.closeAllConnections();
+  });
+}
+
+async function exchange(params, signal) {
+  const response = await fetch(issuer + '/api/accounts/oauth/token', {
+    method: 'POST',
+    body: new URLSearchParams({ ...params, resource }),
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (!response.ok) {
+    const error = new Error('ChatGPT could not authorise this connection.');
+    const result = await response.json().catch(() => ({}));
+    error.code = result.error;
+    throw error;
+  }
+  return response.json();
+}
+
+async function verifyIdentity(token, clientId, nonce) {
+  const { createRemoteJWKSet, jwtVerify } = await import('jose');
+  const keys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json'));
+  const { payload } = await jwtVerify(token, keys, {
+    issuer,
+    audience: clientId,
+    algorithms: ['RS256'],
+    requiredClaims: ['exp', 'sub', 'nonce'],
+  });
+  if (payload.nonce !== nonce || !payload.sub || (payload.azp && payload.azp !== clientId) ||
+      (Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== clientId)) {
+    throw new Error('ChatGPT returned an invalid sign-in identity.');
+  }
+  return payload;
+}
+
+function updateCredentials(profile, tokens) {
+  const scopes = tokens.scope ?? profile.scopes;
+  if (!hasPlan(scopes)) throw new Error('Allow ChatGPT plan usage to enable model-based Effort Check.');
+  if (!tokens.access_token || !tokens.refresh_token || !Number.isFinite(tokens.expires_in) || tokens.expires_in <= 0 ||
+      tokens.token_type?.toLowerCase() !== 'bearer') {
+    throw new Error('ChatGPT did not provide a renewable session.');
+  }
+  return {
+    ...profile,
+    scopes,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+    expiresAt: Date.now() + tokens.expires_in * 1000,
+  };
+}
+
+function registrationOnly(profile) {
+  const { accessToken, refreshToken, expiresAt, ...registration } = profile;
+  return registration;
+}
+
+class ChatGptAuth {
+  constructor({ secrets, storagePath, openExternal }) {
+    this.secrets = secrets;
+    this.storagePath = storagePath;
+    this.openExternal = openExternal;
+  }
+
+  async load() {
+    const stored = await this.secrets.get(sessionKey);
+    return stored ? JSON.parse(stored) : undefined;
+  }
+
+  async withCredentials(operation) {
+    await mkdir(this.storagePath, { recursive: true });
+    const release = await lock(this.storagePath, {
+      stale: 20000,
+      retries: { retries: 12, factor: 1.4, minTimeout: 100, maxTimeout: 800 },
+    });
+    try {
+      return await operation();
+    } finally {
+      await release();
+    }
+  }
+
+  async signIn(signal) {
+    const { profile, hostId } = await this.withCredentials(async () => {
+      let hostId = await this.secrets.get(hostKey);
+      if (!hostId) {
+        hostId = 'urn:uuid:' + randomUUID();
+        await this.secrets.store(hostKey, hostId);
+      }
+      return { profile: await this.load(), hostId };
+    });
+    const attempt = await browserSignIn({ profile, hostId, openExternal: this.openExternal, signal });
+    if (!profile) {
+      await this.withCredentials(async () => {
+        signal.throwIfAborted();
+        if (await this.load()) throw new Error('ChatGPT was connected in another window. Try again.');
+        await this.secrets.store(sessionKey, JSON.stringify({ clientId: attempt.clientId }));
+      });
+    }
+    const tokens = await exchange({
+      grant_type: 'authorization_code',
+      client_id: attempt.clientId,
+      code: attempt.code,
+      code_verifier: attempt.verifier,
+      redirect_uri: attempt.redirectUri,
+    }, signal);
+    const identity = await verifyIdentity(tokens.id_token, attempt.clientId, attempt.nonce);
+    if (profile?.subject && profile.subject !== identity.sub) {
+      throw new Error('Select the original ChatGPT account when reconnecting.');
+    }
+    const credentials = updateCredentials({
+      clientId: attempt.clientId,
+      subject: identity.sub,
+      email: typeof identity.email === 'string' ? identity.email : '',
+      idToken: tokens.id_token,
+    }, tokens);
+    signal.throwIfAborted();
+    await this.withCredentials(async () => {
+      signal.throwIfAborted();
+      const saved = await this.load();
+      if (saved?.clientId !== attempt.clientId) throw new Error('ChatGPT was connected in another window. Try again.');
+      await this.secrets.store(sessionKey, JSON.stringify(credentials));
+    });
+    return credentials;
+  }
+
+  async current(signal) {
+    const profile = await this.load();
+    if (!profile || !hasPlan(profile.scopes) || !profile.refreshToken) return undefined;
+    if (profile.expiresAt > Date.now() + 60000) return profile;
+    return this.withCredentials(async () => {
+      signal.throwIfAborted();
+      const latest = await this.load();
+      if (!latest || !hasPlan(latest.scopes) || !latest.refreshToken) return undefined;
+      if (latest.expiresAt > Date.now() + 60000) return latest;
+      let tokens;
+      try {
+        // Finish saving a rotating refresh token even if its initiating draft was edited.
+        tokens = await exchange({
+          grant_type: 'refresh_token',
+          client_id: latest.clientId,
+          refresh_token: latest.refreshToken,
+        }, AbortSignal.timeout(15000));
+      } catch (error) {
+        if (error.code !== 'invalid_grant') throw error;
+        await this.secrets.store(sessionKey, JSON.stringify(registrationOnly(latest)));
+        return undefined;
+      }
+      const renewed = updateCredentials(latest, tokens);
+      await this.secrets.store(sessionKey, JSON.stringify(renewed));
+      return renewed;
+    });
+  }
+
+  async invalidate(profile) {
+    await this.withCredentials(async () => {
+      const saved = await this.load();
+      if (saved?.accessToken === profile.accessToken) {
+        await this.secrets.store(sessionKey, JSON.stringify(registrationOnly(saved)));
+      }
+    });
+  }
+}
+
+module.exports = { ChatGptAuth, resource };

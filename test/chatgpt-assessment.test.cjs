@@ -1,0 +1,139 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { ChatGptAuth } = require('../src/chatgpt-auth.cjs');
+const { ChatGptAssessment, requestAdvice } = require('../src/chatgpt-assessment.cjs');
+
+test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
+  const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const storagePath = await mkdtemp(join(tmpdir(), 'codexec-auth-'));
+  t.after(() => rm(storagePath, { recursive: true, force: true }));
+  const store = new Map();
+  const browserFetch = fetch;
+  let authorisation;
+  let refreshes = 0;
+  const scopes = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
+  const secrets = {
+    async get(key) { return store.get(key); },
+    async store(key, value) { store.set(key, value); },
+  };
+  const auth = new ChatGptAuth({
+    storagePath,
+    secrets,
+    async openExternal(value) {
+      authorisation = new URL(value);
+      assert.equal(authorisation.origin, 'https://auth.openai.com');
+      assert.equal(authorisation.searchParams.get('client_id'), 'dynamic_agent_client');
+      assert.equal(authorisation.searchParams.get('scope'), scopes);
+      const callback = new URL(authorisation.searchParams.get('redirect_uri'));
+      callback.searchParams.set('client_id', 'oaiapp_fixture');
+      callback.searchParams.set('code', 'fixture-code');
+      callback.searchParams.set('state', 'unrelated');
+      assert.equal((await browserFetch(callback)).status, 404);
+      callback.searchParams.set('state', authorisation.searchParams.get('state'));
+      assert.equal((await browserFetch(callback)).status, 200);
+      return true;
+    },
+  });
+  const draft = 'Compare the plans and recommend one given the budget.';
+  t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.href === 'https://auth.openai.com/api/accounts/oauth/token') {
+      const params = new URLSearchParams(options.body);
+      assert.equal(params.get('client_id'), 'oaiapp_fixture');
+      assert.equal(params.get('resource'), 'https://api.openai.com/v1');
+      if (params.get('grant_type') === 'refresh_token') {
+        refreshes++;
+        assert.equal(params.get('refresh_token'), 'initial-refresh');
+        return Response.json({
+          access_token: 'renewed-access', refresh_token: 'renewed-refresh',
+          token_type: 'Bearer', expires_in: 3600,
+        });
+      }
+      assert.equal(params.get('code'), 'fixture-code');
+      assert.equal(params.get('redirect_uri'), authorisation.searchParams.get('redirect_uri'));
+      const challenge = createHash('sha256').update(params.get('code_verifier')).digest('base64url');
+      assert.equal(challenge, authorisation.searchParams.get('code_challenge'));
+      const idToken = await new SignJWT({ nonce: authorisation.searchParams.get('nonce'), email: 'fixture@example.test' })
+        .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
+        .setIssuer('https://auth.openai.com').setAudience('oaiapp_fixture')
+        .setSubject('fixture-account').setExpirationTime('1h').sign(privateKey);
+      return Response.json({
+        access_token: 'initial-access', refresh_token: 'initial-refresh', id_token: idToken,
+        token_type: 'Bearer', expires_in: 40, scope: scopes,
+      });
+    }
+    if (url.href === 'https://auth.openai.com/.well-known/jwks.json') {
+      return Response.json({ keys: [{ ...(await exportJWK(publicKey)), kid: 'fixture' }] });
+    }
+    if (url.href === 'https://api.openai.com/v1/models') {
+      assert.equal(new Headers(options.headers).get('authorization'), 'Bearer initial-access');
+      return Response.json({ models: [
+        { slug: 'hidden-mini', visibility: 'hidden' },
+        { slug: 'fixture-plus', visibility: 'list' },
+        { slug: 'fixture-mini', visibility: 'list', display_name: 'Fixture Mini' },
+      ] });
+    }
+    assert.equal(url.href, 'https://api.openai.com/v1/responses');
+    assert.equal(new Headers(options.headers).get('authorization'), 'Bearer renewed-access');
+    assert.equal(options.redirect, 'error');
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, 'fixture-mini');
+    assert.equal(body.store, false);
+    assert.equal(body.stream, true);
+    assert.equal(body.tools, undefined);
+    assert.deepEqual(body.input, [{
+      role: 'user',
+      content: JSON.stringify({ draft, mode: 'chat', allowedEfforts: ['low', 'high'] }),
+    }]);
+    const event = {
+      type: 'response.completed',
+      response: { output: [{ type: 'message', content: [{
+        type: 'output_text',
+        text: '{"kind":"recommend","effort":"high","purpose":"Choose a plan.","work":"Compare the costs.","reason":"The decision has trade-offs."}',
+      }] }] },
+    };
+    return new Response('data: ' + JSON.stringify(event) + '\n\n', {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  });
+  const service = new ChatGptAssessment(auth, () => {});
+  assert.equal(await service.assess({ draft }, new AbortController().signal), null);
+  await service.enable();
+  assert.equal(service.snapshot().error, '');
+  assert.equal(service.snapshot().model, 'Fixture Mini');
+  const input = { draft, mode: 'chat', allowedEfforts: ['low', 'high'] };
+  const results = await Promise.all([
+    service.assess(input, new AbortController().signal),
+    service.assess(input, new AbortController().signal),
+  ]);
+  assert.equal(refreshes, 1);
+  assert.deepEqual(results.map(advice => advice.effort), ['high', 'high']);
+  service.disable();
+  assert.equal(await service.assess(input, new AbortController().signal), null);
+});
+
+test('an assessment ignores unsupported effort and requires a completed response', async () => {
+  const input = { draft: 'Draft an outline.', mode: 'codex', allowedEfforts: ['low'] };
+  const signal = new AbortController().signal;
+  const client = {
+    responses: {
+      async *create() {
+        yield {
+          type: 'response.completed',
+          response: { output: [{ type: 'message', content: [{
+            type: 'output_text',
+            text: '{"kind":"recommend","effort":"high","purpose":"Outline.","work":"Draft.","reason":"Short."}',
+          }] }] },
+        };
+      },
+    },
+  };
+  assert.equal(await requestAdvice(client, 'sample', input, signal), null);
+  client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
+  await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
+});

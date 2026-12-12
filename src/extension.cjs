@@ -4,6 +4,8 @@ const { access, readFile } = require('node:fs/promises');
 const { homedir } = require('node:os');
 const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
+const { ChatGptAuth } = require('./chatgpt-auth.cjs');
+const { ChatGptAssessment, isUsageLimit } = require('./chatgpt-assessment.cjs');
 
 function localWorkspace() {
   const folders = vscode.workspace.workspaceFolders;
@@ -68,12 +70,44 @@ function activate(context) {
     onChange: publish,
     approve,
   });
+  const assessment = new ChatGptAssessment(new ChatGptAuth({
+    secrets: context.secrets,
+    storagePath: context.globalStorageUri.fsPath,
+    openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
+  }), () => currentView?.webview.postMessage(assessment.snapshot()));
 
   const provider = {
     async resolveWebviewView(view) {
+      const { chatPreviewModel } = await import('../media/assessment.mjs');
       currentView = view;
       const { webview } = view;
       webview.options = { enableScripts: true, localResourceRoots: [media] };
+      let pendingAssessment;
+      function cancelAssessment() {
+        pendingAssessment?.controller.abort();
+        pendingAssessment = undefined;
+      }
+      async function assess(message) {
+        const { requestId, draft, mode } = message;
+        if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
+            draft.length > 32000 || !['chat', 'codex'].includes(mode)) return;
+        cancelAssessment();
+        const controller = new AbortController();
+        pendingAssessment = { requestId, controller };
+        const signal = controller.signal;
+        const allowedEfforts = mode === 'chat' ? chatPreviewModel.efforts : session.model?.efforts ?? [];
+        try {
+          const advice = await assessment.assess({ draft, mode, allowedEfforts }, signal);
+          if (!signal.aborted) await webview.postMessage({ type: 'assessmentResult', requestId, advice });
+        } catch (error) {
+          if (!signal.aborted) await webview.postMessage({
+            type: 'assessmentResult', requestId, error: isUsageLimit(error) ? 'usage' : 'unavailable',
+          });
+        } finally {
+          if (pendingAssessment?.controller === controller) pendingAssessment = undefined;
+        }
+      }
+
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
@@ -96,9 +130,33 @@ function activate(context) {
           case 'codexNew':
             session.newConversation();
             break;
+          case 'assessmentSync':
+            void webview.postMessage(assessment.snapshot());
+            break;
+          case 'assessmentEnable':
+            void assessment.enable();
+            break;
+          case 'assessmentDisable':
+            cancelAssessment();
+            assessment.disable();
+            break;
+          case 'assessmentRequest':
+            void assess(message);
+            break;
+          case 'assessmentCancel':
+            if (message.requestId === pendingAssessment?.requestId) cancelAssessment();
+            break;
+          case 'assessmentUsage':
+            void vscode.env.openExternal(vscode.Uri.parse('https://chatgpt.com/settings/usage'));
+            break;
         }
       });
+      const visibility = view.onDidChangeVisibility(() => {
+        if (!view.visible) cancelAssessment();
+      });
       view.onDidDispose(() => {
+        cancelAssessment();
+        visibility.dispose();
         messages.dispose();
         if (currentView === view) currentView = undefined;
       });
@@ -111,6 +169,7 @@ function activate(context) {
 
   context.subscriptions.push(
     session,
+    { dispose: () => assessment.disable() },
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       session.server?.close(new Error('The VS Code workspace changed.'));
     }),

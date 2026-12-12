@@ -48,7 +48,7 @@ function delayedAssessment(t) {
   const composer = new Composer({
     mode: 'codex',
     model,
-    assess: () => new Promise(resolve => pending.push(resolve)),
+    assess: (context, signal) => new Promise(resolve => pending.push({ resolve, signal })),
     onChange() {},
     delay: 450,
   });
@@ -61,8 +61,10 @@ test('ignores pending results after draft, model and mode changes', async t => {
   t.mock.timers.tick(449);
   assert.equal(pending.length, 0);
   t.mock.timers.tick(1);
+  const previous = pending.shift();
   composer.edit(rename);
-  pending.shift()(recommendHigh);
+  assert.equal(previous.signal.aborted, true);
+  previous.resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.advice, null);
 
@@ -70,14 +72,14 @@ test('ignores pending results after draft, model and mode changes', async t => {
   const nextModel = { efforts: ['medium', 'high'], defaultEffort: 'medium' };
   composer.select('low');
   composer.setContext('codex', nextModel);
-  pending.shift()(recommendHigh);
+  pending.shift().resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.advice, null);
   assert.equal(composer.effort, 'medium');
 
   t.mock.timers.tick(450);
   composer.setContext('chat', nextModel);
-  pending.shift()(recommendHigh);
+  pending.shift().resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.advice, null);
   assert.equal(composer.apply(recommendHigh), false);
@@ -90,14 +92,14 @@ test('submits the selected effort while advice is pending and applies only curre
   composer.select('low');
   t.mock.timers.tick(450);
   assert.deepEqual(composer.submit(), { mode: 'codex', draft: diagnose, effort: 'low' });
-  pending.shift()(recommendHigh);
+  pending.shift().resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.draft, '');
   assert.equal(composer.advice, null);
 
   composer.edit(diagnose);
   t.mock.timers.tick(450);
-  pending.shift()(recommendHigh);
+  pending.shift().resolve(recommendHigh);
   await Promise.resolve();
   assert.equal(composer.effort, 'low');
   assert.equal(composer.apply(composer.advice), true);

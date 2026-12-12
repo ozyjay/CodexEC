@@ -51,14 +51,17 @@ export class Composer {
 
   scheduleAssessment() {
     clearTimeout(this.pendingAssessment);
+    this.assessmentController?.abort();
     this.advice = null;
     const revision = ++this.revision;
     if (this.draft.trim()) {
+      const controller = new AbortController();
+      this.assessmentController = controller;
       const context = { draft: this.draft, mode: this.mode, model: this.model };
       this.pendingAssessment = setTimeout(async () => {
         let advice;
         try {
-          advice = await this.assess(context);
+          advice = await this.assess(context, controller.signal);
         } catch {
           // Assessment is optional. A failure leaves the composer available.
           return;

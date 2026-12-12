@@ -1,8 +1,7 @@
-import { assessDraft, effortLabels } from './assessment.mjs';
+import { assessDraft, chatPreviewModel, effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
 
 const vscode = acquireVsCodeApi();
-const chatModel = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
 const disconnectedModel = { efforts: [], defaultEffort: '' };
 const turnPhases = { inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
 const activityStatuses = {
@@ -30,6 +29,9 @@ let chatEntries = saved.conversations?.chat ?? [];
 let codex = { model: null, entries: [], loading: true, busy: false, stopping: false, error: '' };
 let pendingCodex;
 let nextRequestId = 0;
+let assessment = { enabled: false, connecting: false, model: '', account: '', error: '' };
+let pendingAdvice;
+let assessmentError = '';
 
 const composerForm = document.querySelector('#composer');
 const draftField = document.querySelector('#draft');
@@ -45,6 +47,10 @@ const status = document.querySelector('#status');
 const codexStatus = document.querySelector('#codex-status');
 const codexNotice = document.querySelector('#codex-notice');
 const retry = document.querySelector('#codex-retry');
+const assessmentSource = document.querySelector('#assessment-source');
+const assessmentStatus = document.querySelector('#assessment-status');
+const assessmentToggle = document.querySelector('#assessment-toggle');
+const assessmentUsage = document.querySelector('#assessment-usage');
 const newConversation = document.querySelector('#new-conversation');
 const conversation = document.querySelector('#conversation');
 const turns = document.querySelector('#turns');
@@ -61,8 +67,8 @@ let renderedMode;
 
 const composer = new Composer({
   mode,
-  model: mode === 'chat' ? chatModel : disconnectedModel,
-  assess: assessDraft,
+  model: mode === 'chat' ? chatPreviewModel : disconnectedModel,
+  assess: assessCurrentDraft,
   onChange: render,
 });
 if (mode === 'chat') composer.select(selections.chat);
@@ -98,8 +104,46 @@ function render() {
   const notice = codex.error || (codex.loading ? 'Connecting to Codex…' : codex.model?.name ?? '');
   if (codexNotice.textContent !== notice) codexNotice.textContent = notice;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
+  renderAssessmentSource();
   starters.hidden = !!composer.draft.trim();
   renderAdvice();
+}
+
+function renderAssessmentSource() {
+  const { enabled, connecting, model, account, error } = assessment;
+  const source = enabled ? 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
+  const label = 'Effort Check · ' + source;
+  if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
+  const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
+  if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
+  assessmentUsage.hidden = !enabled;
+  const messages = {
+    usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
+    unavailable: 'ChatGPT could not assess the draft. You can continue with your current effort.',
+  };
+  const notice = error || messages[assessmentError] ||
+    (enabled ? ['Using ChatGPT plan', model, account].filter(Boolean).join(' · ') : '');
+  if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
+}
+
+function assessCurrentDraft(context, signal) {
+  if (!assessment.enabled) return assessDraft(context);
+  if (context.draft.length > 32000 || signal.aborted) return null;
+  return new Promise(resolve => {
+    const requestId = ++nextRequestId;
+    const finish = advice => {
+      signal.removeEventListener('abort', abort);
+      if (pendingAdvice?.requestId === requestId) pendingAdvice = undefined;
+      resolve(advice);
+    };
+    const abort = () => {
+      vscode.postMessage({ type: 'assessmentCancel', requestId });
+      finish(null);
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    pendingAdvice = { requestId, finish };
+    vscode.postMessage({ type: 'assessmentRequest', requestId, draft: context.draft, mode: context.mode });
+  });
 }
 
 function persist() {
@@ -247,7 +291,7 @@ function renderConversation() {
 }
 
 function useMode(nextMode) {
-  const model = nextMode === 'chat' ? chatModel : codex.model ?? disconnectedModel;
+  const model = nextMode === 'chat' ? chatPreviewModel : codex.model ?? disconnectedModel;
   const selected = nextMode === 'chat' ? selections.chat
     : selections.codex?.id === model.id ? selections.codex?.effort : undefined;
   composer.setContext(nextMode, model, selected ?? model.defaultEffort);
@@ -258,7 +302,20 @@ function connect() {
 }
 
 window.addEventListener('message', ({ data }) => {
-  if (data?.type === 'codexState') {
+  if (data?.type === 'assessmentState') {
+    const sourceChanged = data.enabled !== assessment.enabled || data.model !== assessment.model;
+    assessment = data;
+    assessmentError = '';
+    if (sourceChanged) {
+      composer.delay = data.enabled ? 1000 : 450;
+      composer.scheduleAssessment();
+    } else renderAssessmentSource();
+  } else if (data?.type === 'assessmentResult' && pendingAdvice?.requestId === data.requestId) {
+    assessmentError = data.error ?? '';
+    if (assessmentError === 'usage') assessmentSource.parentElement.open = true;
+    pendingAdvice.finish(data.advice ?? null);
+    renderAssessmentSource();
+  } else if (data?.type === 'codexState') {
     const modelChanged = JSON.stringify(codex.model) !== JSON.stringify(data.model);
     if (!modelChanged) data.model = codex.model;
     codex = data;
@@ -353,5 +410,11 @@ newConversation.addEventListener('click', () => {
 });
 retry.addEventListener('click', connect);
 stop.addEventListener('click', () => vscode.postMessage({ type: 'codexStop' }));
+assessmentToggle.addEventListener('click', () => {
+  const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';
+  vscode.postMessage({ type });
+});
+assessmentUsage.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
+vscode.postMessage({ type: 'assessmentSync' });
 vscode.postMessage({ type: 'codexSync' });
 if (mode === 'codex') connect();

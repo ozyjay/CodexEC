@@ -8,8 +8,12 @@
   "engines": {
     "vscode": "^1.90.0"
   },
-  "categories": ["Other"],
-  "extensionKind": ["ui"],
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -51,5 +55,10 @@
   },
   "scripts": {
     "test": "node --test"
+  },
+  "dependencies": {
+    "jose": "6.3.1",
+    "openai": "6.49.0",
+    "proper-lockfile": "4.1.2"
   }
 }
