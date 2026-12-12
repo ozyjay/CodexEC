@@ -30,3 +30,13 @@ Run `npm test` to check assessment and composer behaviour.
 - [Technical direction](docs/architecture.md) records the proposed integration and open decisions.
 - [AGENTS.md](AGENTS.md) contains repository guidance for Codex.
 - [Effort Check review skill](.agents/skills/effort-check-review/SKILL.md) guides reviews of recommendation and composer changes.
+
+### Trying the engineering skills
+
+You can ask Codex to use a skill directly. Each example targets a different design decision.
+
+| Skill | Example request |
+| --- | --- |
+| [Design principles review](.agents/skills/design-principles-review/SKILL.md) | Use `$design-principles-review` to assess what context a user should be able to carry from Chat into Codex. |
+| [Design pattern selection](.agents/skills/design-pattern-selection/SKILL.md) | Use `$design-pattern-selection` to compare the current cancellation logic with an explicit state machine. |
+| [Design smell review](.agents/skills/design-smell-review/SKILL.md) | Use `$design-smell-review` to trace what happens when I start typing a new draft immediately after pressing Send. |

@@ -8,3 +8,11 @@
 - Keep the selected thinking effort independent of draft assessment. A deliberate user action applies a suggestion. The send action uses the selected effort and runs independently of the assessment lifecycle.
 - Keep Chat and Codex routing explicit. A mode change invalidates advice from the previous mode.
 - When implementing protocol changes, check the public Codex App Server documentation and the schema for the CLI version under test. Use effort values supported by the selected mode and model.
+
+## Engineering skills
+
+Choose the skill that matches the decision at hand. Routine edits can skip design review. Keep the Effort Check guidance above for composer and assessment work.
+
+- Use [design principles review](.agents/skills/design-principles-review/SKILL.md) to evaluate a feature proposal, assign responsibilities and define acceptance checks.
+- Use [design pattern selection](.agents/skills/design-pattern-selection/SKILL.md) when comparing implementation approaches or deciding whether an abstraction is worth its cost.
+- Use [design smell review](.agents/skills/design-smell-review/SKILL.md) to diagnose recurring defects or prioritise refactoring in existing code.
