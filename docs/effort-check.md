@@ -1,0 +1,27 @@
+# Effort Check UX
+
+Effort Check helps users refine the purpose of a draft and decide what type and depth of work to ask of Codex. It reassesses the current draft after a short pause in typing.
+
+## Composer
+
+The collapsed control occupies one slot on the existing composer toolbar, beside the thinking effort selector. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. The three states are illustrations. Actual effort labels come from the active model.
+
+Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
+
+If a missing decision materially changes the work, the disclosure asks one focused question and defers the recommendation. For an empty draft or a draft too early to assess, the chip stays hidden.
+
+## Examples
+
+| Draft | Purpose and work | Advice |
+| --- | --- | --- |
+| Rename the Retry button to Try again in the failed-job dialog. | Adjust a specified label and verify the copy. | Lower effort can fit. |
+| Find out why queue jobs sometimes run twice after a worker restarts. | Trace restart and retry paths and test competing explanations. | Higher effort can fit. |
+| Improve the queue worker. | Establish which outcome the user wants. | Ask whether to prioritise reliability, processing speed or simpler code. |
+
+## Acceptance checks
+
+- With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the selector and send control. Purpose and work are visible on demand.
+- A changed draft or model makes older advice ineligible for application. Empty drafts hide the chip.
+- Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.
+- A clear task gets a recommendation supported by the current model and a brief rationale. Material ambiguity gets one useful question.
+- The chip, details and apply action work with the keyboard. Test light, dark and high-contrast themes.

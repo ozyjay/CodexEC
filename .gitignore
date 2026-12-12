@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+coverage/
+.vscode-test/
+*.vsix
+.env
+.env.*
+!.env.example
+.DS_Store
