@@ -16,7 +16,10 @@ const activityStatuses = {
   incomplete: 'Incomplete',
 };
 const assessmentMessages = {
-  'too-long': 'Draft exceeds the 32,000-character limit for ChatGPT Effort Check. Shorten it to check, or send with your current effort.',
+  'too-long': 'Draft exceeds the 32,000-character limit for model checks. Shorten it to check, or send with your current effort.',
+  ollama: 'Ollama could not complete the check. Check the local service or choose another model.',
+  apple: 'Apple could not complete the check. Check Apple Intelligence in System Settings or use local rules.',
+  'apple-context': 'This draft and its context exceed the Apple model’s limit. Shorten the draft or use local rules.',
   cancelled: 'The check was cancelled. You can check again.',
   timeout: 'The check timed out. You can check again.',
   usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
@@ -35,9 +38,41 @@ const starterDrafts = {
 };
 const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'chat' ? 'chat' : 'codex';
-const selections = { chat: saved.selections?.chat, codex: saved.codexSelections };
-let effortSelection = saved.effortSelection === 'manual' ? 'manual' : 'recommendations';
-const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ...saved.assessmentTriggers };
+const preferences = {};
+let effortSelection = 'recommendations';
+const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ollama: 'manual', apple: 'manual' };
+
+function checkSource() {
+  if (assessment.localProvider) return assessment.localProvider;
+  return assessment.enabled ? 'chatgpt' : 'local';
+}
+
+function savePreference(key, value) {
+  preferences[key] = value;
+  vscode.postMessage({ type: 'composerPreference', key, value });
+}
+
+function restorePreferences(profile) {
+  Object.assign(preferences, profile);
+  // Import settings from earlier sidebar sessions once, giving profile choices priority.
+  const legacyPreferences = {
+    selection: saved.effortSelection,
+    chat: saved.selections?.chat,
+    localTrigger: saved.assessmentTriggers?.local,
+    chatgptTrigger: saved.assessmentTriggers?.chatgpt,
+  };
+  if (saved.codexSelections?.id) legacyPreferences['codex.' + saved.codexSelections.id] = saved.codexSelections.effort;
+  for (const [key, value] of Object.entries(legacyPreferences)) {
+    if (value && !Object.hasOwn(preferences, key)) savePreference(key, value);
+  }
+  effortSelection = preferences.selection === 'manual' ? 'manual' : 'recommendations';
+  assessmentTriggers.local = preferences.localTrigger ?? 'automatic';
+  assessmentTriggers.chatgpt = preferences.chatgptTrigger ?? 'manual';
+  assessmentTriggers.ollama = preferences.ollamaTrigger ?? 'manual';
+  assessmentTriggers.apple = preferences.appleTrigger ?? 'manual';
+  composer.configureAssessment(assessmentTriggers.local);
+}
+
 let legacyChatEntries = saved.conversations?.chat ?? [];
 let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
 let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
@@ -74,6 +109,8 @@ const chatModelSelect = document.querySelector('#chat-model');
 const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
 const assessmentToggle = document.querySelector('#assessment-toggle');
+const chooseOllama = document.querySelector('#choose-ollama');
+const chooseApple = document.querySelector('#choose-apple');
 const assessmentUsage = document.querySelector('#assessment-usage');
 const assessmentModelField = document.querySelector('#assessment-model-field');
 const assessmentModelSelect = document.querySelector('#assessment-model');
@@ -121,7 +158,8 @@ const handover = new HandoverView({
 const composer = new Composer({
   mode,
   model: disconnectedModel,
-  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger, assessment.enabled, handover.attachment),
+  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger,
+    assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId),
   onChange: render,
   trigger: assessmentTriggers.local,
 });
@@ -197,15 +235,21 @@ function render() {
 
 function renderAssessmentSource() {
   const { enabled, connecting, model, account, error } = assessment;
-  const source = enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
+  const { localProvider } = assessment;
+  const source = localProvider === 'ollama' ? 'Ollama · ' + model
+    : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
   const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
-  assessmentUsage.hidden = !enabled;
-  assessmentModelField.hidden = !enabled;
+  chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');
+  chooseApple.hidden = !assessment.appleSupported || !!connecting || enabled;
+  assessmentUsage.hidden = !enabled || !!localProvider;
+  assessmentModelField.hidden = !enabled || !!localProvider;
+  document.querySelector('#assessment-disclosure').hidden = !!localProvider;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
-  const notice = error || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
+  const notice = (!localProvider && error) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
+    (localProvider && 'Checks use the draft, attached context and up to four recent turns on this device.') ||
     (enabled ? ['Using ChatGPT plan', account].filter(Boolean).join(' · ') : '');
   if (assessmentStatus.textContent !== notice) assessmentStatus.textContent = notice;
   let modelUsed = '';
@@ -230,10 +274,6 @@ function persist() {
   vscode.setState({
     mode: composer.mode,
     draft: composer.draft,
-    selections: { chat: selections.chat },
-    codexSelections: selections.codex,
-    effortSelection,
-    assessmentTriggers,
     conversations: { chat: legacyChatEntries },
   });
 }
@@ -419,8 +459,7 @@ function renderConversation() {
 
 function useMode(nextMode) {
   const model = (nextMode === 'chat' ? assessment.chatModel : codex.model) ?? disconnectedModel;
-  const selected = nextMode === 'chat' ? selections.chat
-    : selections.codex?.id === model.id ? selections.codex?.effort : undefined;
+  const selected = preferences[nextMode === 'chat' ? 'chat' : 'codex.' + model.id];
   composer.setContext(nextMode, model, selected ?? model.defaultEffort);
 }
 
@@ -447,7 +486,15 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
-  if (data?.type === 'clearLegacyHistory') {
+  if (data?.type === 'composerPreferences') {
+    restorePreferences(data.preferences);
+    handover.request('sync');
+    vscode.postMessage({ type: 'assessmentSync' });
+    vscode.postMessage({ type: 'codexSync' });
+    vscode.postMessage({ type: 'chatSync' });
+    if (composer.mode === 'codex') connect();
+    else vscode.postMessage({ type: 'chatRestore' });
+  } else if (data?.type === 'clearLegacyHistory') {
     legacyChatEntries = [];
     persist();
     renderConversation();
@@ -455,7 +502,8 @@ window.addEventListener('message', ({ data }) => {
     handover.receive(data);
     render();
   } else if (data?.type === 'assessmentState') {
-    const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId;
+    const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId ||
+      data.localProvider !== assessment.localProvider;
     if (data.automaticModel !== assessment.automaticModel ||
         JSON.stringify(data.modelOptions) !== JSON.stringify(assessment.modelOptions)) {
       const options = data.modelOptions ?? [];
@@ -472,7 +520,7 @@ window.addEventListener('message', ({ data }) => {
     assessment = data;
     if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {
-      const trigger = assessmentTriggers[data.enabled ? 'chatgpt' : 'local'];
+      const trigger = assessmentTriggers[checkSource()];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
   } else if (data?.type === 'assessmentResult') {
@@ -537,24 +585,21 @@ draftField.addEventListener('input', () => {
 });
 effortSelect.addEventListener('change', () => {
   composer.select(effortSelect.value);
-  if (composer.mode === 'codex') {
-    selections.codex = { id: codex.model.id, effort: composer.preferredEffort };
-  } else {
-    selections.chat = composer.preferredEffort;
-  }
-  persist();
+  const key = composer.mode === 'chat' ? 'chat' : 'codex.' + codex.model.id;
+  savePreference(key, composer.preferredEffort);
 });
 effortSelectionSelect.addEventListener('change', () => {
   effortSelection = effortSelectionSelect.value;
-  persist();
+  savePreference('selection', effortSelection);
   render();
 });
 for (const input of triggerInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
-    assessmentTriggers[assessment.enabled ? 'chatgpt' : 'local'] = input.value;
+    const source = checkSource();
+    assessmentTriggers[source] = input.value;
+    savePreference(source + 'Trigger', input.value);
     composer.configureAssessment(input.value);
-    persist();
   });
 }
 chip.addEventListener('click', () => {
@@ -622,6 +667,8 @@ chatModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'chatModel', id: chatModelSelect.value });
 });
+chooseOllama.addEventListener('click', () => vscode.postMessage({ type: 'chooseOllama' }));
+chooseApple.addEventListener('click', () => vscode.postMessage({ type: 'chooseApple' }));
 assessmentToggle.addEventListener('click', () => {
   const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';
   vscode.postMessage({ type });
@@ -633,9 +680,4 @@ assessmentModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'assessmentModel', id: assessmentModelSelect.value });
 });
-handover.request('sync');
-vscode.postMessage({ type: 'assessmentSync' });
-vscode.postMessage({ type: 'codexSync' });
-vscode.postMessage({ type: 'chatSync' });
-if (mode === 'codex') connect();
-else vscode.postMessage({ type: 'chatRestore' });
+vscode.postMessage({ type: 'composerSync' });

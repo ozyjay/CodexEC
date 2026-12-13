@@ -4,6 +4,8 @@
 AGENTS.md
 .gitignore
 test/**
+native/*.swift
+native/build.cjs
 docs/**
 dist/**
 out/**

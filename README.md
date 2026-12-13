@@ -21,6 +21,24 @@ CodexEC supports command and file approval prompts. Tasks requiring interactive 
 
 ## Models and privacy
 
+### Apple Foundation Models
+
+On an Apple silicon Mac with macOS 26 or later, enable Apple Intelligence and let the system model finish downloading. Open **Effort Check · Local** and select **Use Apple Foundation Models**. Type a draft and choose **Check draft**. Checks run on this Mac using the bundled helper. Apple Intelligence availability depends on your device, region and language.
+
+Checks start on demand. **Automatically** checks drafts after a pause and saves that timing separately. Choose **Use local rules** to switch back or choose another provider. Long drafts and attachments can exceed the system model’s context window. You can shorten the input or send with the current effort.
+
+### Ollama
+
+1. Start [Ollama](https://ollama.com/) on this computer and install a local chat model that supports structured output. For a small starting point, run `ollama pull qwen3:4b` in a terminal.
+2. Expand **Effort Check · Local**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
+3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. CodexEC remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
+
+The local model assesses drafts in both modes. Chat replies, generated briefs and Codex tasks still use their usual connections. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
+
+### Rules and ChatGPT
+
+Local Effort Check uses rules on your device. It recognises tasks such as finding code, adding tests, investigating failures, planning migrations, rewriting text and weighing alternatives. For multi-step requests, it suggests the effort needed for the most demanding recognised step. It can ask for a missing goal or leave a draft unrated when the model lacks the suggested effort.
+
 Use the **…** menu on the CodexEC view or search the Command Palette for **CodexEC** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
 Codex mode uses the local CLI's existing sign-in. CodexEC looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **CodexEC: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. CodexEC reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
@@ -31,7 +49,7 @@ In **Chat**, connect your ChatGPT account to send messages and receive streamed 
 
 To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
 
-Applying a suggestion changes the effort for that draft. Use the selector directly to set a preference for future drafts.
+Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Chat has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
 
 Expand the activity summary under a Codex task to follow commands and affected files. Chat and Codex conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Chat includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Chat preview entries are displayed as saved locally.
 
@@ -55,6 +73,8 @@ Unsent context is temporary. Switching modes independently or starting another c
 ## Development
 
 Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build the preview VSIX.
+
+For Apple support, build on macOS with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. Packaging on macOS runs this step automatically. Builds on other platforms omit Apple support.
 
 For a new test release, update the changelog and run `npm run package:next`. It runs the tests, increments the patch version in both npm manifests and builds the VSIX without creating a Git commit or tag. If packaging fails after the bump, retry with `npm run package` to reuse that version.
 

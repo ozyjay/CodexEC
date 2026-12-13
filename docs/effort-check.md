@@ -31,7 +31,11 @@ If a missing decision materially changes the work, the disclosure asks one focus
 
 After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. Failed checks show a reason and offer **Check again** in either timing mode.
 
-ChatGPT skips drafts over 32,000 characters. The composer explains the limit and keeps Send available. Shortening the draft allows another check. Local rules have no such limit.
+**Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. Each new window starts with rules.
+
+On supported Macs, **Use Apple Foundation Models** checks system availability before enabling on-device assessment. It starts on demand and remembers its own timing. The helper uses the same context as other model checks, with local rules as a classification hint.
+
+Model checks skip drafts over 32,000 characters. The composer explains the limit and keeps Send available. The Apple model can reach its context limit earlier. Shortening the draft allows another check. Local rules have no such limit.
 
 Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. A rejected submission leaves the draft and effort intact.
 

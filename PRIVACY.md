@@ -4,6 +4,10 @@ CodexEC runs in desktop VS Code. It has no publisher-operated backend or analyti
 
 ## What leaves your device
 
+**Apple Foundation Models** runs on this Mac. A bundled Swift helper receives the draft, local rule guidance, mode, available efforts, approved attachment and excerpts from up to four completed exchanges over a local pipe. It uses a new on-device session per check. Automatic checks include unsent text. CodexEC does not forward failed checks to another provider.
+
+**Ollama** is optional. Choosing it queries the local service at `127.0.0.1:11434`. Checks send that service the draft, mode, available efforts, approved attachment and excerpts from up to four completed exchanges in the current mode. Automatic checks include unsent drafts. CodexEC filters out cloud models and disables HTTP redirects. Your Ollama installation controls local processing and retention.
+
 - **Sign-in** opens OpenAI in your browser and uses a stable random installation identifier. CodexEC uses your account identifier, email, permission grants and tokens to identify the connection, refresh it and list available models.
 - **Chat** sends your message, completed exchanges in this Chat and their attached context to OpenAI. Generating a handover brief sends the selected text.
 - **Effort Check** starts locally. Enabling ChatGPT checks sends your draft, mode, available efforts, attached context and up to four recent completed exchanges, limited to 1,000 characters per message. On demand waits for **Check draft**. **Automatically** sends after pauses in typing, including unsent text. Choose **Use local rules** to stop remote checks.

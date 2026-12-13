@@ -27,6 +27,10 @@ Link creation and replacement take effect after completion. Rejected submissions
 
 ## Draft assessment
 
+On Apple silicon with macOS 26 or later, the extension can launch a bundled Swift helper from the extension directory. The helper checks system model availability and uses a fresh Foundation Models session with guided generation. The host passes inputs through stdin, validates the result against the target model and terminates the process on cancellation. Apple checks have their own timing preference and use local classification hints.
+
+Ollama is an opt-in assessment provider. The extension host lists local models over loopback, checks the selected tag before each request and uses structured chat output. Both model providers use the same instructions and validate recommendations against the target model. Requests carry the selected Ollama model so a stale check cannot cross providers. Provider errors leave Send available.
+
 Treat assessment as separate from a user-sent turn. Its inputs are the current draft, the active mode, any expressly attached context and the active model's allowed efforts. For model-based assessment, the extension host also supplies up to four completed user and assistant exchanges from that mode's current conversation. Each message excerpt is capped at 1,000 characters. Its result is either a purpose, work summary, supported effort and short rationale, or a focused question when the purpose needs clarification. Incomplete drafts can produce no result.
 
 Debounce automatic assessment. On-demand assessment runs when the user presses **Check draft**. Tie each result to the draft, mode, model, trigger and completed history that produced it. Streaming updates leave that history snapshot intact until the turn completes. A send action takes the committed selector value independently of assessment.

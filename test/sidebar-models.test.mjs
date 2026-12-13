@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 
-async function openSidebar(t) {
+async function openSidebar(t, preferences = {}, saved = {}) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
   const messages = [];
@@ -12,7 +12,7 @@ async function openSidebar(t) {
     document: window.document,
     Option: window.Option,
     acquireVsCodeApi: () => ({
-      getState: () => ({ mode: 'chat' }),
+      getState: () => ({ mode: 'chat', ...saved }),
       setState() {},
       postMessage: message => messages.push(message),
     }),
@@ -36,6 +36,8 @@ async function openSidebar(t) {
     node.value = value;
     node.dispatchEvent(new window.Event('change'));
   };
+  assert.ok(messages.some(message => message.type === 'composerSync'));
+  receive({ type: 'composerPreferences', preferences });
   receive({ ...state });
   const edit = value => {
     element('draft').value = value;
@@ -43,6 +45,34 @@ async function openSidebar(t) {
   };
   return { messages, receive, element, change, edit, astra, sol, mini, state };
 }
+
+test('profile settings override older sidebar state and keep Codex model preferences separate', async t => {
+  const { element, messages, change, receive, sol, astra, mini, state } = await openSidebar(t, {
+    selection: 'manual', chat: 'high', 'codex.gpt-6.2-sol': 'low', localTrigger: 'manual',
+  }, { selections: { chat: 'low' }, effortSelection: 'recommendations', assessmentTriggers: { chatgpt: 'automatic' } });
+  const effort = element('effort');
+  assert.equal(effort.hidden, false);
+  assert.equal(effort.value, 'high');
+  assert.equal(document.querySelector('[name="assessment-trigger"]:checked').value, 'automatic');
+  assert.deepEqual(messages.filter(m => m.type === 'composerPreference'), [
+    { type: 'composerPreference', key: 'chatgptTrigger', value: 'automatic' },
+  ]);
+  receive({ ...state, enabled: false });
+  assert.equal(document.querySelector('[name="assessment-trigger"]:checked').value, 'manual');
+  document.querySelector('input[name="mode"][value="codex"]').click();
+  const switchModel = model => receive({ type: 'codexState', model, entries: [], busy: false });
+  switchModel(sol);
+  assert.equal(effort.value, 'low');
+  switchModel(astra);
+  change(effort, 'high');
+  assert.deepEqual(messages.at(-1), { type: 'composerPreference', key: 'codex.' + astra.id, value: 'high' });
+  switchModel(mini);
+  assert.equal(effort.value, mini.defaultEffort);
+  switchModel(sol);
+  assert.equal(effort.value, 'low');
+  switchModel(astra);
+  assert.equal(effort.value, 'high');
+});
 
 test('accepting a send restores preferred effort without clearing the next draft', async t => {
   const { messages, receive, element, edit, astra } = await openSidebar(t);
@@ -54,6 +84,7 @@ test('accepting a send restores preferred effort without clearing the next draft
   await Promise.resolve();
   chip.click();
   element('apply-effort').click();
+  assert.equal(messages.some(message => message.type === 'composerPreference'), false);
   element('send').click();
   const sent = messages.at(-1);
   assert.equal(sent.type, 'chatSend');
@@ -98,7 +129,64 @@ test('oversized ChatGPT checks explain the limit and leave Send available', asyn
   edit('');
 });
 
-test('automatic checks enforce the size limit only for ChatGPT', async t => {
+test('Apple checks require host support, use separate timing and cancel on returning to rules', async t => {
+  const { messages, receive, element, edit, state } = await openSidebar(t);
+  const rules = { ...state, enabled: false, appleSupported: true };
+  const button = element('choose-apple');
+  receive({ ...rules, appleSupported: false });
+  assert.equal(button.hidden, true);
+  receive(rules);
+  assert.equal(button.hidden, false);
+  button.click();
+  assert.deepEqual(messages.at(-1), { type: 'chooseApple' });
+  const model = 'Apple Foundation Models';
+  receive({ ...rules, enabled: true, localProvider: 'apple', model, modelId: model });
+  assert.equal(element('assessment-usage').hidden, true);
+  assert.equal(element('assessment-model-field').hidden, true);
+  edit('Find out why tests sometimes fail.');
+  const chip = element('effort-check');
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
+  const request = messages.at(-1);
+  assert.equal(request.localProvider, 'apple');
+  assert.equal(request.localModel, model);
+  element('assessment-toggle').click();
+  assert.equal(messages.at(-1).type, 'assessmentDisable');
+  receive(rules);
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId });
+  edit('');
+});
+
+test('Ollama starts on demand and discards pending advice when the local model changes', async t => {
+  const { messages, receive, element, edit, state, astra } = await openSidebar(t);
+  receive({ ...state, enabled: false });
+  element('choose-ollama').click();
+  assert.equal(messages.at(-1).type, 'chooseOllama');
+  const local = { ...state, localProvider: 'ollama', model: 'small', modelId: 'small' };
+  receive(local);
+  assert.equal(element('assessment-usage').hidden, true);
+  assert.equal(element('chat-model').value, astra.id);
+  edit('Compare the options.');
+  const chip = element('effort-check');
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
+  const request = messages.at(-1);
+  assert.equal(request.localProvider, 'ollama');
+  assert.equal(request.localModel, 'small');
+  receive({ ...local, model: 'other', modelId: 'other' });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId });
+  receive({ type: 'assessmentResult', requestId: request.requestId, result: { advice: { effort: 'high' } } });
+  await Promise.resolve();
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
+  element('send').click();
+  assert.equal(messages.at(-1).type, 'chatSend');
+  assert.equal(messages.at(-1).effort, 'medium');
+  receive({ ...state, enabled: false });
+  edit('');
+});
+
+test('automatic rules can assess drafts over the model check size limit', async t => {
   const { messages, element, edit, receive, state } = await openSidebar(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   document.querySelector('input[name="assessment-trigger"][value="automatic"]').click();

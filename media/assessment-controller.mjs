@@ -6,12 +6,12 @@ export class AssessmentController {
     this.nextRequestId = nextRequestId;
   }
 
-  assess(context, signal, trigger, remote, attachment) {
+  assess(context, signal, trigger, useModel, attachment, localProvider, localModel) {
     this.error = '';
     this.result = undefined;
     const { draft, mode } = context;
     if (signal.aborted) return null;
-    if (!remote) {
+    if (!useModel) {
       let advice = assessDraft(context);
       // Only substitute a single, explicit task for a short reference. A transcript
       // can contain competing proposals that local rules cannot disambiguate.
@@ -51,6 +51,7 @@ export class AssessmentController {
       signal.addEventListener('abort', abort, { once: true });
       this.pending = { requestId, finish };
       this.postMessage({ type: 'assessmentRequest', requestId, draft, mode, trigger,
+        ...(localProvider && { localProvider, localModel }),
         ...(attachment && { attachmentId: attachment.id }) });
     });
   }

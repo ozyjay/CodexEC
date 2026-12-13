@@ -167,7 +167,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .assessment-trigger input { margin: 0; accent-color: var(--accent); }
 .model-field { display: grid; gap: 3px; margin-top: 8px; font-weight: 600; }
 .model-field select { width: 100%; max-width: 100%; }
-#assessment-toggle, #assessment-usage { margin-top: 7px; }
+.assessment-settings button { margin-top: 7px; }
 
 main {
   display: flex;

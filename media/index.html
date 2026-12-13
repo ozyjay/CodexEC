@@ -59,11 +59,13 @@
       Effort Check model
       <select id="assessment-model"></select>
     </label>
-    <p>ChatGPT checks send your draft, any attached context and excerpts from up to four completed turns. Checks use your ChatGPT plan.</p>
+    <p id="assessment-disclosure">Model checks share your draft, attached context and excerpts from up to four completed turns with the selected provider. ChatGPT checks use your plan.</p>
     <p id="assessment-status" role="status"></p>
     <p id="assessment-model-used" role="status"></p>
     <button id="assessment-usage" type="button" hidden>Manage usage</button>
     <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
+    <button id="choose-apple" type="button" hidden>Use Apple Foundation Models</button>
+    <button id="choose-ollama" type="button">Choose Ollama model…</button>
   </details>
   <details id="linked" hidden>
     <summary></summary>
@@ -158,7 +160,7 @@
       <span id="brief-count"></span>
     </label>
     <div id="context-preview"></div>
-    <p id="context-disclosure">Only Send submits your message. ChatGPT Effort Check includes attached context and may check automatically before you send.</p>
+    <p id="context-disclosure">Only Send submits your message. Model checks include attached context and may run automatically before you send.</p>
     <p id="handover-error" role="alert"></p>
     <div class="handover-actions">
       <button id="cancel-handover">Cancel</button>

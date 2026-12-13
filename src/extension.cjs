@@ -6,6 +6,8 @@ const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
+const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs');
+const apple = require('./apple-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
 const { Handover } = require('./handover.cjs');
@@ -15,6 +17,20 @@ const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
 const assessmentModes = ['chat', 'codex'];
 const assessmentTriggers = ['automatic', 'manual'];
+const preferencePrefix = 'composer.';
+
+function composerPreferences(storage) {
+  return Object.fromEntries(storage.keys()
+    .filter(key => key.startsWith(preferencePrefix))
+    .map(key => [key.slice(preferencePrefix.length), storage.get(key)]));
+}
+
+function validPreference(key, value) {
+  if (key === 'selection') return ['manual', 'recommendations'].includes(value);
+  if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);
+  return typeof key === 'string' && (key === 'chat' || /^codex\..{1,256}$/.test(key)) &&
+    typeof value === 'string' && /^[a-z]{1,20}$/.test(value);
+}
 const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
 const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
 
@@ -115,7 +131,19 @@ function activate(context) {
     storagePath: context.globalStorageUri.fsPath,
     openExternal: url => vscode.env.openExternal(vscode.Uri.parse(url)),
   });
-  const assessment = new ChatGptConnection(auth, () => currentView?.webview.postMessage(assessment.snapshot()), {
+  let localChecker;
+  function publishAssessment() {
+    const state = assessment.snapshot();
+    state.appleSupported = apple.supported;
+    if (localChecker) {
+      state.enabled = true;
+      state.model = localChecker.model;
+      state.modelId = localChecker.model;
+      state.localProvider = localChecker.provider;
+    }
+    void currentView?.webview.postMessage(state);
+  }
+  const assessment = new ChatGptConnection(auth, publishAssessment, {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
   });
@@ -148,7 +176,7 @@ function activate(context) {
       if (choice !== 'Continue with ChatGPT') return;
       await context.globalState.update(consentKey, true);
     }
-    if (signingOut) return;
+    if (signingOut || (enableChecks && localChecker)) return;
     if (enableChecks) await assessment.enable();
     else await assessment.connect();
     if (assessment.chatModel && !context.globalState.get('chatgpt.welcomed')) {
@@ -235,6 +263,45 @@ function activate(context) {
       webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
       handover.post = data => void webview.postMessage(data);
       let pendingAssessment;
+      let choosingModel = false;
+      async function chooseLocalModel(provider) {
+        if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
+        choosingModel = true;
+        try {
+          if (provider === 'apple') {
+            const status = await apple.availability();
+            if (currentView !== view || assessment.assessmentEnabled || assessment.connection) return;
+            if (status !== 'available') {
+              const reason = status === 'disabled' ? 'Turn on Apple Intelligence in System Settings and try again.'
+                : status === 'downloading' ? 'Apple Intelligence is preparing the model. Try again when it is ready.'
+                  : 'Apple Foundation Models is unavailable on this Mac.';
+              void vscode.window.showWarningMessage(reason);
+              return;
+            }
+            cancelAssessment('Apple model selected');
+            localChecker = { provider, model: apple.model, assess: apple.assess };
+            publishAssessment();
+            return;
+          }
+          const names = await listLocalModels();
+          if (!names.length) {
+            void vscode.window.showInformationMessage('Install a local chat model in Ollama, then choose it again.');
+            return;
+          }
+          const name = await vscode.window.showQuickPick(names, {
+            title: 'Effort Check · Ollama',
+            placeHolder: 'Choose an installed model for local draft checks',
+          });
+          if (!name || name === localChecker?.model || currentView !== view || assessment.assessmentEnabled || assessment.connection) return;
+          cancelAssessment('Ollama model changed');
+          localChecker = { provider, model: name, assess: (input, signal) => assessWithOllama(name, input, signal) };
+          publishAssessment();
+        } catch {
+          void vscode.window.showWarningMessage('Could not list local models. Start Ollama on 127.0.0.1:11434 and try again.');
+        } finally {
+          choosingModel = false;
+        }
+      }
       cancelCurrentCheck = cancelAssessment;
       function cancelAssessment(reason) {
         if (!pendingAssessment) return;
@@ -248,6 +315,10 @@ function activate(context) {
         const { requestId, draft, mode, trigger } = message;
         if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
             draft.length > 32000 || !assessmentModes.includes(mode)) return;
+        const checker = localChecker;
+        if (message.localProvider !== checker?.provider || message.localModel !== checker?.model) {
+          return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
+        }
         const attachment = handover.attachment(mode, message.attachmentId);
         if (message.attachmentId && !attachment) {
           return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
@@ -268,15 +339,16 @@ function activate(context) {
           requestId,
           mode,
           trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
-          model: logModelId(assessment.model?.id),
+          model: checker?.provider ?? logModelId(assessment.model?.id),
           targetModel: logModelId(model?.id),
           allowedEfforts,
           contextTurns: history.length,
         });
         try {
-          const result = await assessment.assess({ draft, mode, allowedEfforts, history,
+          const input = { draft, mode, allowedEfforts, history,
             ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
-          }, signal);
+          };
+          const result = await (checker ?? assessment).assess(input, signal);
           timeout.throwIfAborted();
           if (controller.signal.aborted) return;
           if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
@@ -288,6 +360,8 @@ function activate(context) {
           if (controller.signal.aborted) return;
           if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
           const code = timeout.aborted || error?.name === 'TimeoutError' ? 'timeout'
+            : checker?.provider === 'apple' && error.code === 'context' ? 'apple-context'
+            : checker ? checker.provider
             : isUsageLimit(error) ? 'usage'
               : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
           log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
@@ -300,6 +374,15 @@ function activate(context) {
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
+          case 'composerSync':
+            void webview.postMessage({ type: 'composerPreferences', preferences: composerPreferences(context.globalState) });
+            break;
+          case 'composerPreference':
+            if (validPreference(message.key, message.value)) {
+              void context.globalState.update(preferencePrefix + message.key, message.value)
+                .then(undefined, () => log.warn('Could not save the composer preference.'));
+            }
+            break;
           case 'handover':
             void handover.handle(message, assessment);
             break;
@@ -339,7 +422,7 @@ function activate(context) {
               cancelAssessment('reply model changed');
               void context.globalState.update(chatModelKey, message.id);
             } else {
-              void webview.postMessage(assessment.snapshot());
+              publishAssessment();
             }
             break;
           case 'codexSend':
@@ -376,13 +459,24 @@ function activate(context) {
             if (assessmentModes.includes(message.mode)) void openHistory(message.mode);
             break;
           case 'assessmentSync':
-            void webview.postMessage(assessment.snapshot());
+            publishAssessment();
+            break;
+          case 'chooseOllama':
+            void chooseLocalModel('ollama');
+            break;
+          case 'chooseApple':
+            void chooseLocalModel('apple');
             break;
           case 'assessmentEnable':
-            void connectChatGPT(true);
+            if (!localChecker) void connectChatGPT(true);
             break;
           case 'assessmentDisable':
             cancelAssessment('assessment disabled');
+            if (localChecker) {
+              localChecker = undefined;
+              publishAssessment();
+              break;
+            }
             if (assessment.connection) assessment.cancelConnection();
             assessment.disable();
             break;

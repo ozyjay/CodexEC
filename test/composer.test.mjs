@@ -42,6 +42,54 @@ test('Chat assesses starter drafts, focused questions and decisions using Chat e
   assert.equal(assessDraft({ draft: 'Could you help me', mode: 'chat', model }), null);
 });
 
+test('local Codex checks explain the work behind different kinds of requests', () => {
+  const cases = [
+    ['Could you please rename the Retry button to Try again?', 'low', /text/],
+    ['Fix the typo in README.md.', 'low', /text/],
+    ['Where is the sidebar registered?', 'low', /symbol/],
+    ['Explain how this repository is organised and where the main entry points are.', 'medium', /entry points/],
+    ['Add regression tests for the error dialog.', 'medium', /assertions|edge cases/],
+    ['Each new VS Code window forgets my settings.', 'medium', /storage/],
+    ['Improve the worker so it retries safely.', 'medium', /verify/],
+    ['Assess the readiness of this project for release on the Marketplace.', 'high', /packaging/],
+    ['How do I test the release locally?', 'medium', /install/],
+    ['Please make sure the version number gets bumped appropriately.', 'medium', /metadata/],
+    ['Migrate existing records to the new schema without losing data.', 'high', /recovery/],
+    ['Reduce latency by tracing the slow path.', 'high', /baseline/],
+    ['Fix the tests that fail only in CI.', 'high', /trace/i],
+  ];
+  for (const [draft, effort, work] of cases) {
+    const result = assessDraft({ draft, mode: 'codex', model });
+    assert.equal(result?.effort, effort, draft);
+    assert.match(result.work, work);
+    assert.ok(result.reason && result.purpose);
+  }
+});
+
+test('local checks consider harder follow-on work before filtering by supported efforts', () => {
+  const draft = 'Rename the button to Retry and investigate a flaky test.';
+  const result = assessDraft({ draft, mode: 'codex', model });
+  assert.equal(result.effort, 'high');
+  assert.match(result.purpose, /intermittent/);
+  assert.equal(assessDraft({ draft, mode: 'codex', model: { efforts: ['low', 'medium'] } }), null);
+  assert.equal(assessDraft({ draft: 'Add a new', mode: 'codex', model }), null);
+  assert.match(assessDraft({ draft: 'Improve the sidebar.', mode: 'codex', model }).question, /layout/);
+  assert.match(assessDraft({ draft: 'And can we “beef up” the quality of local mode?', mode: 'codex', model }).question, /example/);
+});
+
+test('local Chat distinguishes editing, brainstorming, planning and synthesis', () => {
+  for (const [draft, effort] of [
+    ['Rewrite this paragraph in plain English.', 'low'],
+    ['Summarise these notes in three bullets.', 'low'],
+    ['Brainstorm five names for a developer tool.', 'medium'],
+    ['Explain how a cache works to a beginner.', 'medium'],
+    ['Create a rollout plan given the budget and deadline.', 'high'],
+    ['Summarise the conflicting reports and reconcile their evidence.', 'high'],
+  ]) {
+    assert.equal(assessDraft({ draft, mode: 'chat', model })?.effort, effort, draft);
+  }
+});
+
 function delayedAssessment(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const pending = [];

@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { listLocalModels, assessWithOllama } = require('../src/ollama-assessment.cjs');
+
+const input = {
+  draft: 'Go ahead.', mode: 'codex', allowedEfforts: ['low', 'medium'],
+  history: [{ user: 'Change the button', assistant: 'Which one?' }],
+  handover: { source: 'chat', text: 'Rename Retry to Try again.' },
+};
+
+test('Ollama rechecks local tags before sending draft content', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(url);
+    assert.equal(options.redirect, 'error');
+    if (url === 'http://127.0.0.1:11434/api/tags') {
+      return Response.json({ models: [
+        { name: 'small:latest', size: 100 },
+        { name: 'big:cloud', size: 100 },
+        { name: 'remote', size: 100, remote_host: 'example.test' },
+        { name: 'embed', size: 100, capabilities: ['embedding'] },
+      ] });
+    }
+    assert.equal(url, 'http://127.0.0.1:11434/api/show');
+    assert.deepEqual(JSON.parse(options.body), { model: 'small:latest' });
+    return Response.json({ remote_model: 'other', capabilities: ['completion'] });
+  });
+  assert.deepEqual(await listLocalModels(), ['small:latest']);
+  await assert.rejects(assessWithOllama('small:latest', input, new AbortController().signal), /local completion/);
+  assert.equal(calls.length, 2);
+});
+
+test('Ollama uses approved context and filters unsupported efforts', async t => {
+  const { signal } = new AbortController();
+  let effort = 'low';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.signal, signal);
+    if (url.endsWith('/show')) return Response.json({ capabilities: ['completion', 'thinking'] });
+    assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+    const body = JSON.parse(options.body);
+    assert.deepEqual(JSON.parse(body.messages[1].content), input);
+    assert.equal(body.think, false);
+    const content = JSON.stringify({ kind: 'recommend', purpose: 'Rename.', work: 'Edit.', reason: 'Small.', effort });
+    return Response.json({ done: true, message: { content } });
+  });
+  const result = await assessWithOllama('small', input, signal);
+  assert.equal(result.advice.effort, 'low');
+  assert.equal(result.contextSource, 'chat');
+  assert.equal(result.contextTurns, 1);
+  effort = 'high';
+  assert.equal((await assessWithOllama('small', input, signal)).advice, null);
+});
