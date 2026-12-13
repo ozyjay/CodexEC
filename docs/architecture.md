@@ -37,6 +37,14 @@ Debounce automatic assessment. On-demand assessment runs when the user presses *
 
 Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. CodexEC saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API for contextual draft assessment. Assessments have no tools and use `store: false`. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
+### Checker model and recommendation rubric
+
+For the next implementation change, start the ChatGPT-backed checker with **GPT-6 Luna** (`gpt-6-luna`) at **Low** reasoning effort when Luna is available in the connected account. Keep the checker setting independent of the recommended effort for the Chat reply or Codex task. The current build's Automatic checker selection prefers a mini model. [OpenAI model catalogue](https://developers.openai.com/api/docs/models)
+
+Use one shared rubric across Chat and Codex and across target models. Assess the intended outcome and the work involved, then choose the lowest supported effort that fits. Use lower effort for narrow, well-specified work. Move up as the work calls for deeper investigation, more trade-offs, or more extensive verification. If an unresolved decision would materially change the work, ask one focused question.
+
+Pass the active target model's supported levels to assessment and validate the result against the same set before showing it. In Codex mode, read `supportedReasoningEfforts` from `model/list` when available. In Chat mode, use the reply model's capability metadata or documented efforts. If no supported levels are known, show no effort recommendation. A target model change invalidates earlier advice. [Codex App Server](https://learn.chatgpt.com/docs/app-server#models)
+
 ## Preview support
 
 The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. An explicit machine-level absolute path takes precedence over the official extension’s bundled CLI, PATH and common installation directories. The client handles command and file approval requests. Other server requests receive a method unavailable error.
