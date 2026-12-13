@@ -83,6 +83,18 @@ class Handover {
     this.sync(stale);
   }
 
+  async clearHistory() {
+    this.idle();
+    this.links = [];
+    const writes = [this.storage.update(key, undefined)];
+    for (const mode of ['chat', 'codex']) {
+      writes.push(this.stores[mode].clear());
+      this.sessions[mode].newConversation();
+    }
+    this.changed();
+    await Promise.all(writes);
+  }
+
   sync(stale = false) {
     this.post?.({ type: 'handoverState', chat: this.state('chat'), codex: this.state('codex'), stale });
   }

@@ -73,6 +73,7 @@ export class HandoverView {
     const modelChanged = this.model?.id !== model?.id;
     this.mode = mode;
     this.model = model;
+    if (!model && this.generating) this.stopGeneration();
     if (modelChanged && this.preview) this.update();
     const link = this.links[mode];
     this.linked.hidden = !link;

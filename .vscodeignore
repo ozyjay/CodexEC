@@ -1,0 +1,16 @@
+.agents/**
+.vscode/**
+.github/**
+AGENTS.md
+.gitignore
+test/**
+docs/**
+dist/**
+out/**
+coverage/**
+.env*
+**/*.map
+**/*.ts
+**/*.mts
+node_modules/openai/src/**
+node_modules/markdown-it/dist/browser/markdown-it.umd.min.js

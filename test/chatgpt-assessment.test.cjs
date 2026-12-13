@@ -152,6 +152,32 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   assert.equal(await service.assess(input, new AbortController().signal), null);
 });
 
+test('sign-out revokes the renewable session and clears tokens even if revocation fails', async t => {
+  const storagePath = await mkdtemp(join(tmpdir(), 'codexec-out-'));
+  t.after(() => rm(storagePath, { recursive: true, force: true }));
+  let saved;
+  const auth = new ChatGptAuth({ storagePath, secrets: {
+    async get() { return saved; },
+    async store(key, value) { saved = value; },
+  } });
+  let status;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url).endsWith('openid-configuration')) {
+      return Response.json({ issuer: 'https://auth.openai.com', revocation_endpoint: 'https://auth.openai.com/revoke' });
+    }
+    requests.push(Object.fromEntries(options.body));
+    return new Response(null, { status });
+  });
+  for (status of [200, 503]) {
+    saved = JSON.stringify({ clientId: 'client', subject: 'subject', refreshToken: 'refresh', accessToken: 'access', idToken: 'id' });
+    assert.equal(await auth.signOut(), status === 200);
+    assert.deepEqual(JSON.parse(saved), { clientId: 'client', subject: 'subject' });
+  }
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests[0], { token: 'refresh', token_type_hint: 'refresh_token', client_id: 'client' });
+});
+
 test('an assessment ignores unsupported effort and requires a completed response', async () => {
   const input = { draft: 'Draft an outline.', mode: 'codex', allowedEfforts: ['low'] };
   const signal = new AbortController().signal;

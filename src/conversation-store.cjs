@@ -57,6 +57,12 @@ class ConversationStore {
     this.write();
   }
 
+  clear() {
+    this.activeId = undefined;
+    this.records.clear();
+    return this.storage.update(this.key, undefined);
+  }
+
   write() {
     void this.storage.update(this.key, { activeId: this.activeId, records: [...this.records.values()] })
       .then(undefined, this.onError);

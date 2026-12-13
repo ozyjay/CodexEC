@@ -1,0 +1,19 @@
+# CodexEC privacy notice
+
+CodexEC runs in desktop VS Code. It has no publisher-operated backend or analytics. OpenAI processes requests sent to its services under its [privacy policy](https://openai.com/policies/privacy-policy/).
+
+## What leaves your device
+
+- **Sign-in** opens OpenAI in your browser and uses a stable random installation identifier. CodexEC uses your account identifier, email, permission grants and tokens to identify the connection, refresh it and list available models.
+- **Chat** sends your message, completed exchanges in this Chat and their attached context to OpenAI. Generating a handover brief sends the selected text.
+- **Effort Check** starts locally. Enabling ChatGPT checks sends your draft, mode, available efforts, attached context and up to four recent completed exchanges, limited to 1,000 characters per message. On demand waits for **Check draft**. **Automatically** sends after pauses in typing, including unsent text. Choose **Use local rules** to stop remote checks.
+- Chat, briefs and remote checks use your ChatGPT plan and request `store: false`. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT.
+- **Codex** runs the local Codex CLI with its own sign-in, provider and permissions. Submitted tasks may share repository content and command output with that provider. Review the CLI configuration for its data handling and thread retention.
+
+## Local storage and controls
+
+VS Code SecretStorage holds your ChatGPT registration and credentials. **CodexEC: Sign Out of ChatGPT** stops ChatGPT work, attempts to revoke the renewable session and removes local access, refresh and identity tokens. The installation ID and account registration remain for reconnecting. You can also disconnect the app in ChatGPT settings.
+
+VS Code workspace state keeps conversation text, attachments, links, thread identifiers and task activity until you clear it. **CodexEC: Clear Workspace Conversation History** deletes both local histories and links. Your current draft, separate CLI threads and data already shared with providers have independent lifetimes. VS Code can restore your draft and composer choices. Model preferences and sign-in notice choices persist across workspaces.
+
+The CodexEC output channel records diagnostic timing, IDs, modes, counts and outcomes. When [reporting an issue](https://github.com/ozyjay/CodexEC/issues), omit credentials, personal information and private project content.

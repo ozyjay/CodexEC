@@ -2,6 +2,7 @@ const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const { createServer } = require('node:http');
 const { mkdir } = require('node:fs/promises');
 const { lock } = require('proper-lockfile');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const issuer = 'https://auth.openai.com';
 const resource = 'https://api.openai.com/v1';
@@ -133,8 +134,37 @@ function updateCredentials(profile, tokens) {
 }
 
 function registrationOnly(profile) {
-  const { accessToken, refreshToken, expiresAt, ...registration } = profile;
-  return registration;
+  const { clientId, subject, email } = profile;
+  return { clientId, subject, email };
+}
+
+async function revoke(profile) {
+  if (!profile.refreshToken) return true;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await delay(400);
+    const options = { signal: AbortSignal.timeout(4000), redirect: 'error' };
+    try {
+      const discovery = await fetch(issuer + '/.well-known/openid-configuration', options);
+      if (discovery.status >= 500) continue;
+      if (!discovery.ok) return false;
+      const metadata = await discovery.json();
+      const endpoint = new URL(metadata.revocation_endpoint);
+      if (metadata.issuer !== issuer || endpoint.origin !== issuer) return false;
+      const response = await fetch(endpoint, {
+        ...options,
+        method: 'POST',
+        body: new URLSearchParams({
+          token: profile.refreshToken,
+          token_type_hint: 'refresh_token',
+          client_id: profile.clientId,
+        }),
+      });
+      if (response.status < 500) return response.status === 200;
+    } catch {
+      // Retry transient failures while the refresh token is available.
+    }
+  }
+  return false;
 }
 
 class ChatGptAuth {
@@ -147,6 +177,24 @@ class ChatGptAuth {
   async load() {
     const stored = await this.secrets.get(sessionKey);
     return stored ? JSON.parse(stored) : undefined;
+  }
+
+  async signOut() {
+    return this.withCredentials(async () => {
+      const profile = await this.load();
+      if (!profile) return true;
+      const confirmed = await revoke(profile);
+      await this.secrets.store(sessionKey, JSON.stringify(registrationOnly(profile)));
+      return confirmed;
+    });
+  }
+
+  onSignOut(listener) {
+    return this.secrets.onDidChange(async event => {
+      if (event.key !== sessionKey) return;
+      const profile = await this.load();
+      if (profile?.subject && !profile.refreshToken) listener();
+    });
   }
 
   async withCredentials(operation) {

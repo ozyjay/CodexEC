@@ -33,6 +33,8 @@ Debounce automatic assessment. On-demand assessment runs when the user presses *
 
 Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. CodexEC saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API for contextual draft assessment. Assessments have no tools and use `store: false`. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
-## Open decisions
+## Preview support
 
-- How to locate the Codex CLI and which versions and host environments the first release supports.
+The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. An explicit machine-level absolute path takes precedence over the official extension’s bundled CLI, PATH and common installation directories. The client handles command and file approval requests. Other server requests receive a method unavailable error.
+
+CodexEC asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.

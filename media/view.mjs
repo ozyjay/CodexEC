@@ -186,6 +186,7 @@ function render() {
     : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
   if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
   chatConnect.hidden = !!assessment.chatModel;
+  document.querySelector('#chat-usage').hidden = !assessment.chatModel;
   chatModelField.hidden = !assessment.chatModel;
   chatModelSelect.disabled = chat.busy || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
@@ -446,7 +447,11 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
-  if (data?.type?.startsWith('handover')) {
+  if (data?.type === 'clearLegacyHistory') {
+    legacyChatEntries = [];
+    persist();
+    renderConversation();
+  } else if (data?.type?.startsWith('handover')) {
     handover.receive(data);
     render();
   } else if (data?.type === 'assessmentState') {
@@ -621,7 +626,9 @@ assessmentToggle.addEventListener('click', () => {
   const type = assessment.enabled || assessment.connecting ? 'assessmentDisable' : 'assessmentEnable';
   vscode.postMessage({ type });
 });
-assessmentUsage.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
+for (const button of [assessmentUsage, document.querySelector('#chat-usage')]) {
+  button.addEventListener('click', () => vscode.postMessage({ type: 'assessmentUsage' }));
+}
 assessmentModelSelect.addEventListener('change', () => {
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'assessmentModel', id: assessmentModelSelect.value });

@@ -1,9 +1,10 @@
 {
   "name": "codexec",
   "displayName": "CodexEC",
-  "description": "A desktop VS Code composer with Effort Check.",
+  "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
   "version": "0.0.1",
-  "publisher": "codexec",
+  "publisher": "crunchycodes",
+  "license": "Apache-2.0",
   "private": true,
   "engines": {
     "vscode": "^1.90.0"
@@ -51,10 +52,44 @@
           "icon": "media/activity.png"
         }
       ]
+    },
+    "commands": [
+      {
+        "command": "codexec.privacy",
+        "title": "Open Privacy Notice",
+        "category": "CodexEC"
+      },
+      {
+        "command": "codexec.signOut",
+        "title": "Sign Out of ChatGPT",
+        "category": "CodexEC"
+      },
+      {
+        "command": "codexec.clearHistory",
+        "title": "Clear Workspace Conversation History",
+        "category": "CodexEC"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "codexec.privacy",
+          "when": "view == codexec.conversation"
+        },
+        {
+          "command": "codexec.signOut",
+          "when": "view == codexec.conversation"
+        },
+        {
+          "command": "codexec.clearHistory",
+          "when": "view == codexec.conversation"
+        }
+      ]
     }
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "package": "vsce package --pre-release"
   },
   "dependencies": {
     "jose": "6.3.1",
@@ -63,6 +98,28 @@
     "proper-lockfile": "4.1.2"
   },
   "devDependencies": {
+    "@vscode/vsce": "4.1.1",
     "jsdom": "26.1.0"
-  }
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.13"
+    }
+  },
+  "preview": true,
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ozyjay/CodexEC.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ozyjay/CodexEC/issues"
+  },
+  "keywords": [
+    "codex",
+    "chatgpt",
+    "reasoning",
+    "effort",
+    "assistant"
+  ]
 }

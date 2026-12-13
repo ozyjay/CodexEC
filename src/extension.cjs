@@ -126,6 +126,85 @@ function activate(context) {
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
+  const consentKey = 'chatgpt.privacy.v1';
+  let signingOut = false;
+  let cancelCurrentCheck;
+
+  async function connectChatGPT(enableChecks = false) {
+    if (signingOut) return;
+    if (!context.globalState.get(consentKey)) {
+      const choice = await vscode.window.showInformationMessage('Connect CodexEC to ChatGPT?', {
+        modal: true,
+        detail: [
+          'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief sends selected exchanges. These requests use your ChatGPT plan.',
+          'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
+          'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the CodexEC view menu to sign out or clear history.',
+        ].join('\n\n'),
+      }, 'Continue with ChatGPT', 'Privacy notice');
+      if (choice === 'Privacy notice') {
+        await vscode.commands.executeCommand('codexec.privacy');
+        return;
+      }
+      if (choice !== 'Continue with ChatGPT') return;
+      await context.globalState.update(consentKey, true);
+    }
+    if (signingOut) return;
+    if (enableChecks) await assessment.enable();
+    else await assessment.connect();
+    if (assessment.chatModel && !context.globalState.get('chatgpt.welcomed')) {
+      await context.globalState.update('chatgpt.welcomed', true);
+      const choice = await vscode.window.showInformationMessage('You’re using your ChatGPT plan', {
+        modal: true, detail: 'Chat, generated briefs and ChatGPT Effort Check use your plan. Manage usage in ChatGPT settings.',
+      }, 'Got it', 'Manage usage');
+      if (choice === 'Manage usage') await manageUsage();
+    }
+  }
+
+  function manageUsage() {
+    return vscode.env.openExternal(vscode.Uri.parse('https://chatgpt.com/settings/usage'));
+  }
+
+  function disconnect() {
+    cancelCurrentCheck?.('signed out');
+    chat.stop();
+    handover.generation?.abort();
+    assessment.disconnect();
+  }
+
+  async function signOut() {
+    if (signingOut) return;
+    signingOut = true;
+    disconnect();
+    try {
+      const confirmed = await auth.signOut();
+      if (confirmed) void vscode.window.showInformationMessage('Signed out of ChatGPT in CodexEC.');
+      else void vscode.window.showWarningMessage('Signed out locally. Revocation could not be confirmed. Disconnect CodexEC in ChatGPT settings.');
+    } catch {
+      void vscode.window.showErrorMessage('Could not clear the saved ChatGPT connection. Try signing out again.');
+    } finally {
+      signingOut = false;
+    }
+  }
+
+  async function clearHistory() {
+    const choice = await vscode.window.showWarningMessage('Clear CodexEC history for this workspace?', {
+      modal: true,
+      detail: 'This permanently removes local Chat and Codex conversations, links and attachments. Codex CLI threads are stored separately.',
+    }, 'Clear history');
+    if (choice !== 'Clear history') return;
+    if (chat.active || session.active) {
+      return vscode.window.showWarningMessage('Finish or stop both replies before clearing history.');
+    }
+    cancelCurrentCheck?.('history cleared');
+    try {
+      await handover.clearHistory();
+      await context.workspaceState.update('clearedLegacyHistory', true);
+      void currentView?.webview.postMessage({ type: 'clearLegacyHistory' });
+    } catch {
+      void vscode.window.showErrorMessage('Some history could still be on disk. Try clearing history again.');
+    }
+  }
+
   async function openHistory(mode) {
     const target = mode === 'chat' ? chat : session;
     const store = mode === 'chat' ? chatStore : codexStore;
@@ -156,6 +235,7 @@ function activate(context) {
       webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
       handover.post = data => void webview.postMessage(data);
       let pendingAssessment;
+      cancelCurrentCheck = cancelAssessment;
       function cancelAssessment(reason) {
         if (!pendingAssessment) return;
         const { requestId, controller, started } = pendingAssessment;
@@ -233,13 +313,16 @@ function activate(context) {
             void session.connect();
             break;
           case 'chatSync':
+            if (context.workspaceState.get('clearedLegacyHistory')) {
+              void webview.postMessage({ type: 'clearLegacyHistory' });
+            }
             void webview.postMessage(chat.snapshot());
             break;
           case 'chatRestore':
-            void assessment.connect(false);
+            if (!signingOut && context.globalState.get(consentKey)) void assessment.connect(false);
             break;
           case 'chatConnect':
-            void assessment.connect();
+            void connectChatGPT();
             break;
           case 'chatCancelConnect':
             assessment.cancelConnection();
@@ -296,7 +379,7 @@ function activate(context) {
             void webview.postMessage(assessment.snapshot());
             break;
           case 'assessmentEnable':
-            void assessment.enable();
+            void connectChatGPT(true);
             break;
           case 'assessmentDisable':
             cancelAssessment('assessment disabled');
@@ -326,7 +409,7 @@ function activate(context) {
             }
             break;
           case 'assessmentUsage':
-            void vscode.env.openExternal(vscode.Uri.parse('https://chatgpt.com/settings/usage'));
+            void manageUsage();
             break;
         }
       });
@@ -338,6 +421,7 @@ function activate(context) {
         visibility.dispose();
         messages.dispose();
         if (currentView === view) {
+          cancelCurrentCheck = undefined;
           handover.clear();
           handover.post = undefined;
           currentView = undefined;
@@ -351,6 +435,11 @@ function activate(context) {
   };
 
   context.subscriptions.push(
+    auth.onSignOut(disconnect),
+    vscode.commands.registerCommand('codexec.signOut', signOut),
+    vscode.commands.registerCommand('codexec.clearHistory', clearHistory),
+    vscode.commands.registerCommand('codexec.privacy', () =>
+      vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'PRIVACY.md'))),
     log,
     session,
     { dispose() { chat.stop(); assessment.disconnect(); } },

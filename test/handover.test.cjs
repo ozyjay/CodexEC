@@ -51,6 +51,25 @@ function fixture(values = new Map()) {
   return { values, service, stores, messages, calls, chat, codex, select, send };
 }
 
+test('clearing history waits for idle sessions and removes linked records and pending context', async () => {
+  const f = fixture();
+  f.service.attach(f.select('chat'));
+  assert.ok(f.send('codex', 'Implement'));
+  await assert.rejects(f.service.clearHistory(), /Wait/);
+  await finish();
+  assert.ok(f.service.link('chat'));
+  f.service.attach(f.select('codex'));
+  await f.service.clearHistory();
+  assert.equal(f.service.pending, undefined);
+  assert.equal(f.codex.threadId, undefined);
+  for (const mode of ['chat', 'codex']) {
+    assert.deepEqual(f[mode].entries, []);
+    assert.deepEqual(f.stores[mode].list(), []);
+    assert.equal(f.values.get('conversations.' + mode), undefined);
+  }
+  assert.equal(f.values.get('conversationLinks'), undefined);
+});
+
 test('Chat → Codex → Chat restores links, separates positions and excludes previous payloads', async () => {
   const f = fixture();
   const selection = f.select('chat');
