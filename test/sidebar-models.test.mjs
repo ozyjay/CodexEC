@@ -407,9 +407,27 @@ test('handover preview, generation, editing, removal and switching invalidate st
     type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
     options: [{ label: 'Here', value: 'current', position: 1 }],
     items: Array.from({ length: 11 }, (_, index) => ({ index, text: 'User\nDraft ' + index })),
-    sourceLimit: 24000, briefLimit: 6000,
+    briefLimit: 6000,
   };
+  preview.items.at(-1).text += '\n' + 'x'.repeat(300_000);
   receive(preview);
+  const count = element('selection-count');
+  assert.match(count.textContent, /300,112 characters · roughly 75,028 tokens/);
+  assert.match(count.textContent, /context window/);
+  const format = element('context-format');
+  format.value = 'original';
+  format.onchange();
+  assert.equal(element('attach-context').disabled, false);
+  const boxes = document.querySelectorAll('#exchanges input:checked');
+  for (const box of boxes) box.click();
+  assert.match(count.textContent, /Select at least one/);
+  assert.equal(element('attach-context').disabled, true);
+  boxes[0].click();
+  assert.equal(count.textContent, '1 selected · 12 characters · roughly 3 tokens');
+  for (const box of Array.from(boxes).slice(1)) box.click();
+  format.value = 'brief';
+  format.onchange();
+  assert.equal(element('generate-brief').disabled, false);
   assert.equal(document.querySelectorAll('#exchanges input:checked').length, 8);
   assert.equal(element('attach-context').disabled, true);
   assert.equal(messages.at(-1).action, 'continue');

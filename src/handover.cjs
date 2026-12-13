@@ -2,7 +2,6 @@ const { randomUUID } = require('node:crypto');
 
 const opposite = { chat: 'codex', codex: 'chat' };
 const key = 'conversationLinks';
-const sourceLimit = 24000;
 const briefLimit = 6000;
 
 function requireValid(condition, message = 'Conversation changed. Review the context again.') {
@@ -157,7 +156,7 @@ class Handover {
     const token = randomUUID();
     this.preview = { token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post({ type: 'handoverPreview', token, source, dest, items, options, retry, sourceLimit, briefLimit });
+    this.post({ type: 'handoverPreview', token, source, dest, items, options, retry, briefLimit });
   }
 
   selection(message) {
@@ -168,9 +167,8 @@ class Handover {
     requireValid(option && Array.isArray(message.indices));
     const indices = new Set(message.indices);
     const items = preview.items.filter(e => indices.has(e.index));
+    requireValid(items.length && items.length === indices.size);
     const text = items.map(e => e.text).join('\n\n');
-    requireValid(items.length && items.length === indices.size && text.length <= sourceLimit,
-      'Select exchanges totalling up to 24,000 characters.');
     return { ...preview, option, text, items };
   }
 

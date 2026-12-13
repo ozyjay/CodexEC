@@ -63,7 +63,7 @@ Active replies can run beyond two minutes. Chat stops waiting after two minutes 
 
 The **Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
 
-1. Review the destination and expand exchanges to read them locally. The most recent eight new exchanges are preselected. You can include earlier ones or deselect any you want to omit.
+1. Review the destination and expand exchanges to read them locally. The most recent eight new exchanges are preselected. You can include earlier ones or deselect any you want to omit. The preview shows the character count and a rough token estimate. Large selections trigger a warning. You can still continue, though the model may reject a request that exceeds its context window.
 2. Choose **Original messages** or write an **Editable brief**. **Generate brief with ChatGPT** sends the selected text to the Chat reply model. Review and edit the result before continuing.
 3. Choose **Continue**. The context appears above your draft. You can inspect it, edit a brief or remove the attachment. ChatGPT Effort Check includes attached context and may run automatically if you enabled automatic checks.
 4. Enter a request such as “Implement the agreed design” and select **Send**. The first successful reply links the conversations. Expand the context on a saved turn to see what was shared.

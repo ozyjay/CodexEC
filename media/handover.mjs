@@ -1,3 +1,4 @@
+const largeSelectionChars = 100_000;
 const name = mode => mode === 'chat' ? 'Chat' : 'Codex';
 const other = mode => mode === 'chat' ? 'codex' : 'chat';
 const label = a => 'Context from ' + name(a.source) + ' · ' +
@@ -186,7 +187,7 @@ export class HandoverView {
       box.checked = selected.includes(item.index);
       const details = document.createElement('details');
       const title = document.createElement('summary');
-      title.textContent = (item.index < option.position ? 'Earlier · ' : '') + item.text.slice(5).split('\n')[0].slice(0, 80);
+      title.textContent = (item.index < option.position ? 'Earlier · ' : '') + item.text.slice(5, 85).split('\n')[0];
       box.setAttribute('aria-label', 'Include ' + title.textContent);
       const body = document.createElement('p');
       body.textContent = item.text;
@@ -224,14 +225,26 @@ export class HandoverView {
     this.attach.disabled = !validBrief;
     if (!this.preview) return;
     const useBrief = this.format.value === 'brief';
-    const { items, sourceLimit } = this.preview;
     const indices = new Set(this.selection().indices);
-    const length = items.filter(e => indices.has(e.index)).map(e => e.text).join('\n\n').length;
-    const valid = length > 0 && length <= sourceLimit;
+    const valid = indices.size > 0;
     const info = this.el('selection-count');
-    info.textContent = indices.size + ' selected · ' + length.toLocaleString('en-AU') + ' / 24,000 characters';
-    if (!indices.size) info.textContent = 'Select at least one exchange to share.';
-    if (length > sourceLimit) info.textContent += '. Select fewer exchanges.';
+    if (valid) {
+      // Include the two newlines between exchanges without rebuilding the transcript on every edit.
+      let length = 2 * (indices.size - 1);
+      for (const item of this.preview.items) {
+        if (indices.has(item.index)) length += item.text.length;
+      }
+      const tokens = Math.ceil(length / 4);
+      info.textContent = indices.size + ' selected · ' + length.toLocaleString('en-AU') +
+        ' characters · roughly ' + tokens.toLocaleString('en-AU') + ' tokens';
+      if (length >= largeSelectionChars) {
+        info.textContent += useBrief
+          ? '. This selection may exceed the model’s context window when generating a brief. You can write your own brief.'
+          : '. This selection may exceed the model’s context window. Consider sharing a brief instead.';
+      }
+    } else {
+      info.textContent = 'Select at least one exchange to share.';
+    }
     info.dataset.invalid = !valid;
     this.el('generation').hidden = this.el('brief-field').hidden = !useBrief;
     this.el('connect-brief').hidden = !!this.model;

@@ -132,10 +132,26 @@ test('replacement requires approval and failed handovers are recoverable without
   assert.equal(g.stores.codex.list().length, 2);
 });
 
-test('oversized selections, obsolete previews and stale or removed attachment IDs cannot send', async () => {
+test('large selections reach brief generation and original attachments intact', async () => {
+  const f = fixture();
+  const reply = 'x'.repeat(300_000);
+  f.stores.chat.save({ entries: [completed('a', 'b'), completed('c', reply)] });
+  const selection = f.select('chat');
+  const expected = 'User\na\n\nAssistant\nb\n\nUser\nc\n\nAssistant\n' + reply;
+  let received;
+  await f.service.generate({ ...selection, modelId: 'selected' }, {
+    chatModel: { id: 'selected' },
+    async brief(text) { received = text; return 'Summary'; },
+  });
+  assert.equal(received, expected);
+  f.service.attach(selection);
+  assert.equal(f.service.pending.text, expected);
+});
+
+test('invalid selections, obsolete previews and stale or removed attachment IDs cannot send', async () => {
   const f = fixture();
   const selection = f.select('chat');
-  assert.throws(() => f.service.attach({ ...selection, indices: [1] }), /24,000/);
+  assert.throws(() => f.service.attach({ ...selection, indices: [1] }), /changed/);
   assert.throws(() => f.service.attach({ ...selection, format: 'brief', brief: 'a'.repeat(6001) }), /6,000/);
   f.service.attach({ ...selection, format: 'brief', brief: 'First' });
   const id = f.service.pending.id;
@@ -147,8 +163,6 @@ test('oversized selections, obsolete previews and stale or removed attachment ID
   assert.equal(f.messages.at(-1).stale, true);
   assert.equal(f.service.send('codex', { draft: 'Go', effort: 'low', attachmentId: edited }), false);
   assert.throws(() => f.service.attach(selection), /changed/);
-  f.stores.chat.save({ entries: [completed('a', 'b'.repeat(24000))] });
-  assert.throws(() => f.service.attach(f.select('chat')), /24,000/);
   assert.equal(f.calls.length, 0);
 });
 
