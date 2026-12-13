@@ -2,7 +2,7 @@
   "name": "codexec",
   "displayName": "CodexEC",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",
   "private": true,
@@ -89,7 +89,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "package": "vsce package --pre-release"
+    "package": "vsce package --pre-release",
+    "package:next": "npm test && npm version patch --no-git-tag-version && npm run package"
   },
   "dependencies": {
     "jose": "6.3.1",

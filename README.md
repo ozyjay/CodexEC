@@ -56,6 +56,8 @@ Unsent context is temporary. Switching modes independently or starting another c
 
 Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build the preview VSIX.
 
+For a new test release, update the changelog and run `npm run package:next`. It runs the tests, increments the patch version in both npm manifests and builds the VSIX without creating a Git commit or tag. If packaging fails after the bump, retry with `npm run package` to reuse that version.
+
 See the [Effort Check UX](docs/effort-check.md) and [architecture notes](docs/architecture.md).
 
 CodexEC is available under the [Apache License 2.0](LICENSE).
