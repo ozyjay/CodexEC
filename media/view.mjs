@@ -121,6 +121,15 @@ const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
 const conversationHistory = document.querySelector('#conversation-history');
 const conversation = document.querySelector('#conversation');
+const continueReply = document.querySelector('#continue-reply');
+continueReply.addEventListener('click', () => {
+  if (continueReply.hidden || continueReply.disabled) return;
+  continueReply.disabled = true;
+  vscode.postMessage({
+    type: 'chatContinue', continuationId: chat.continuationId,
+    modelId: assessment.chatModel.id, effort: composer.effort,
+  });
+});
 const turns = document.querySelector('#turns');
 turns.addEventListener('click', event => {
   const link = event.target.closest('a[data-workspace-file]');
@@ -200,6 +209,11 @@ function render() {
   stop.setAttribute('aria-label', stopLabel);
   newConversation.disabled = session.busy || !!pendingSubmission;
   conversationHistory.disabled = newConversation.disabled;
+  continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
+  continueReply.disabled = !model || !!pendingSubmission;
+  continueReply.title = model
+    ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort'
+    : 'Connect to ChatGPT to continue';
   for (const button of turns.querySelectorAll('.restore-draft:not([hidden])')) {
     button.disabled = !!composer.draft.trim() || !!pendingSubmission;
   }

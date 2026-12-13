@@ -536,6 +536,7 @@ select {
 #linked { max-height: 25vh; overflow: auto; }
 #linked summary, #continue, #review-context { color: var(--accent); }
 #linked summary, .turn-context summary, #exchanges summary { cursor: pointer; }
+#continue-reply { margin-top: 12px; align-self: flex-start; }
 #continue { margin: 12px 0 0 auto; background: var(--accent-surface); border-color: var(--accent-line); }
 #continue::after { content: ' →'; }
 #attachment { display: flex; gap: 4px; }

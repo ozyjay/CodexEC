@@ -4,9 +4,10 @@ const { modelEfforts } = require('./model-efforts.cjs');
 
 const { instructions, parseAdvice } = require('./model-assessment.cjs');
 
-async function requestText(client, params, signal, onDelta) {
+async function requestText(client, params, signal, onDelta, onEvent) {
   const stream = await client.responses.create({ ...params, store: false, stream: true }, { signal });
   for await (const event of stream) {
+    onEvent?.();
     if (event.type === 'response.output_text.delta' || event.type === 'response.refusal.delta') {
       onDelta?.(event.delta);
     }
@@ -190,12 +191,12 @@ class ChatGptConnection {
   }
 
   async reply(model, history, effort, signal, onDelta) {
-    const { text } = await this.withClient(signal, 120000, (client, deadline) => requestText(client, {
+    const { text } = await this.withClient(signal, 120000, (client, deadline, refresh) => requestText(client, {
       model: model.id,
       instructions: 'You are a conversational assistant in CodexEC. Use Australian English.',
       input: history,
       ...(effort ? { reasoning: { effort } } : {}),
-    }, deadline, onDelta));
+    }, deadline, onDelta, refresh));
     return text;
   }
 
@@ -219,9 +220,17 @@ class ChatGptConnection {
       timeout,
       fetchOptions: { redirect: 'error' },
     });
-    const deadline = AbortSignal.timeout(timeout);
+    const controller = new AbortController();
+    const deadline = controller.signal;
+    // Only Chat refreshes the deadline. Assessments and briefs keep their fixed limits.
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), timeout);
+    };
+    refresh();
     try {
-      return await run(client, AbortSignal.any([signal, deadline]));
+      return await run(client, AbortSignal.any([signal, deadline]), refresh);
     } catch (error) {
       if (!signal.aborted) deadline.throwIfAborted();
       if (error.status !== 401 || signal.aborted) throw error;
@@ -229,6 +238,8 @@ class ChatGptConnection {
       const message = 'Connect to ChatGPT again to continue.';
       if (this.models === catalogue) this.disconnect(message);
       throw new Error(message);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

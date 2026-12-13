@@ -148,7 +148,7 @@ function activate(context) {
     chatModelPreference: context.globalState.get(chatModelKey, ''),
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
-    record => handover.save('chat', record));
+    record => handover.save('chat', record), reason => log.warn('Chat reply failed', { reason }));
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   chat.restoreConversation(chatStore.current());
@@ -444,6 +444,9 @@ function activate(context) {
               session.newConversation();
               handover.changed();
             }
+            break;
+          case 'chatContinue':
+            if (!chat.continueReply(message)) void webview.postMessage(chat.snapshot());
             break;
           case 'chatStop':
             chat.stop();

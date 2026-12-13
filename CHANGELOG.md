@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Continue the latest partial Chat reply after a failure or stop. Chat now waits up to two minutes between stream updates and logs the failure category without conversation text.
+
 ## 0.1.4
 
 Use Apple Foundation Models for on-device Effort Check on compatible Apple silicon Macs with macOS 26 or later.

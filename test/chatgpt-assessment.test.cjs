@@ -310,3 +310,31 @@ test('checking model choices follow the account catalogue and discard results fr
   assert.equal(restored.snapshot().modelId, 'test-reviewer');
   assert.equal(restored.snapshot().chatModel.id, 'test-mini');
 });
+
+test('Chat stays active beyond two minutes and times out after two silent minutes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const service = new ChatGptConnection({ current: async () => ({ accessToken: 'fixture' }) }, () => {});
+  let stream, signal;
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    signal = options.signal;
+    return new Response(new ReadableStream({
+      start(controller) {
+        stream = controller;
+        signal.addEventListener('abort', () => controller.error(signal.reason));
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  const deltas = [];
+  const reply = service.reply({ id: 'model' }, [], 'high', new AbortController().signal, d => deltas.push(d));
+  await new Promise(setImmediate);
+  for (const delta of ['one', 'two']) {
+    t.mock.timers.tick(90000);
+    stream.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ type: 'response.output_text.delta', delta }) + '\n\n'));
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(deltas, ['one', 'two']);
+  t.mock.timers.tick(119999);
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1);
+  await assert.rejects(reply, { name: 'TimeoutError' });
+});

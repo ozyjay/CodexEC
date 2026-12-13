@@ -453,3 +453,23 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(messages.at(-1).attachmentId, undefined);
   assert.equal(messages.at(-1).draft, 'Implement it');
 });
+
+test('Continue uses the current Chat effort and leaves the next draft alone', async t => {
+  const { messages, receive, element, edit, astra } = await openSidebar(t, { chat: 'high' });
+  const entries = [{ draft: 'Original', reply: 'Partial', status: 'interrupted', effort: 'low' }];
+  const state = { type: 'chatState', entries, busy: false, continuationId: 1 };
+  receive(state);
+  edit('Next question');
+  const button = element('continue-reply');
+  assert.equal(button.hidden, false);
+  button.click();
+  assert.deepEqual(messages.at(-1), {
+    type: 'chatContinue', continuationId: 1, modelId: astra.id, effort: 'high',
+  });
+  receive({ ...state, busy: true });
+  assert.equal(button.hidden, true);
+  assert.equal(element('stop').hidden, false);
+  receive({ ...state, continuationId: undefined });
+  assert.equal(button.hidden, true);
+  assert.equal(element('draft').value, 'Next question');
+});

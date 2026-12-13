@@ -1,19 +1,46 @@
+const { OpenAI } = require('openai');
 const { turnText } = require('./handover.cjs');
 const { isUsageLimit } = require('./chatgpt-assessment.cjs');
 
+const failureMessages = {
+  timeout: 'ChatGPT sent no updates for two minutes.',
+  network: 'The connection to ChatGPT was interrupted.',
+  usage: 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.',
+  connection: 'Reconnect to ChatGPT to continue.',
+  response: 'ChatGPT could not finish this reply.',
+};
+
+function failureReason(error, connected) {
+  if (isUsageLimit(error)) return 'usage';
+  if (!connected) return 'connection';
+  if (error?.name === 'TimeoutError' || error instanceof OpenAI.APIConnectionTimeoutError) return 'timeout';
+  if (error instanceof OpenAI.APIConnectionError) return 'network';
+  return 'response';
+}
+
 class ChatSession {
-  constructor(connection, onChange, onSave = () => {}) {
+  constructor(connection, onChange, onSave = () => {}, onFailure = () => {}) {
     this.connection = connection;
     this.onChange = onChange;
     this.onSave = onSave;
+    this.onFailure = onFailure;
+    this.attempt = 0;
     this.entries = [];
     this.historyRevision = 0;
     this.conversationRevision = 0;
   }
 
+  get continuationId() {
+    const entry = this.entries.at(-1);
+    if (!this.active && ['failed', 'interrupted'].includes(entry?.status) && entry.reply?.trim()) {
+      return this.attempt;
+    }
+  }
+
   snapshot() {
     return {
       type: 'chatState',
+      continuationId: this.continuationId,
       entries: this.entries,
       historyRevision: this.historyRevision,
       conversationRevision: this.conversationRevision,
@@ -23,6 +50,16 @@ class ChatSession {
   }
 
   send(draft, effort, attachment) {
+    return this.start({ draft, ...(attachment && { attachment }), reply: '' }, effort);
+  }
+
+  continueReply({ continuationId, modelId, effort }) {
+    if (!Number.isSafeInteger(continuationId) || continuationId !== this.continuationId ||
+        modelId !== this.connection.chatModel?.id) return false;
+    return this.start(this.entries.at(-1), effort);
+  }
+
+  start(entry, effort) {
     const model = this.connection.chatModel;
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
@@ -31,11 +68,19 @@ class ChatSession {
       { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
     ]);
-    history.push({ role: 'user', content: turnText({ draft, attachment }) });
-    const entry = { draft, effort, ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '' };
+    history.push({ role: 'user', content: turnText(entry) });
+    if (entry.reply) {
+      history.push({ role: 'assistant', content: entry.reply }, {
+        role: 'user',
+        content: 'Continue your interrupted answer exactly where it stopped. Return only the remaining text, including any necessary leading whitespace. Do not repeat or introduce the continuation.',
+      });
+    } else {
+      this.entries.push(entry);
+    }
+    Object.assign(entry, { effort, status: 'inProgress', error: '' });
     const controller = new AbortController();
     this.active = controller;
-    this.entries.push(entry);
+    this.attempt++;
     this.onSave({ entries: this.entries });
     this.onChange();
     void this.runTurn(entry, model, history, controller);
@@ -44,6 +89,7 @@ class ChatSession {
 
   async runTurn(entry, model, history, controller) {
     const { signal } = controller;
+    const prefix = entry.reply;
     try {
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted) return;
@@ -51,16 +97,16 @@ class ChatSession {
         this.onChange();
       });
       signal.throwIfAborted();
-      entry.reply = reply || entry.reply;
-      if (!entry.reply.trim()) throw new Error('Empty response.');
+      if (reply) entry.reply = prefix + reply;
+      if (!entry.reply.slice(prefix.length).trim()) throw new Error('Empty response.');
       entry.status = 'completed';
       this.historyRevision++;
     } catch (error) {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
       if (!signal.aborted) {
-        entry.error = isUsageLimit(error) ? 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.'
-          : !this.connection.chatModel ? 'Reconnect to ChatGPT, then send your message again.'
-            : 'ChatGPT could not finish this reply. You can send your message again.';
+        const reason = failureReason(error, this.connection.chatModel);
+        entry.error = failureMessages[reason];
+        this.onFailure(reason);
       }
     } finally {
       this.active = undefined;
@@ -83,6 +129,7 @@ class ChatSession {
     if (this.active) return;
     this.entries = record?.entries ?? [];
     this.historyRevision++;
+    this.attempt++;
     this.conversationRevision++;
     this.onChange();
   }

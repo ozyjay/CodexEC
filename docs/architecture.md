@@ -13,6 +13,8 @@ CodexEC is a desktop VS Code extension with a shared chat view for general conve
 
 **Codex** sends submitted tasks to the App Server from the extension host. **Chat** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Chat sends the submitted message and visible history from completed turns in the current Chat conversation. The request has no tools and uses `store: false`. The Chat reply model picker uses the connected account's catalogue and defaults to its first listed model. Chat offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
+Chat resets its two-minute inactivity timer on each response event. Effort Check and handover briefs retain fixed deadlines. **Continue** starts a fresh request with completed history, the original message and attachment, the partial assistant reply and a continuation instruction. The host validates the latest attempt, model and effort. Only the combined reply enters completed history. The next draft and pending handover stay separate.
+
 ## Conversation history
 
 Chat and Codex conversations are saved in VS Code workspace state with separate histories and active conversations. A saved Chat conversation restores its completed turns for follow-ups. A saved Codex conversation retains the App Server thread ID and resumes it before submitting a follow-up. [Codex App Server](https://learn.chatgpt.com/docs/app-server)

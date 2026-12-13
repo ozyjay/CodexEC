@@ -53,6 +53,12 @@ Applying a suggestion changes the effort for that draft. Choose **Manual** and s
 
 Expand the activity summary under a Codex task to follow commands and affected files. Chat and Codex conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Chat includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Chat preview entries are displayed as saved locally.
 
+## Continue a partial Chat reply
+
+If the latest Chat reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Chat model and selected effort. CodexEC appends the result to the same reply and keeps your next draft intact.
+
+Active replies can run beyond two minutes. Chat stops waiting after two minutes without a stream update. You can also choose **Stop** and continue later, before sending another message.
+
 ## Continue a conversation in the other mode
 
 The **Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
