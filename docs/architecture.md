@@ -25,6 +25,8 @@ The mode switch returns to the destination mode's active history without transfe
 
 The extension host assembles previews from completed user and assistant text. A selection token and conversation revisions bind an attachment to the reviewed histories. The webview submits an attachment ID. The host validates it and includes the approved snapshot as labelled reference material in the next turn. The original draft remains separate. Chat reconstructs the attachment from the saved turn, while Codex resumes its thread. Further handovers exclude the attachment field and tool activity.
 
+Brief generation uses an explicit provider and a three-minute deadline. The host validates the model and effort against the ChatGPT account catalogue or the local models discovered for that preview. Ollama rechecks locality and [thinking controls](https://docs.ollama.com/capabilities/thinking) before receiving the transcript. Apple uses the bundled helper in plain text mode. Local generation has no cloud fallback. The destination and subsequent Effort Check requests retain their own routing.
+
 Link creation and replacement take effect after completion. Rejected submissions retain pending context. Failed or interrupted entries keep a reviewable snapshot for retry. Unlinking deletes only the relationship. Linking never schedules background model calls.
 
 ## Draft assessment

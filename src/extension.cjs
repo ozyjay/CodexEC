@@ -164,7 +164,7 @@ function activate(context) {
       const choice = await vscode.window.showInformationMessage('Connect CodexEC to ChatGPT?', {
         modal: true,
         detail: [
-          'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief sends selected exchanges. These requests use your ChatGPT plan.',
+          'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the CodexEC view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -182,7 +182,7 @@ function activate(context) {
     if (assessment.chatModel && !context.globalState.get('chatgpt.welcomed')) {
       await context.globalState.update('chatgpt.welcomed', true);
       const choice = await vscode.window.showInformationMessage('You’re using your ChatGPT plan', {
-        modal: true, detail: 'Chat, generated briefs and ChatGPT Effort Check use your plan. Manage usage in ChatGPT settings.',
+        modal: true, detail: 'Chat, ChatGPT briefs and ChatGPT Effort Check use your plan. Manage usage in ChatGPT settings.',
       }, 'Got it', 'Manage usage');
       if (choice === 'Manage usage') await manageUsage();
     }
@@ -195,7 +195,7 @@ function activate(context) {
   function disconnect() {
     cancelCurrentCheck?.('signed out');
     chat.stop();
-    handover.generation?.abort();
+    if (handover.generation?.provider === 'chatgpt') handover.generation.abort();
     assessment.disconnect();
   }
 

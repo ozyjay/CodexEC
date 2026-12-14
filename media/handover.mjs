@@ -1,11 +1,18 @@
+import { effortLabels } from './assessment.mjs';
+
 const largeSelectionChars = 100_000;
 const name = mode => mode === 'chat' ? 'Chat' : 'Codex';
 const other = mode => mode === 'chat' ? 'codex' : 'chat';
 const label = a => 'Context from ' + name(a.source) + ' · ' +
   (a.format === 'brief' ? 'Project brief' : 'Original messages');
 
+function sizeLabel(length) {
+  return length.toLocaleString('en-AU') + ' characters · roughly ' +
+    Math.ceil(length / 4).toLocaleString('en-AU') + ' tokens';
+}
+
 export class HandoverView {
-  constructor({ post, switchMode, invalidate }) {
+  constructor({ post, switchMode, invalidate, preferences = {}, persist }) {
     this.post = post;
     this.switchMode = switchMode;
     this.invalidate = invalidate;
@@ -21,6 +28,29 @@ export class HandoverView {
     this.brief = byId('brief');
     this.attach = byId('attach-context');
     this.generate = byId('generate-brief');
+    this.preferences = preferences;
+    this.persist = persist;
+    this.provider = byId('brief-provider');
+    this.provider.value = preferences.provider ?? 'chatgpt';
+    this.modelPicker = byId('brief-model');
+    this.effortPicker = byId('brief-effort');
+    this.accountModels = [];
+    this.provider.onchange = () => {
+      this.preferences.provider = this.provider.value;
+      persist();
+      this.loadModels();
+    };
+    byId('refresh-brief').onclick = () => this.loadModels();
+    this.modelPicker.onchange = () => {
+      this.selectModel(this.models[this.modelPicker.selectedIndex]);
+      this.saveSettings();
+    };
+    this.effortPicker.onchange = () => {
+      if (this.generating) this.stopGeneration();
+      this.saveSettings();
+      this.el('handover-error').textContent = '';
+      this.update();
+    };
     byId('continue').onclick = () => this.request('continue');
     for (const button of this.linked.querySelectorAll('button')) {
       button.onclick = () => {
@@ -51,7 +81,8 @@ export class HandoverView {
     this.generate.onclick = () => {
       this.generating = ++this.sequence;
       this.el('handover-error').textContent = '';
-      this.request('generate', { ...this.selection(), requestId: this.generating, modelId: this.model.id });
+      this.request('generate', { ...this.selection(), requestId: this.generating,
+        provider: this.provider.value, modelId: this.model.id, effort: this.effort() });
       this.update();
     };
     this.attach.onclick = () => {
@@ -69,13 +100,61 @@ export class HandoverView {
     this.post({ type: 'handover', mode: this.mode, action, ...fields });
   }
 
-  render(mode, model, busy, submitting) {
-    if (mode !== this.mode) this.linked.open = false;
-    const modelChanged = this.model?.id !== model?.id;
-    this.mode = mode;
+  setAccount({ modelOptions = [], chatModel, appleSupported }) {
+    this.provider.querySelector('[value="apple"]').hidden = !appleSupported && this.provider.value !== 'apple';
+    this.chatId = chatModel?.id;
+    if (JSON.stringify(this.accountModels) === JSON.stringify(modelOptions)) return;
+    this.accountModels = modelOptions;
+    if (this.preview && this.provider.value === 'chatgpt') this.loadModels();
+  }
+
+  loadModels() {
+    this.loading = undefined;
+    if (this.provider.value === 'chatgpt') {
+      this.showModels(this.accountModels);
+    } else {
+      this.loading = ++this.sequence;
+      this.showModels([]);
+      this.request('briefModels', { token: this.preview.token, requestId: this.loading, provider: this.provider.value });
+    }
+  }
+
+  showModels(models) {
+    this.models = models;
+    this.modelPicker.replaceChildren(...models.map(({ id, name }) => new Option(name, id)));
+    const provider = this.provider.value;
+    const preferred = this.preferences[provider]?.id ?? (provider === 'chatgpt' ? this.chatId : '');
+    this.selectModel(models.find(model => model.id === preferred) ?? models[0]);
+  }
+
+  selectModel(model) {
+    if (this.generating) this.stopGeneration();
+    this.el('handover-error').textContent = '';
     this.model = model;
-    if (!model && this.generating) this.stopGeneration();
-    if (modelChanged && this.preview) this.update();
+    this.modelPicker.value = model?.id ?? '';
+    const saved = this.preferences[this.provider.value];
+    const efforts = model?.efforts ?? [];
+    this.effortPicker.replaceChildren(new Option('Model default', ''), ...efforts.map(value => {
+      const label = typeof value === 'boolean' ? (value ? 'Thinking on' : 'Thinking off') : effortLabels[value] ?? value;
+      return new Option(label, String(value));
+    }));
+    if (saved && saved.id === model?.id) this.effortPicker.selectedIndex = efforts.indexOf(saved.effort) + 1;
+    this.effortPicker.disabled = !efforts.length;
+    this.update();
+  }
+
+  effort() {
+    return this.model?.efforts?.[this.effortPicker.selectedIndex - 1] ?? '';
+  }
+
+  saveSettings() {
+    this.preferences[this.provider.value] = { id: this.model.id, effort: this.effort() };
+    this.persist();
+  }
+
+  render(mode, busy, submitting) {
+    if (mode !== this.mode) this.linked.open = false;
+    this.mode = mode;
     const link = this.links[mode];
     this.linked.hidden = !link;
     if (link) {
@@ -168,6 +247,7 @@ export class HandoverView {
     this.attach.textContent = 'Continue';
     this.show('Continue in ' + name(data.dest), true, true);
     this.selectDestination();
+    this.loadModels();
     this.brief.value = data.retry?.format === 'brief' ? data.retry.text : '';
     this.update();
   }
@@ -217,11 +297,8 @@ export class HandoverView {
   }
 
   update() {
-    const limit = this.preview?.briefLimit ?? 6000;
-    const validBrief = !!this.brief.value.trim() && this.brief.value.length <= limit;
-    const count = this.el('brief-count');
-    count.textContent = this.brief.value.length + ' / ' + limit.toLocaleString('en-AU') + ' characters';
-    count.dataset.invalid = this.brief.value.length > limit;
+    const validBrief = !!this.brief.value.trim();
+    this.el('brief-count').textContent = sizeLabel(this.brief.value.length);
     this.attach.disabled = !validBrief;
     if (!this.preview) return;
     const useBrief = this.format.value === 'brief';
@@ -234,9 +311,7 @@ export class HandoverView {
       for (const item of this.preview.items) {
         if (indices.has(item.index)) length += item.text.length;
       }
-      const tokens = Math.ceil(length / 4);
-      info.textContent = indices.size + ' selected · ' + length.toLocaleString('en-AU') +
-        ' characters · roughly ' + tokens.toLocaleString('en-AU') + ' tokens';
+      info.textContent = indices.size + ' selected · ' + sizeLabel(length);
       if (length >= largeSelectionChars) {
         info.textContent += useBrief
           ? '. This selection may exceed the model’s context window when generating a brief. You can write your own brief.'
@@ -247,13 +322,22 @@ export class HandoverView {
     }
     info.dataset.invalid = !valid;
     this.el('generation').hidden = this.el('brief-field').hidden = !useBrief;
-    this.el('connect-brief').hidden = !!this.model;
+    const cloud = this.provider.value === 'chatgpt';
+    const apple = this.provider.value === 'apple';
+    this.el('connect-brief').hidden = !cloud || !!this.model;
+    this.el('refresh-brief').hidden = cloud || !!this.loading;
+    this.el('brief-model-field').hidden = !this.model || apple;
+    this.el('brief-effort-field').hidden = !this.model;
     this.generate.hidden = !this.model;
-    this.el('generation-info').textContent = this.model
-      ? 'Generating sends the selected text to ChatGPT (' + this.model.name + '). Changing the selection clears your brief.'
-      : 'Connect to ChatGPT to generate a brief, write one here or choose original messages.';
+    const infoText = this.el('generation-info');
+    if (this.loading) infoText.textContent = 'Checking local models…';
+    else if (!this.model) infoText.textContent = cloud ? 'Connect to ChatGPT or choose a local provider.'
+      : apple ? 'Apple Foundation Models is unavailable on this Mac.'
+      : 'No local models found. Start Ollama and refresh the list.';
+    else infoText.textContent = (cloud ? 'Generating sends the selected text to ChatGPT.'
+      : 'This model generates the brief locally.') + ' Changing the selected exchanges clears your brief.';
     this.generate.disabled = !valid || !this.model || !!this.generating;
-    this.generate.textContent = this.generating ? 'Generating…' : 'Generate brief with ChatGPT';
+    this.generate.textContent = this.generating ? 'Generating…' : cloud ? 'Generate brief with ChatGPT' : 'Generate brief locally';
     this.brief.readOnly = !!this.generating;
     this.attach.disabled = !valid || (useBrief && (!validBrief || !!this.generating)) ||
       (!this.el('replace-link').hidden && !this.replace.checked);
@@ -272,6 +356,11 @@ export class HandoverView {
         }
         break;
       case 'handoverPreview': this.start(data); break;
+      case 'handoverModels':
+        if (data.token !== this.preview?.token || data.requestId !== this.loading || data.provider !== this.provider.value) return;
+        this.loading = undefined;
+        this.showModels(data.models);
+        break;
       case 'handoverBrief':
         if (data.token !== this.preview?.token || data.requestId !== this.generating) return;
         this.generating = undefined;

@@ -151,9 +151,19 @@
         </select>
       </label>
       <div id="generation">
-        <p id="generation-info"></p>
+        <label class="model-field">Brief provider
+          <select id="brief-provider">
+            <option value="chatgpt">ChatGPT</option>
+            <option value="ollama">Ollama (local)</option>
+            <option value="apple">Apple Foundation Models (local)</option>
+          </select>
+        </label>
+        <label class="model-field" id="brief-model-field">Brief model<select id="brief-model"></select></label>
+        <label class="model-field" id="brief-effort-field">Brief effort<select id="brief-effort"></select></label>
+        <p id="generation-info" role="status"></p>
         <button id="connect-brief" hidden>Connect to ChatGPT</button>
-        <button id="generate-brief">Generate brief with ChatGPT</button>
+        <button id="refresh-brief" hidden>Refresh local models</button>
+        <button id="generate-brief">Generate brief</button>
       </div>
     </section>
     <label id="brief-field" class="model-field">Project brief

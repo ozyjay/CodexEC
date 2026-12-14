@@ -33,7 +33,7 @@ Checks start on demand. **Automatically** checks drafts after a pause and saves 
 2. Expand **Effort Check · Local**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
 3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. CodexEC remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
 
-The local model assesses drafts in both modes. Chat replies, generated briefs and Codex tasks still use their usual connections. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
+The local model assesses drafts in both modes. Chat replies, brief generation and Codex tasks have separate model settings. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
 
 ### Rules and ChatGPT
 
@@ -64,7 +64,7 @@ Active replies can run beyond two minutes. Chat stops waiting after two minutes 
 The **Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
 
 1. Review the destination and expand exchanges to read them locally. The most recent eight new exchanges are preselected. You can include earlier ones or deselect any you want to omit. The preview shows the character count and a rough token estimate. Large selections trigger a warning. You can still continue, though the model may reject a request that exceeds its context window.
-2. Choose **Original messages** or write an **Editable brief**. **Generate brief with ChatGPT** sends the selected text to the Chat reply model. Review and edit the result before continuing.
+2. Choose **Original messages** or write an **Editable brief**. To generate a brief, choose **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Select a model and its thinking effort where available. Local generation works without ChatGPT sign-in and never switches to ChatGPT automatically. Review the result before continuing. You can edit past the 6,000-character target.
 3. Choose **Continue**. The context appears above your draft. You can inspect it, edit a brief or remove the attachment. ChatGPT Effort Check includes attached context and may run automatically if you enabled automatic checks.
 4. Enter a request such as “Implement the agreed design” and select **Send**. The first successful reply links the conversations. Expand the context on a saved turn to see what was shared.
 

@@ -407,7 +407,6 @@ test('handover preview, generation, editing, removal and switching invalidate st
     type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
     options: [{ label: 'Here', value: 'current', position: 1 }],
     items: Array.from({ length: 11 }, (_, index) => ({ index, text: 'User\nDraft ' + index })),
-    briefLimit: 6000,
   };
   preview.items.at(-1).text += '\n' + 'x'.repeat(300_000);
   receive(preview);
@@ -436,6 +435,10 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(generate.modelId, astra.id);
   assert.deepEqual(generate.indices, [3, 4, 5, 6, 7, 8, 9, 10]);
   receive({ type: 'handoverBrief', token: 'token', requestId: generate.requestId, brief: 'Generated' });
+  element('brief').value = 'a'.repeat(8000);
+  element('brief').oninput();
+  assert.match(element('brief-count').textContent, /8,000 characters · roughly 2,000 tokens/);
+  assert.equal(element('attach-context').disabled, false);
   element('brief').value = 'Edited';
   element('attach-context').click();
   assert.equal(messages.at(-1).brief, 'Edited');
@@ -490,4 +493,54 @@ test('Continue uses the current Chat effort and leaves the next draft alone', as
   receive({ ...state, continuationId: undefined });
   assert.equal(button.hidden, true);
   assert.equal(element('draft').value, 'Next question');
+});
+
+test('brief settings stay separate from replies and discard stale generation and discovery results', async t => {
+  const { messages, receive, element, change, astra, sol, mini, state } = await openSidebar(t);
+  const panel = element('handover');
+  panel.showModal = () => { panel.open = true; };
+  receive({ type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'preview',
+    options: [{ label: 'Here', value: 'current', position: 0 }],
+    items: [{ index: 0, text: 'User\nDesign' }] });
+  const model = element('brief-model');
+  const effort = element('brief-effort');
+  const provider = element('brief-provider');
+  const generate = element('generate-brief');
+  const brief = element('brief');
+  assert.equal(model.value, astra.id);
+  change(model, mini.id);
+  assert.deepEqual([...effort.options].map(o => o.value), ['', 'low']);
+  change(model, sol.id);
+  change(effort, 'high');
+  brief.value = 'Keep my edits';
+  generate.click();
+  const first = messages.at(-1);
+  assert.equal(first.provider, 'chatgpt');
+  assert.equal(first.modelId, sol.id);
+  assert.equal(first.effort, 'high');
+  assert.equal(element('chat-model').value, astra.id);
+  assert.equal(element('assessment-model').value, astra.id);
+  change(effort, 'medium');
+  assert.equal(messages.at(-1).action, 'cancelBrief');
+  receive({ type: 'handoverBrief', token: first.token, requestId: first.requestId, brief: 'Late' });
+  assert.equal(brief.value, 'Keep my edits');
+  change(provider, 'ollama');
+  const local = messages.at(-1);
+  assert.equal(local.action, 'briefModels');
+  assert.equal(local.indices, undefined);
+  const result = { ...local, type: 'handoverModels', models: [{ id: 'tiny', name: 'Tiny', efforts: [false, true] }] };
+  change(provider, 'chatgpt');
+  receive(result);
+  assert.equal(model.value, sol.id);
+  assert.equal(effort.value, 'medium');
+  receive({ ...state, modelOptions: [], chatModel: null });
+  assert.equal(generate.hidden, true);
+  change(provider, 'ollama');
+  receive({ ...result, requestId: messages.at(-1).requestId });
+  change(effort, 'false');
+  generate.click();
+  assert.equal(messages.at(-1).provider, 'ollama');
+  assert.equal(messages.at(-1).effort, false);
+  assert.equal(messages.at(-1).modelId, 'tiny');
+  assert.equal(brief.value, 'Keep my edits');
 });

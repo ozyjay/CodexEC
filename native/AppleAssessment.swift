@@ -40,6 +40,11 @@ struct AppleAssessment {
         guard let instructions = readLine(), let prompt = readLine() else { return }
         do {
             let session = LanguageModelSession(model: model, instructions: instructions)
+            if CommandLine.arguments.contains("--brief") {
+                let response = try await session.respond(to: prompt)
+                FileHandle.standardOutput.write(try JSONEncoder().encode(response.content))
+                return
+            }
             let response = try await session.respond(
                 to: prompt, generating: Assessment.self,
                 options: GenerationOptions(samplingMode: .greedy)

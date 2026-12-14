@@ -150,6 +150,7 @@ let renderedMode;
 let renderedConversation;
 
 const handover = new HandoverView({
+  preferences: saved.briefSettings, persist,
   post: message => vscode.postMessage(message),
   switchMode(nextMode, draft) {
     if (draft && !composer.draft.trim()) {
@@ -177,7 +178,7 @@ composer.edit(draftField.value);
 renderConversation();
 
 function render() {
-  handover.render(composer.mode, assessment.chatModel, chat.busy || codex.busy, !!pendingSubmission);
+  handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
@@ -288,6 +289,7 @@ function persist() {
   vscode.setState({
     mode: composer.mode,
     draft: composer.draft,
+    briefSettings: handover.preferences,
     conversations: { chat: legacyChatEntries },
   });
 }
@@ -531,6 +533,7 @@ window.addEventListener('message', ({ data }) => {
     chatModelSelect.value = data.chatModel?.id ?? '';
     const chatModelChanged = JSON.stringify(data.chatModel) !== JSON.stringify(assessment.chatModel);
     if (!chatModelChanged) data.chatModel = assessment.chatModel;
+    handover.setAccount(data);
     assessment = data;
     if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {

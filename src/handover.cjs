@@ -1,8 +1,8 @@
 const { randomUUID } = require('node:crypto');
+const { localModels, generateBrief } = require('./brief.cjs');
 
 const opposite = { chat: 'codex', codex: 'chat' };
 const key = 'conversationLinks';
-const briefLimit = 6000;
 
 function requireValid(condition, message = 'Conversation changed. Review the context again.') {
   if (!condition) throw new Error(message);
@@ -156,7 +156,7 @@ class Handover {
     const token = randomUUID();
     this.preview = { token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post({ type: 'handoverPreview', token, source, dest, items, options, retry, briefLimit });
+    this.post({ type: 'handoverPreview', token, source, dest, items, options, retry });
   }
 
   selection(message) {
@@ -172,19 +172,30 @@ class Handover {
     return { ...preview, option, text, items };
   }
 
+  async listBriefModels({ token, provider, requestId }) {
+    const preview = this.preview;
+    requireValid(preview && preview.token === token && ['apple', 'ollama'].includes(provider));
+    const local = { provider, models: [] };
+    preview.local = local;
+    local.models = await localModels(provider).catch(() => []);
+    if (this.preview?.local === local) {
+      this.post({ type: 'handoverModels', token, provider, requestId, models: local.models });
+    }
+  }
+
   async generate(message, connection) {
-    const { text, token } = this.selection(message);
-    requireValid(connection.chatModel?.id && connection.chatModel.id === message.modelId,
-      'Connect to ChatGPT and check the reply model first.');
+    const { text, token, local } = this.selection(message);
     this.generation?.abort();
     const controller = new AbortController();
+    controller.provider = message.provider;
     this.generation = controller;
     try {
-      const brief = await connection.brief(text, controller.signal);
+      const brief = await generateBrief(connection, local, message, text, controller.signal);
       if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId, brief });
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId,
-        error: 'Could not generate a brief. Try again or use original messages.' });
+        error: error.code === 'context' ? 'Select fewer exchanges to fit the Apple model’s context window.'
+          : 'Could not generate a brief. Try again or use original messages.' });
     } finally {
       if (this.generation === controller) this.generation = undefined;
     }
@@ -195,8 +206,7 @@ class Handover {
     requireValid(!option.replace || message.replace === true, 'Confirm link replacement first.');
     const brief = message.format === 'brief';
     requireValid(brief || message.format === 'original');
-    if (brief) requireValid(typeof message.brief === 'string' && message.brief.trim() && message.brief.length <= briefLimit,
-      'Enter a brief of up to 6,000 characters.');
+    if (brief) requireValid(typeof message.brief === 'string' && message.brief.trim(), 'Enter a brief.');
     const store = this.stores[dest];
     if (option.value === 'linked') {
       const record = store.open(option.id);
@@ -242,11 +252,11 @@ class Handover {
       if (action === 'cancelBrief') return this.generation?.abort();
       if (action === 'edit') {
         const a = this.attachment(mode, message.id);
-        requireValid(a?.format === 'brief' && typeof message.brief === 'string' &&
-          message.brief.trim() && message.brief.length <= briefLimit);
+        requireValid(a?.format === 'brief' && typeof message.brief === 'string' && message.brief.trim());
         this.pending = { ...a, id: randomUUID(), text: message.brief };
         return this.post({ type: 'handoverAttached', mode, attachment: this.pending });
       }
+      if (action === 'briefModels') return await this.listBriefModels(message);
       if (action === 'generate') return await this.generate(message, connection);
       if (action === 'attach') return this.attach(message);
       if (['continue', 'retry'].includes(action)) return this.review(mode, action, message.index);

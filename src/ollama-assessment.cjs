@@ -40,12 +40,39 @@ const format = {
   additionalProperties: false,
 };
 
-async function assessWithOllama(model, input, signal) {
-  // Recheck the tag before every draft in case it now points to a cloud model.
+async function localInfo(model, signal) {
+  // Recheck the tag before sending any text in case it now points to a cloud model.
   const info = await request('show', signal, { model });
   if (!isLocal(info) || !info.capabilities?.includes('completion')) {
     throw new Error('Choose a local completion model.');
   }
+  return info;
+}
+
+async function describeLocalModel(model, signal) {
+  const info = await localInfo(model, signal);
+  const values = info.thinking?.values ?? [];
+  const efforts = values.filter(value => typeof value === 'boolean' || (typeof value === 'string' && value));
+  return { id: model, name: model, efforts: efforts.some(Boolean) ? efforts : [] };
+}
+
+async function briefWithOllama(model, instructions, text, effort, signal) {
+  const current = await describeLocalModel(model, signal);
+  if (effort !== '' && !current.efforts.includes(effort)) throw new Error('Unsupported thinking level.');
+  const response = await request('chat', signal, {
+    model, stream: false,
+    ...(effort !== '' && { think: effort }),
+    messages: [{ role: 'system', content: instructions }, { role: 'user', content: text }],
+  });
+  const brief = response.message?.content;
+  if (!response.done || response.done_reason === 'length' || typeof brief !== 'string' || !brief.trim()) {
+    throw new Error('Incomplete Ollama brief.');
+  }
+  return brief;
+}
+
+async function assessWithOllama(model, input, signal) {
+  const info = await localInfo(model, signal);
   const response = await request('chat', signal, {
     model,
     stream: false,
@@ -69,4 +96,4 @@ async function assessWithOllama(model, input, signal) {
   };
 }
 
-module.exports = { listLocalModels, assessWithOllama };
+module.exports = { listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };

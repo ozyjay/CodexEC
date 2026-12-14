@@ -20,16 +20,16 @@ const instructions = [
   'Describe concrete steps to reach the outcome in work. Explain the effort in reason. Leave unused fields empty.',
 ].join(' ');
 
-function runHelper(input, signal) {
+function runHelper(input, signal, briefInstructions) {
   return new Promise((resolve, reject) => {
-    const child = execFile(executable, input ? [] : ['--check'], {
-      signal, timeout: input ? 40000 : 5000, maxBuffer: 65536,
+    const child = execFile(executable, briefInstructions ? ['--brief'] : input ? [] : ['--check'], {
+      signal, timeout: briefInstructions ? 180000 : input ? 40000 : 5000, maxBuffer: 1024 * 1024,
     }, (error, stdout) => {
       if (error) reject(error);
       else resolve(stdout.trim());
     });
     child.stdin.on('error', reject);
-    child.stdin.end(input ? instructions + '\n' + JSON.stringify(input) + '\n' : '');
+    child.stdin.end(input ? (briefInstructions ?? instructions) + '\n' + JSON.stringify(input) + '\n' : '');
   });
 }
 
@@ -53,4 +53,13 @@ async function assess(input, signal) {
   };
 }
 
-module.exports = { supported, model, availability, assess };
+async function brief(prompt, text, signal) {
+  const output = await runHelper({ transcript: text }, signal,
+    prompt + ' Start with “The user requested” and state the specific change or question. Refer to the assistant in third person.');
+  if (!output.startsWith('"')) throw Object.assign(new Error('Apple brief failed.'), { code: output });
+  const result = JSON.parse(output);
+  if (!result.trim()) throw new Error('Empty Apple brief.');
+  return result;
+}
+
+module.exports = { supported, model, availability, assess, brief };

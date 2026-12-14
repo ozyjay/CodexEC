@@ -553,6 +553,7 @@ select {
   overflow-wrap: anywhere;
 }
 #handover::backdrop { background: rgb(0 0 0 / 42%); }
+#handover .model-field { grid-template-columns: minmax(0, 1fr); }
 #handover h2 { font-size: 1.12em; margin: 0 0 10px; }
 #handover h3 { font-size: 1em; margin: 14px 0 6px; }
 #handover p, #linked p { margin: 7px 0; }

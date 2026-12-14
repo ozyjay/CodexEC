@@ -139,8 +139,8 @@ test('large selections reach brief generation and original attachments intact', 
   const selection = f.select('chat');
   const expected = 'User\na\n\nAssistant\nb\n\nUser\nc\n\nAssistant\n' + reply;
   let received;
-  await f.service.generate({ ...selection, modelId: 'selected' }, {
-    chatModel: { id: 'selected' },
+  await f.service.generate({ ...selection, provider: 'chatgpt', modelId: 'selected', effort: '' }, {
+    models: [{ id: 'selected', efforts: [] }],
     async brief(text) { received = text; return 'Summary'; },
   });
   assert.equal(received, expected);
@@ -152,12 +152,13 @@ test('invalid selections, obsolete previews and stale or removed attachment IDs 
   const f = fixture();
   const selection = f.select('chat');
   assert.throws(() => f.service.attach({ ...selection, indices: [1] }), /changed/);
-  assert.throws(() => f.service.attach({ ...selection, format: 'brief', brief: 'a'.repeat(6001) }), /6,000/);
-  f.service.attach({ ...selection, format: 'brief', brief: 'First' });
+  assert.throws(() => f.service.attach({ ...selection, format: 'brief', brief: '   ' }), /Enter a brief/);
+  f.service.attach({ ...selection, format: 'brief', brief: 'a'.repeat(9000) });
+  assert.equal(f.service.pending.text.length, 9000);
   const id = f.service.pending.id;
-  await f.service.handle({ mode: 'codex', action: 'edit', id, brief: 'Updated' });
+  await f.service.handle({ mode: 'codex', action: 'edit', id, brief: 'Updated'.repeat(1000) });
   assert.equal(f.service.attachment('codex', id), undefined);
-  assert.equal(f.service.pending.text, 'Updated');
+  assert.equal(f.service.pending.text, 'Updated'.repeat(1000));
   const edited = f.service.pending.id;
   f.service.changed();
   assert.equal(f.messages.at(-1).stale, true);
@@ -169,7 +170,7 @@ test('invalid selections, obsolete previews and stale or removed attachment IDs 
 test('generation is explicit, selected only and ignores a late result after cancellation', async () => {
   const f = fixture();
   let resolve, signal;
-  const connection = { chatModel: { id: 'selected' }, brief(text, abortSignal) {
+  const connection = { models: [{ id: 'selected', efforts: [] }], brief(text, abortSignal) {
     assert.match(text, /SQLite/);
     assert.doesNotMatch(text, /ledger/);
     signal = abortSignal;
@@ -177,7 +178,7 @@ test('generation is explicit, selected only and ignores a late result after canc
   } };
   const selection = f.select('chat');
   assert.equal(signal, undefined);
-  const generating = f.service.generate({ ...selection, indices: [2], modelId: 'selected' }, connection);
+  const generating = f.service.generate({ ...selection, indices: [2], provider: 'chatgpt', modelId: 'selected', effort: '' }, connection);
   f.service.clear();
   assert.equal(signal.aborted, true);
   resolve('Stale');
@@ -189,23 +190,33 @@ test('ChatGPT brief and assessment use distinct requests with explicit handover 
   const connection = new ChatGptConnection({}, () => {});
   const requests = [];
   connection.chatModel = { id: 'reply' };
+  connection.models = [{ id: 'writer', efforts: ['high'] }];
   connection.model = { id: 'checker' };
   connection.assessmentEnabled = true;
   connection.withClient = (signal, timeout, run) => run({ responses: {
     async *create(params) {
       requests.push(params);
-      const text = params.model === 'reply' ? 'A brief' : '{"kind":"none"}';
+      const text = params.model === 'writer' ? 'A brief' : '{"kind":"none"}';
       yield { type: 'response.completed', response: {
         model: params.model, output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
       } };
     },
   } }, signal);
   const signal = new AbortController().signal;
-  const text = await connection.brief('Chosen exchange', signal);
+  const f = fixture();
+  const request = { ...f.select('chat'), provider: 'chatgpt', modelId: 'writer', effort: 'high' };
+  await f.service.generate({ ...request, effort: 'low' }, connection);
+  await f.service.generate({ ...request, modelId: 'missing' }, connection);
+  assert.equal(requests.length, 0);
+  await f.service.generate(request, connection);
+  const text = f.messages.at(-1).brief;
+  assert.equal(text, 'A brief');
+  assert.equal(connection.chatModel.id, 'reply');
+  assert.deepEqual(requests[0].reasoning, { effort: 'high' });
   const handover = { source: 'chat', text };
   const result = await connection.assess({ mode: 'codex', draft: 'Build it', handover, allowedEfforts: ['low'] }, signal);
   assert.equal(result.contextSource, 'chat');
-  assert.deepEqual(requests.map(r => r.model), ['reply', 'checker']);
+  assert.deepEqual(requests.map(r => r.model), ['writer', 'checker']);
   assert.ok(requests.every(r => r.store === false && !r.tools));
   assert.deepEqual(JSON.parse(requests[1].input[0].content).handover, handover);
 });
@@ -244,4 +255,34 @@ test('source or destination revision changes block stale selection and submissio
   f.codex.conversationRevision++;
   assert.equal(f.send('codex', 'Stale'), false);
   assert.equal(f.codex.entries.length, 0);
+});
+
+test('local briefs require an advertised model and recheck locality and thinking controls before generation', async t => {
+  const f = fixture();
+  const selection = f.select('chat');
+  const connection = { models: [], brief: assert.fail };
+  const calls = [];
+  let remote = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.ok(url.startsWith('http://127.0.0.1:11434/api/'));
+    if (url.endsWith('/tags')) return Response.json({ models: [{ name: 'small', size: 100 }] });
+    if (url.endsWith('/show')) return Response.json({
+      capabilities: ['completion'], thinking: { values: [false, 'high'] }, remote_host: remote ? 'cloud' : '',
+    });
+    calls.push(JSON.parse(options.body));
+    return Response.json({ done: true, message: { content: 'Local summary' } });
+  });
+  const request = { ...selection, provider: 'ollama', requestId: 1, modelId: 'small', effort: false };
+  await f.service.listBriefModels(request);
+  assert.deepEqual(f.messages.at(-1).models[0].efforts, [false, 'high']);
+  await f.service.generate(request, connection);
+  assert.equal(f.messages.at(-1).brief, 'Local summary');
+  assert.equal(calls[0].think, false);
+  assert.match(calls[0].messages[1].content, /SQLite/);
+  await f.service.generate({ ...request, effort: 'medium' }, connection);
+  await f.service.generate({ ...request, modelId: 'unknown' }, connection);
+  remote = true;
+  await f.service.generate(request, connection);
+  assert.equal(calls.length, 1);
+  assert.ok(f.messages.at(-1).error);
 });
