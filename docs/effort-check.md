@@ -19,7 +19,7 @@ Attaching, editing or removing context invalidates earlier advice. ChatGPT Effor
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
-The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. CodexEC remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
+The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. ThinkDial remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.
 
 ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
 
@@ -41,7 +41,7 @@ Model checks skip drafts over 32,000 characters. The composer explains the limit
 
 Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. A rejected submission leaves the draft and effort intact.
 
-For debugging, choose **CodexEC** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
+For debugging, choose **ThinkDial** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
 
 ## Examples
 

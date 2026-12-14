@@ -1,6 +1,6 @@
 {
-  "name": "codexec",
-  "displayName": "CodexEC",
+  "name": "thinkdial",
+  "displayName": "ThinkDial",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
   "version": "0.1.5",
   "publisher": "crunchycodes",
@@ -24,9 +24,9 @@
   "main": "./src/extension.cjs",
   "contributes": {
     "configuration": {
-      "title": "CodexEC",
+      "title": "ThinkDial",
       "properties": {
-        "codexec.codexPath": {
+        "thinkdial.codexPath": {
           "type": "string",
           "default": "",
           "scope": "machine",
@@ -37,17 +37,17 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "codexec",
-          "title": "CodexEC",
+          "id": "thinkdial",
+          "title": "ThinkDial",
           "icon": "media/activity.png"
         }
       ]
     },
     "views": {
-      "codexec": [
+      "thinkdial": [
         {
           "type": "webview",
-          "id": "codexec.conversation",
+          "id": "thinkdial.conversation",
           "name": "Conversation",
           "icon": "media/activity.png"
         }
@@ -55,34 +55,34 @@
     },
     "commands": [
       {
-        "command": "codexec.privacy",
+        "command": "thinkdial.privacy",
         "title": "Open Privacy Notice",
-        "category": "CodexEC"
+        "category": "ThinkDial"
       },
       {
-        "command": "codexec.signOut",
+        "command": "thinkdial.signOut",
         "title": "Sign Out of ChatGPT",
-        "category": "CodexEC"
+        "category": "ThinkDial"
       },
       {
-        "command": "codexec.clearHistory",
+        "command": "thinkdial.clearHistory",
         "title": "Clear Workspace Conversation History",
-        "category": "CodexEC"
+        "category": "ThinkDial"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "codexec.privacy",
-          "when": "view == codexec.conversation"
+          "command": "thinkdial.privacy",
+          "when": "view == thinkdial.conversation"
         },
         {
-          "command": "codexec.signOut",
-          "when": "view == codexec.conversation"
+          "command": "thinkdial.signOut",
+          "when": "view == thinkdial.conversation"
         },
         {
-          "command": "codexec.clearHistory",
-          "when": "view == codexec.conversation"
+          "command": "thinkdial.clearHistory",
+          "when": "view == thinkdial.conversation"
         }
       ]
     }
@@ -112,10 +112,10 @@
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ozyjay/CodexEC.git"
+    "url": "https://github.com/ozyjay/ThinkDial.git"
   },
   "bugs": {
-    "url": "https://github.com/ozyjay/CodexEC/issues"
+    "url": "https://github.com/ozyjay/ThinkDial/issues"
   },
   "keywords": [
     "codex",

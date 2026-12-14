@@ -1,6 +1,6 @@
 # Technical direction
 
-CodexEC is a desktop VS Code extension with a shared chat view for general conversation and workspace agent work. The proposed first slice covers one local workspace, a Chat/Codex switch, a new conversation, streamed replies, a thinking effort selector and the compact Effort Check interaction.
+ThinkDial is a desktop VS Code extension with a shared chat view for general conversation and workspace agent work. The proposed first slice covers one local workspace, a Chat/Codex switch, a new conversation, streamed replies, a thinking effort selector and the compact Effort Check interaction.
 
 ## VS Code and Codex
 
@@ -39,7 +39,7 @@ Treat assessment as separate from a user-sent turn. Its inputs are the current d
 
 Debounce automatic assessment. On-demand assessment runs when the user presses **Check draft**. Tie each result to the draft, mode, model, trigger and completed history that produced it. Streaming updates leave that history snapshot intact until the turn completes. A send action takes the committed selector value independently of assessment.
 
-Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. CodexEC saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API for contextual draft assessment. Assessments have no tools and use `store: false`. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+Local rules run by default. In each extension host, the user can enable ChatGPT assessment through Sign in with ChatGPT. ThinkDial saves the OAuth connection in VS Code SecretStorage. The extension host lists models for that account and uses the Responses API for contextual draft assessment. Assessments have no tools and use `store: false`. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
 ### Checker model and recommendation rubric
 
@@ -53,4 +53,4 @@ Pass the active target model's supported levels to assessment and validate the r
 
 The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. An explicit machine-level absolute path takes precedence over the official extension’s bundled CLI, PATH and common installation directories. The client handles command and file approval requests. Other server requests receive a method unavailable error.
 
-CodexEC asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.
+ThinkDial asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.

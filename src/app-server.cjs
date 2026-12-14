@@ -38,7 +38,7 @@ class AppServer {
 
   async initialise(version) {
     await this.request('initialize', {
-      clientInfo: { name: 'codexec', title: 'CodexEC', version },
+      clientInfo: { name: 'thinkdial', title: 'ThinkDial', version },
       capabilities: null,
     });
     this.write({ method: 'initialized' });
@@ -65,10 +65,10 @@ class AppServer {
     try {
       const result = await onRequest(method, params);
       this.write(result === undefined
-        ? { id, error: { code: -32601, message: 'Request unsupported by CodexEC.' } }
+        ? { id, error: { code: -32601, message: 'Request unsupported by ThinkDial.' } }
         : { id, result });
     } catch {
-      this.write({ id, error: { code: -32603, message: 'Could not complete the CodexEC request.' } });
+      this.write({ id, error: { code: -32603, message: 'Could not complete the ThinkDial request.' } });
     }
   }
 

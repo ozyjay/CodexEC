@@ -44,7 +44,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
       }
       accepted = true;
       response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
-        .end('You can close this tab and return to CodexEC.');
+        .end('You can close this tab and return to ThinkDial.');
       resolve(url.searchParams);
     });
     server.listen(0, '127.0.0.1', () => {
@@ -62,7 +62,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
         code_challenge_method: 'S256',
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       });
-      if (!profile) url.searchParams.set('agent_name_hint', 'CodexEC');
+      if (!profile) url.searchParams.set('agent_name_hint', 'ThinkDial');
       if (profile?.idToken) url.searchParams.set('id_token_hint', profile.idToken);
       Promise.resolve().then(() => openExternal(url.toString())).then(opened => {
         if (!opened) reject(new Error('The browser did not open for ChatGPT sign-in.'));

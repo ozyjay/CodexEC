@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Renamed the extension to ThinkDial and changed its VS Code ID to `crunchycodes.thinkdial`. VS Code treats ThinkDial as a separate extension. Sign in again and set `thinkdial.codexPath` if you use a custom CLI path. Local CodexEC conversations and preferences stay with the previous extension.
+
 ## 0.1.5
 
 Continue the latest partial Chat reply after a failure or stop. Chat now waits up to two minutes between stream updates and logs the failure category without conversation text.

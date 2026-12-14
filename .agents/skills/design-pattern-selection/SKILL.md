@@ -7,6 +7,6 @@ Identify what varies today and what must remain stable. Trace actual callers and
 
 - Consider an Adapter when different providers can expose the same meaningful result. Preserve distinctions such as skipped, failed and completed without advice.
 - Consider a state machine when ordering makes transitions hard to reason about. Write the problematic event sequence first and check whether a single guard solves it.
-- Consider a Strategy when callers genuinely swap behaviours under one contract. In CodexEC, shared controls alone do not justify merging Chat history and Codex thread management.
+- Consider a Strategy when callers genuinely swap behaviours under one contract. In ThinkDial, shared controls alone do not justify merging Chat history and Codex thread management.
 
 Recommend the simplest option that handles the evidence. Explain its cost, what would justify revisiting it and how to verify the first incremental change. Keep analysis separate from permission to refactor.
