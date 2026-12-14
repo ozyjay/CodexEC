@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The new ThinkDial icon shows a dial inside a speech bubble in the Extensions view and Activity Bar.
+
 Renamed the extension to ThinkDial and changed its VS Code ID to `crunchycodes.thinkdial`. VS Code treats ThinkDial as a separate extension. Sign in again and set `thinkdial.codexPath` if you use a custom CLI path. Local CodexEC conversations and preferences stay with the previous extension.
 
 ## 0.1.5
