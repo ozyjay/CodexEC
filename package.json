@@ -2,7 +2,7 @@
   "name": "thinkdial",
   "displayName": "ThinkDial",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
-  "version": "0.1.5",
+  "version": "1.0.0",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",
   "private": true,
