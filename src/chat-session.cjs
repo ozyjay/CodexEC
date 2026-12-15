@@ -56,10 +56,10 @@ class ChatSession {
   continueReply({ continuationId, modelId, effort }) {
     if (!Number.isSafeInteger(continuationId) || continuationId !== this.continuationId ||
         modelId !== this.connection.chatModel?.id) return false;
-    return this.start(this.entries.at(-1), effort);
+    return this.start(this.entries.at(-1), effort, true);
   }
 
-  start(entry, effort) {
+  start(entry, effort, continuing = false) {
     const model = this.connection.chatModel;
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
@@ -69,7 +69,7 @@ class ChatSession {
       { role: 'assistant', content: entry.reply },
     ]);
     history.push({ role: 'user', content: turnText(entry) });
-    if (entry.reply) {
+    if (continuing) {
       history.push({ role: 'assistant', content: entry.reply }, {
         role: 'user',
         content: 'Continue your interrupted answer exactly where it stopped. Return only the remaining text, including any necessary leading whitespace. Do not repeat or introduce the continuation.',
@@ -81,13 +81,14 @@ class ChatSession {
     const controller = new AbortController();
     this.active = controller;
     this.attempt++;
-    this.onSave({ entries: this.entries });
+    const continuationRevision = continuing ? this.historyRevision : undefined;
+    this.onSave({ entries: this.entries }, continuationRevision);
     this.onChange();
-    void this.runTurn(entry, model, history, controller);
+    void this.runTurn(entry, model, history, controller, continuationRevision);
     return true;
   }
 
-  async runTurn(entry, model, history, controller) {
+  async runTurn(entry, model, history, controller, continuationRevision) {
     const { signal } = controller;
     const prefix = entry.reply;
     try {
@@ -110,7 +111,7 @@ class ChatSession {
       }
     } finally {
       this.active = undefined;
-      this.onSave({ entries: this.entries });
+      this.onSave({ entries: this.entries }, continuationRevision);
       this.onChange();
     }
   }

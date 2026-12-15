@@ -263,6 +263,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   change(replyModel, mini.id);
   assert.deepEqual(messages.at(-1), { type: 'chatModel', id: mini.id });
   receive({ ...switched, chatModel: mini });
+  receive({ type: 'chatModelSelected' });
   assert.equal(replyModel.value, mini.id);
   assert.equal(checker.value, sol.id);
   assert.equal(element('effort-details').hidden, true);
@@ -475,24 +476,77 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(messages.at(-1).draft, 'Implement it');
 });
 
-test('Continue uses the current Chat effort and leaves the next draft alone', async t => {
+test('Send and Continue wait for a Chat model change and use the new effort', async t => {
+  const { messages, receive, element, edit, change, state, mini } = await openSidebar(t, { chat: 'high' });
+  const replyModel = element('chat-model');
+  const send = element('send');
+  const continueReply = element('continue-reply');
+  const chip = element('effort-check');
+  receive({ type: 'chatState', busy: false, continuationId: 1,
+    entries: [{ draft: 'Original', reply: 'Partial', status: 'interrupted', effort: 'high' }] });
+  edit('Next question');
+  chip.click();
+  const check = messages.at(-1);
+  change(replyModel, mini.id);
+  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'chatModel', id: mini.id });
+
+  const messageCount = messages.length;
+  receive({ ...state });
+  assert.equal(replyModel.disabled, true);
+  assert.equal(send.disabled, true);
+  assert.equal(continueReply.disabled, true);
+  assert.equal(chip.disabled, true);
+  element('composer').dispatchEvent(new window.Event('submit'));
+  continueReply.click();
+  chip.click();
+  assert.equal(messages.length, messageCount);
+  edit('Updated next question');
+  receive({ ...state, chatModel: mini });
+  assert.equal(send.disabled, true);
+  receive({ type: 'chatModelSelected' });
+  receive({ type: 'assessmentResult', requestId: check.requestId, result: { advice: { effort: 'high' } } });
+  await Promise.resolve();
+  assert.equal(replyModel.disabled, false);
+  assert.equal(continueReply.disabled, false);
+  assert.equal(chip.textContent, 'Check draft');
+  assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
+  chip.click();
+  assert.equal(chip.textContent, 'Checking…');
+  send.click();
+  assert.deepEqual(messages.at(-1), {
+    type: 'chatSend', modelId: mini.id, requestId: messages.at(-1).requestId,
+    draft: 'Updated next question', effort: 'low',
+  });
+  edit('');
+});
+
+test('Continue uses the current Chat effort and leaves the next draft and attachment available', async t => {
   const { messages, receive, element, edit, astra } = await openSidebar(t, { chat: 'high' });
   const entries = [{ draft: 'Original', reply: 'Partial', status: 'interrupted', effort: 'low' }];
   const state = { type: 'chatState', entries, busy: false, continuationId: 1 };
   receive(state);
   edit('Next question');
+  element('handover').close = () => { element('handover').open = false; };
+  receive({ type: 'handoverAttached', mode: 'chat',
+    attachment: { id: 'edited', source: 'codex', format: 'brief', text: 'Edited brief' } });
+  assert.equal(element('attachment').hidden, false);
   const button = element('continue-reply');
   assert.equal(button.hidden, false);
   button.click();
   assert.deepEqual(messages.at(-1), {
     type: 'chatContinue', continuationId: 1, modelId: astra.id, effort: 'high',
   });
+  receive({ type: 'handoverState', chat: null, codex: null, stale: false });
   receive({ ...state, busy: true });
   assert.equal(button.hidden, true);
   assert.equal(element('stop').hidden, false);
+  receive({ type: 'handoverState', chat: null, codex: null, stale: false });
   receive({ ...state, continuationId: undefined });
   assert.equal(button.hidden, true);
   assert.equal(element('draft').value, 'Next question');
+  element('send').click();
+  assert.equal(messages.at(-1).attachmentId, 'edited');
 });
 
 test('brief settings stay separate from replies and discard stale generation and discovery results', async t => {

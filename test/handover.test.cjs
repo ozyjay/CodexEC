@@ -21,7 +21,7 @@ function fixture(values = new Map()) {
   const chat = new ChatSession({
     chatModel: model,
     async reply(model, history) { calls.push(history); return 'Review complete'; },
-  }, () => {}, record => service.save('chat', record));
+  }, () => {}, (record, continuationRevision) => service.save('chat', record, continuationRevision));
   const codex = new CodexSession({
     canUseWorkspace: () => true, onChange() {}, onSave: record => service.save('codex', record),
   });
@@ -50,6 +50,46 @@ function fixture(values = new Map()) {
   const send = (mode, draft) => service.send(mode, { draft, effort: 'low', attachmentId: service.pending?.id });
   return { values, service, stores, messages, calls, chat, codex, select, send };
 }
+
+test('continuing a partial Chat reply preserves the edited handover for the next send', async () => {
+  const f = fixture();
+  f.service.attach(f.select('chat'));
+  assert.ok(f.send('codex', 'Implement the design'));
+  await finish();
+  f.stores.chat.save({ entries: [...f.chat.entries, {
+    draft: 'Original question', reply: 'Partial answer.', status: 'interrupted',
+  }] });
+  f.chat.restoreConversation(f.stores.chat.current());
+  f.service.attach({ ...f.select('codex'), format: 'brief', brief: 'Original brief' });
+  await f.service.handle({
+    mode: 'chat', action: 'edit', id: f.service.pending.id, brief: 'Edited brief',
+  });
+  const attachment = f.service.pending;
+  const continueReply = () => f.chat.continueReply({
+    continuationId: f.chat.snapshot().continuationId, modelId: 'example', effort: 'low',
+  });
+  const reply = f.chat.connection.reply;
+  f.chat.connection.reply = async () => { throw new Error('Connection interrupted'); };
+  const firstSaveMessage = f.messages.length;
+  assert.ok(continueReply());
+  assert.equal(f.service.attachment('chat', attachment.id), attachment);
+  await finish();
+  assert.equal(f.chat.entries.at(-1).status, 'failed');
+  assert.equal(f.service.attachment('chat', attachment.id), attachment);
+
+  f.chat.connection.reply = reply;
+  assert.ok(continueReply());
+  await finish();
+  assert.equal(f.chat.entries.at(-1).status, 'completed');
+  assert.equal(f.service.attachment('chat', attachment.id), attachment);
+  assert.ok(f.messages.slice(firstSaveMessage).every(message => !message.stale));
+  assert.doesNotMatch(JSON.stringify(f.calls.at(-1)), /Edited brief/);
+  assert.ok(f.send('chat', 'Next question'));
+  await finish();
+  assert.match(f.calls.at(-1).at(-1).content, /Edited brief/);
+  assert.equal(f.stores.chat.current().entries.at(-1).attachment.text, 'Edited brief');
+  assert.equal(f.service.pending, undefined);
+});
 
 test('clearing history waits for idle sessions and removes linked records and pending context', async () => {
   const f = fixture();

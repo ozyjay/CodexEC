@@ -78,6 +78,7 @@ let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
 let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
 let pendingSubmission;
 let changingCodexModel = false;
+let changingChatModel = false;
 let nextRequestId = 0;
 let assessment = { enabled: false, connecting: false, modelId: '', chatModel: null, account: '', error: '' };
 const checks = new AssessmentController(message => vscode.postMessage(message), () => ++nextRequestId);
@@ -168,8 +169,11 @@ const handover = new HandoverView({
 const composer = new Composer({
   mode,
   model: disconnectedModel,
-  assess: (context, signal) => checks.assess(context, signal, composer.assessmentTrigger,
-    assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId),
+  assess: (context, signal) => {
+    if (context.mode === 'chat' && changingChatModel) return;
+    return checks.assess(context, signal, composer.assessmentTrigger,
+      assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
+  },
   onChange: render,
   trigger: assessmentTriggers.local,
 });
@@ -182,6 +186,7 @@ function render() {
   const isCodex = composer.mode === 'codex';
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
+  const changingModel = isCodex ? changingCodexModel : changingChatModel;
   for (const input of modeInputs) input.checked = input.value === composer.mode;
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
@@ -198,7 +203,7 @@ function render() {
     : 'Thinking effort';
   draftField.placeholder = isCodex ? 'Describe the workspace task…' : 'Ask a question or draft an idea…';
   send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission ||
-    (isCodex && changingCodexModel);
+    changingModel;
   send.hidden = session.busy;
   const sendLabel = isCodex ? 'Send to Codex' : 'Send to ChatGPT';
   send.title = sendLabel + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort';
@@ -211,7 +216,7 @@ function render() {
   newConversation.disabled = session.busy || !!pendingSubmission;
   conversationHistory.disabled = newConversation.disabled;
   continueReply.hidden = isCodex || session.busy || !Number.isSafeInteger(chat.continuationId);
-  continueReply.disabled = !model || !!pendingSubmission;
+  continueReply.disabled = !model || !!pendingSubmission || changingChatModel;
   continueReply.title = model
     ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort'
     : 'Connect to ChatGPT to continue';
@@ -241,7 +246,7 @@ function render() {
   chatConnect.hidden = !!assessment.chatModel;
   document.querySelector('#chat-usage').hidden = !assessment.chatModel;
   chatModelField.hidden = !assessment.chatModel;
-  chatModelSelect.disabled = chat.busy || !!pendingSubmission;
+  chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   renderAssessmentSource();
   starters.hidden = !!composer.draft.trim();
@@ -302,6 +307,7 @@ function renderAdvice() {
   const failure = checked ? assessmentMessages[checks.error] : '';
   const chipHadFocus = document.activeElement === chip;
   chip.hidden = (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
+  chip.disabled = composer.mode === 'chat' && changingChatModel;
   if (openAdvice && openAdvice !== advice) closeAdvice(false);
   let text = 'Check draft';
   let announcement = '';
@@ -540,6 +546,10 @@ window.addEventListener('message', ({ data }) => {
       const trigger = assessmentTriggers[checkSource()];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
+  } else if (data?.type === 'chatModelSelected' && changingChatModel) {
+    changingChatModel = false;
+    if (composer.mode === 'chat') composer.scheduleAssessment();
+    else render();
   } else if (data?.type === 'assessmentResult') {
     if (checks.receive(data) && data.error === 'usage') assessmentSource.parentElement.open = true;
   } else if (data?.type === 'codexState') {
@@ -645,7 +655,7 @@ composerForm.addEventListener('submit', event => {
   vscode.postMessage({
     type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
     ...(pendingSubmission.attachmentId && { attachmentId: pendingSubmission.attachmentId }),
-    ...(turn.mode === 'codex' ? { modelId: composer.model.id } : {}),
+    modelId: composer.model.id,
     requestId,
     draft: turn.draft,
     effort: turn.effort,
@@ -681,6 +691,7 @@ codexModelSelect.addEventListener('change', () => {
   vscode.postMessage({ type: 'codexModel', id: codexModelSelect.value });
 });
 chatModelSelect.addEventListener('change', () => {
+  changingChatModel = true;
   composer.scheduleAssessment();
   vscode.postMessage({ type: 'chatModel', id: chatModelSelect.value });
 });

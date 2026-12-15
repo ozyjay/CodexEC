@@ -148,7 +148,8 @@ function activate(context) {
     chatModelPreference: context.globalState.get(chatModelKey, ''),
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
-    record => handover.save('chat', record), reason => log.warn('Chat reply failed', { reason }));
+    (record, continuationRevision) => handover.save('chat', record, continuationRevision),
+    reason => log.warn('Chat reply failed', { reason }));
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   chat.restoreConversation(chatStore.current());
@@ -424,14 +425,16 @@ function activate(context) {
             } else {
               publishAssessment();
             }
+            void webview.postMessage({ type: 'chatModelSelected' });
             break;
           case 'codexSend':
           case 'chatSend': {
             if (typeof message.draft !== 'string' || !message.draft.trim() ||
                 typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
-            const target = message.type === 'chatSend' ? chat : session;
-            const accepted = (target === chat || message.modelId === session.model?.id) &&
-              handover.send(target === chat ? 'chat' : 'codex', message);
+            const isChat = message.type === 'chatSend';
+            const model = isChat ? assessment.chatModel : session.model;
+            const accepted = !!model && message.modelId === model.id &&
+              handover.send(isChat ? 'chat' : 'codex', message);
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;
           }

@@ -45,7 +45,7 @@ class Handover {
   }
 
   // Only the final save of the submitted turn advances a link.
-  save(mode, record) {
+  save(mode, record, continuationRevision) {
     const store = this.stores[mode];
     store.save(record);
     const entry = record.entries.at(-1);
@@ -62,7 +62,14 @@ class Handover {
       link.updatedAt = Date.now();
       this.write([...this.links.filter(item => item.chat !== link.chat && item.codex !== link.codex), link]);
     }
-    this.changed();
+    if (continuationRevision !== undefined &&
+        this.attachment(mode, this.pending?.id, this.revision(mode, continuationRevision))) {
+      // Keep the reviewed attachment bound to the destination after the partial turn completes.
+      this.pendingRevision = this.revision();
+      this.sync();
+    } else {
+      this.changed();
+    }
   }
 
   state(mode) {
@@ -109,10 +116,11 @@ class Handover {
     requireValid(!this.sessions.chat.active && !this.sessions.codex.active, 'Wait for both replies to finish first.');
   }
 
-  revision() {
+  revision(changedMode, previousHistoryRevision) {
     return JSON.stringify(['chat', 'codex'].map(mode => {
       const session = this.sessions[mode];
-      return [this.stores[mode].activeId, session.conversationRevision, session.historyRevision];
+      return [this.stores[mode].activeId, session.conversationRevision,
+        mode === changedMode ? previousHistoryRevision : session.historyRevision];
     }));
   }
 
@@ -228,9 +236,9 @@ class Handover {
     this.post({ type: 'handoverAttached', mode: dest, draft, attachment: this.pending });
   }
 
-  attachment(mode, id) {
+  attachment(mode, id, revision = this.revision()) {
     const a = this.pending;
-    return a && a.id === id && this.pendingRevision === this.revision() && opposite[a.source] === mode &&
+    return a && a.id === id && this.pendingRevision === revision && opposite[a.source] === mode &&
       a.destinationId === this.stores[mode].activeId ? a : undefined;
   }
 
