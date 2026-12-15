@@ -93,6 +93,7 @@ test('ChatGPT uses the visible Codex catalogue and can submit on a thread saved 
   session.server = {
     async request(method, params) {
       calls.push({ method, params });
+      if (method === 'thread/resume') return {thread:{id:params.threadId}};
       return { turn: { id: 'turn', status: 'completed' } };
     },
   };
@@ -114,7 +115,7 @@ test('retry status remains active, ignores stale events and clears after complet
   session.threadLoaded = true;
   session.server = { async request() { return { turn: { id: 'turn', status: 'inProgress' } }; } };
   session.send('Build the match.', 'high');
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
   const event = { threadId: 'thread', turnId: 'turn' };
   session.notify('error', { ...event, willRetry: true, error: { codexErrorInfo: 'serverOverloaded' } });
   assert.equal(session.snapshot().taskStatus, 'OpenAI servers are busy. Codex will retry automatically.');
@@ -191,6 +192,7 @@ test('a restored Codex conversation resumes its original thread before sending',
   session.server = {
     async request(method, params) {
       calls.push({ method, params });
+      if (method === 'thread/resume') return {thread:{id:params.threadId}};
       return { turn: { id: 'turn', status: 'completed' } };
     },
   };
@@ -226,7 +228,7 @@ test('Codex restores visible preferences and sends the selected model on the sam
   session.server = { async request(method, params) {
     calls.push({ method, ...params });
     if (method === 'thread/start') return { thread: { id: 'shared' } };
-    return { turn: { status: 'completed' } };
+    return { turn: { id:'turn', status: 'completed' } };
   } };
   assert.equal(session.send('First', 'max'), true);
   assert.equal(session.selectModel(''), false);

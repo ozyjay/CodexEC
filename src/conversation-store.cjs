@@ -63,9 +63,12 @@ class ConversationStore {
     return this.storage.update(this.key, undefined);
   }
 
+  flush() {
+    return this.storage.update(this.key, { activeId: this.activeId, records: [...this.records.values()] });
+  }
+
   write() {
-    void this.storage.update(this.key, { activeId: this.activeId, records: [...this.records.values()] })
-      .then(undefined, this.onError);
+    void this.flush().then(undefined, this.onError);
   }
 }
 

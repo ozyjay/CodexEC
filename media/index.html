@@ -30,6 +30,7 @@
       <select id="codex-model"></select>
     </label>
     <p id="codex-task-status" role="status" hidden></p>
+    <button id="codex-login" type="button" hidden>Sign in to Codex</button>
     <button id="codex-retry" type="button" hidden>Retry connection</button>
   </div>
   <div id="chat-status" class="codex-status" hidden>
@@ -39,6 +40,16 @@
       Chat reply model
       <select id="chat-model"></select>
     </label>
+    <div id="research" hidden>
+      <label class="model-field">Chat access
+        <select id="access"><option value="chat">Chat only</option><option value="read">Read</option><option value="act">Act</option></select>
+      </label>
+      <div id="permissions" hidden>
+        <label><input id="access-web" type="checkbox"> Web search</label>
+        <label><input id="access-files" type="checkbox"> Workspace files</label>
+        <p id="access-hint"></p>
+      </div>
+    </div>
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
   <details class="assessment-settings">
@@ -130,12 +141,25 @@
           <ol class="activity-items"></ol>
         </details>
         <div class="turn-reply" hidden></div>
+        <div class="research-result" hidden></div>
         <p class="turn-error" hidden></p>
         <button class="restore-draft" type="button" hidden>Restore draft</button>
         <button class="retry-context" type="button" hidden>Review and retry with context</button>
       </div>
     </li>
   </template>
+  <dialog id="task" aria-labelledby="task-title">
+    <h2 id="task-title">Review Codex task</h2>
+    <p id="task-target"></p>
+    <details><summary>Context to share</summary><p id="task-context"></p></details>
+    <label class="model-field">Instructions<textarea rows="7" id="task-draft"></textarea></label>
+    <label class="model-field">Codex effort<select id="task-effort"></select></label>
+    <p id="task-advice" role="status"></p>
+    <button id="task-check">Check draft</button>
+    <button id="task-apply" hidden>Apply suggestion</button>
+    <p id="task-error" role="alert"></p>
+    <div class="handover-actions"><button id="task-cancel">Cancel</button><button id="task-run" class="primary">Run in Codex</button></div>
+  </dialog>
   <dialog id="handover" aria-labelledby="handover-title">
     <h2 id="handover-title"></h2>
     <section id="handover-selection">

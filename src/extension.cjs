@@ -1,7 +1,7 @@
 const vscode = require('vscode');
-const { constants } = require('node:fs');
-const { access, readFile, realpath } = require('node:fs/promises');
-const { homedir } = require('node:os');
+const { readFile, realpath } = require('node:fs/promises');
+const { RuntimeResolver } = require('./runtime.cjs');
+const { promptRequest } = require('./requests.cjs');
 const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
@@ -10,6 +10,7 @@ const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs')
 const apple = require('./apple-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
+const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
 const assessmentModelKey = 'effortCheck.model';
@@ -40,37 +41,15 @@ function localWorkspace() {
   return folders[0].uri.fsPath;
 }
 
-async function locateCodex() {
+async function locateCodex(resolver, probe) {
   const cwd = localWorkspace();
   if (!cwd) throw new Error('Open one local folder to use Codex mode.');
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Codex mode.');
   const configured = vscode.workspace.getConfiguration('conatus').get('codexPath');
-  if (configured && !path.isAbsolute(configured)) {
-    throw new Error('Set Conatus: Codex Path to an absolute executable path.');
-  }
-  const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
-  const officialExtension = vscode.extensions.getExtension('openai.chatgpt');
-  const platform = { darwin: 'macos', linux: 'linux', win32: 'windows' }[process.platform];
-  const architecture = { arm64: 'aarch64', x64: 'x86_64' }[process.arch];
-  const bundled = officialExtension && platform && architecture
-    ? path.join(officialExtension.extensionPath, 'bin', platform + '-' + architecture, name)
-    : undefined;
-  const directories = [...(process.env.PATH ?? '').split(path.delimiter), path.join(homedir(), '.local', 'bin')];
-  if (process.platform === 'darwin') directories.push('/opt/homebrew/bin', '/usr/local/bin');
-  const standalone = directories.filter(path.isAbsolute).map(dir => path.join(dir, name));
-  const candidates = configured ? [configured] : [bundled, ...standalone].filter(Boolean);
-  for (const executable of candidates) {
-    try {
-      await access(executable, constants.X_OK);
-      return { executable, cwd };
-    } catch {
-      // Try the next executable.
-    }
-  }
-  throw new Error('Codex CLI was not found. Install it or set Conatus: Codex Path.');
+  return resolver.resolve(cwd, configured, vscode.extensions.getExtension('openai.chatgpt')?.extensionPath, probe);
 }
 
-async function openWorkspaceFile(file) {
+async function openWorkspaceFile(file, line) {
   const cwd = localWorkspace();
   if (!cwd || typeof file !== 'string' || !path.isAbsolute(file) || file.includes('\0')) return;
   try {
@@ -78,36 +57,19 @@ async function openWorkspaceFile(file) {
     const destination = await realpath(decodeURIComponent(file));
     const relative = path.relative(root, destination);
     if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
-    await vscode.window.showTextDocument(vscode.Uri.file(destination));
+    const editor = await vscode.window.showTextDocument(vscode.Uri.file(destination));
+    if (Number.isSafeInteger(line) && line > 0 && line <= editor.document.lineCount) {
+      const range = editor.document.lineAt(line - 1).range;
+      editor.selection = new vscode.Selection(range.start, range.end);
+      editor.revealRange(range);
+    }
   } catch {
     void vscode.window.showWarningMessage('Could not open this workspace file.');
   }
 }
 
-async function approve(method, params, item) {
-  const network = params.networkApprovalContext;
-  const command = method === 'item/commandExecution/requestApproval';
-  const changes = item?.type === 'fileChange' ? item.changes.map(change => {
-    const destination = change.kind.move_path;
-    return destination
-      ? `Move ${change.path} → ${destination}`
-      : `${change.kind.type} ${change.path}`;
-  }).join('\n') : '';
-  const title = network ? 'Allow Codex network access?'
-    : command ? 'Allow Codex to run this command?' : 'Allow Codex to write files?';
-  const detail = [
-    network ? `${network.protocol} ${network.host}` : params.command ?? item?.command,
-    !network && (params.cwd ?? item?.cwd),
-    changes,
-    params.grantRoot,
-    params.reason,
-  ].filter(Boolean).join('\n\n');
-  const decision = await vscode.window.showWarningMessage(title, { modal: true, detail }, 'Allow once', 'Decline');
-  if (decision === 'Allow once') return 'accept';
-  return decision === 'Decline' ? 'decline' : 'cancel';
-}
-
 function activate(context) {
+  const resolver = new RuntimeResolver(context.extensionPath);
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
   const log = vscode.window.createOutputChannel('Conatus', { log: true });
@@ -118,14 +80,55 @@ function activate(context) {
   let currentView;
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
-    locate: locateCodex,
+    locate: probe => locateCodex(resolver, probe),
     modelPreference: context.globalState.get(codexModelKey, ''),
     canUseWorkspace: cwd => vscode.workspace.isTrusted && localWorkspace() === cwd,
     version: context.extension.packageJSON.version,
     onChange: publish,
     onSave: record => handover.save('codex', record),
-    approve,
+    approve: (...args) => promptRequest(vscode, ...args),
   });
+  async function signInCodex() {
+    if (session.active || session.loading || session.loginComplete) return;
+    await session.connect();
+    if (!session.server || session.server.closed) {
+      void vscode.window.showWarningMessage(session.error || 'Connect to Codex first.');
+      return;
+    }
+    if (session.active || session.loginComplete) return;
+    const client = session.client;
+    try {
+      await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
+        title:'Signing in to Codex…', cancellable:true}, async (_, token) => {
+        let finish;
+        const done = new Promise(resolve => { finish = resolve; });
+        let loginId;
+        session.loginComplete = result => {
+          if (!result.loginId || result.loginId === loginId) finish(result);
+        };
+        const sub = token.onCancellationRequested(() => finish({cancel:true}));
+        try {
+          const login = await client.login();
+          loginId = login.loginId;
+          const url = new URL(login.authUrl);
+          if (token.isCancellationRequested || url.protocol !== 'https:' ||
+              !await vscode.env.openExternal(vscode.Uri.parse(url.href))) {
+            await client.cancelLogin(loginId);
+            return;
+          }
+          const result = await done;
+          if (result.cancel) return client.cancelLogin(loginId);
+          if (!result.success) throw Error(result.error || 'Sign-in failed.');
+          await session.refresh();
+          session.error = '';
+          publish();
+        } finally {
+          sub.dispose();
+          session.loginComplete = undefined;
+        }
+      });
+    } catch (error) { void vscode.window.showErrorMessage('Codex sign-in failed. ' + error.message); }
+  }
   const auth = new ChatGptAuth({
     secrets: context.secrets,
     storagePath: context.globalStorageUri.fsPath,
@@ -150,12 +153,14 @@ function activate(context) {
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
     reason => log.warn('Chat reply failed', { reason }));
+  chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
+  const tasks = new TaskCoordinator(context.workspaceState, handover, message => void vscode.window.showWarningMessage(message));
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
-  const consentKey = 'chatgpt.privacy.v1';
+  const consentKey = 'chatgpt.privacy.v2';
   let signingOut = false;
   let cancelCurrentCheck;
 
@@ -166,6 +171,7 @@ function activate(context) {
         modal: true,
         detail: [
           'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
+          'Read and Act can send file excerpts to OpenAI and use web search when you enable those permissions. Act includes task summaries in later Chat requests.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -227,6 +233,7 @@ function activate(context) {
     cancelCurrentCheck?.('history cleared');
     try {
       await handover.clearHistory();
+      await tasks.clear();
       await context.workspaceState.update('clearedLegacyHistory', true);
       void currentView?.webview.postMessage({ type: 'clearLegacyHistory' });
     } catch {
@@ -320,7 +327,9 @@ function activate(context) {
         if (message.localProvider !== checker?.provider || message.localModel !== checker?.model) {
           return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
         }
-        const attachment = handover.attachment(mode, message.attachmentId);
+        const proposal = mode === 'codex' && tasks.valid(tasks.preview) &&
+          tasks.preview.attachment.id === message.attachmentId ? tasks.preview : undefined;
+        const attachment = proposal?.attachment ?? handover.attachment(mode, message.attachmentId);
         if (message.attachmentId && !attachment) {
           return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
         }
@@ -333,7 +342,7 @@ function activate(context) {
         const isChat = mode === 'chat';
         const source = isChat ? chat : session;
         const historyRevision = source.historyRevision;
-        const history = recentAssessmentHistory(source.entries);
+        const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
         const model = isChat ? assessment.chatModel : session.model;
         const allowedEfforts = model?.efforts ?? [];
         log.info('Effort Check started', {
@@ -346,7 +355,7 @@ function activate(context) {
           contextTurns: history.length,
         });
         try {
-          const input = { draft, mode, allowedEfforts, history,
+          const input = { draft, mode, allowedEfforts, history, ...(isChat && {access:chat.access}),
             ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
           };
           const result = await (checker ?? assessment).assess(input, signal);
@@ -384,17 +393,35 @@ function activate(context) {
                 .then(undefined, () => log.warn('Could not save the composer preference.'));
             }
             break;
+          case 'task':
+            void tasks.handle(message);
+            break;
           case 'handover':
             void handover.handle(message, assessment);
             break;
+          case 'openReference': {
+            const root = chat.workspace();
+            if (root && Number.isSafeInteger(message.index) && typeof message.file === 'string' &&
+                chat.entries[message.index]?.references?.some(ref => ref.file === message.file && ref.line === message.line)) {
+              void openWorkspaceFile(path.resolve(root, message.file), message.line);
+            }
+            break;
+          }
           case 'openWorkspaceFile':
             void openWorkspaceFile(message.path);
+            break;
+          case 'codexSignIn':
+            void signInCodex();
             break;
           case 'codexSync':
             publish();
             break;
           case 'codexConnect':
             void session.connect();
+            break;
+          case 'chatAccess':
+            if (chat.setAccess(message)) cancelAssessment('access changed');
+            if (chat.access.mode === 'act') void session.connect();
             break;
           case 'chatSync':
             if (context.workspaceState.get('clearedLegacyHistory')) {
@@ -522,6 +549,8 @@ function activate(context) {
         messages.dispose();
         if (currentView === view) {
           cancelCurrentCheck = undefined;
+          tasks.preview = undefined;
+          if (!chat.active) chat.setAccess({mode:'chat'});
           handover.clear();
           handover.post = undefined;
           currentView = undefined;
@@ -536,6 +565,12 @@ function activate(context) {
 
   context.subscriptions.push(
     auth.onSignOut(disconnect),
+    vscode.commands.registerCommand('conatus.codexSignIn', signInCodex),
+    vscode.commands.registerCommand('conatus.codexDiagnostics', async () => {
+      await session.connect();
+      log.info(JSON.stringify({runtime:resolver.selected, failures:resolver.failures, error:session.error, tools:session.tools}, null, 2));
+      log.show();
+    }),
     vscode.commands.registerCommand('conatus.signOut', signOut),
     vscode.commands.registerCommand('conatus.clearHistory', clearHistory),
     vscode.commands.registerCommand('conatus.privacy', () =>
@@ -543,7 +578,11 @@ function activate(context) {
     log,
     session,
     { dispose() { chat.stop(); assessment.disconnect(); } },
+    vscode.workspace.onDidGrantWorkspaceTrust(() => chat.onChange()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      chat.stop();
+      chat.access = {mode:'chat', web:false, files:false};
+      chat.onChange();
       session.server?.close(new Error('The VS Code workspace changed.'));
     }),
     vscode.window.registerWebviewViewProvider('conatus.conversation', provider),

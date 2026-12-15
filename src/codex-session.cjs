@@ -1,11 +1,13 @@
 const { turnText } = require('./handover.cjs');
 const { AppServer } = require('./app-server.cjs');
+const { CodexClient, validEvent } = require('./codex-client.cjs');
+const { RequestCoordinator, supported } = require('./requests.cjs');
 const path = require('node:path');
 const { realpath } = require('node:fs/promises');
 const { modelEfforts } = require('./model-efforts.cjs');
 
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
-const activityTypes = new Set(['commandExecution', 'fileChange']);
+const activityTypes = new Set(['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall']);
 
 function displayPath(file, directories) {
   if (!path.isAbsolute(file)) return file;
@@ -68,6 +70,7 @@ class CodexSession {
     this.version = version;
     this.onChange = onChange;
     this.approve = approve;
+    this.requests = new RequestCoordinator();
     this.onSave = onSave;
     this.entries = [];
     this.historyRevision = 0;
@@ -82,6 +85,7 @@ class CodexSession {
   snapshot() {
     return {
       type: 'codexState',
+      needsLogin: this.needsLogin, cwd: this.cwd,
       model: this.model,
       automaticModel: this.automaticModel?.name,
       modelPreference: this.modelPreference,
@@ -103,29 +107,32 @@ class CodexSession {
     this.loading = true;
     this.onChange();
     try {
-      const { executable, cwd } = await this.locate();
-      const physicalCwd = await realpath(cwd);
-      if (this.disposed) return;
-      this.server = new AppServer(executable, cwd, {
-        onNotification: (method, params) => this.notify(method, params),
-        onRequest: (method, params) => this.serverRequest(method, params),
-        onClose: error => this.disconnect(error),
+      await this.locate(async ({executable, cwd}) => {
+        const physicalCwd = await realpath(cwd);
+        if (this.disposed || !this.canUseWorkspace(cwd)) throw Error('Workspace unavailable.');
+        const server = new AppServer(executable, cwd, {
+          onNotification: (method, params) => {
+            if (this.server !== server || !validEvent(method, params)) return;
+            if (method === 'account/login/completed') this.loginComplete?.(params);
+            else if (method === 'serverRequest/resolved') this.requests.resolve(params.requestId);
+            else this.notify(method, params);
+          },
+          onRequest: (method, params, id) => this.server === server ? this.serverRequest(method, params, id) : undefined,
+          onClose: error => { if (this.server === server) this.disconnect(error); },
+        });
+        this.server = server;
+        this.cwd = cwd;
+        this.activityDirectories = [cwd, physicalCwd];
+        try {
+          await server.initialise(this.version);
+          await this.refresh();
+          this.error = '';
+        } catch (error) {
+          server.close(error);
+          throw error;
+        }
       });
-      this.cwd = cwd;
-      this.activityDirectories = [cwd, physicalCwd];
-      await this.server.initialise(this.version);
-      const { config } = await this.server.request('config/read', { cwd });
-      const models = [];
-      let cursor = null;
-      do {
-        const page = await this.server.request('model/list', { cursor, includeHidden: !!config.model });
-        models.push(...page.data);
-        cursor = page.nextCursor;
-      } while (cursor);
-      const accountType = config.model && usesOpenaiProvider(config) && !findModel(models, config.model)
-        ? (await this.server.request('account/read', { refreshToken: false })).account?.type
-        : undefined;
-      this.configureModels(config, models, accountType);
+      this.onConnected?.();
     } catch (error) {
       this.server?.close(error);
       this.error = error.message;
@@ -133,6 +140,40 @@ class CodexSession {
       this.loading = false;
       if (!this.disposed) this.onChange();
     }
+  }
+
+  get client() { return new CodexClient(this.server); }
+
+  async refresh() {
+    const client = this.client;
+    const { config } = await client.config(this.cwd);
+    const account = usesOpenaiProvider(config) ? await client.account() : {};
+    const models = [];
+    const seen = new Set();
+    let cursor = null;
+    do {
+      if (seen.has(cursor)) throw Error('Invalid Codex model pagination.');
+      seen.add(cursor);
+      const page = await client.models(cursor, !!config.model);
+      models.push(...page.data);
+      cursor = page.nextCursor;
+    } while (cursor);
+    this.needsLogin = !!account.requiresOpenaiAuth && !account.account;
+    this.configureModels(config, models, account.account?.type);
+    this.tools = [];
+    void this.discoverTools(client).catch(() => {});
+  }
+
+  async discoverTools(client) {
+    let cursor = null;
+    const seen = new Set();
+    do {
+      seen.add(cursor);
+      const page = await client.tools(cursor);
+      if (client.transport !== this.server || this.server.closed) return;
+      this.tools.push(...page.data.map(s => ({name:s.name, auth:s.authStatus, tools:Object.keys(s.tools)})));
+      cursor = page.nextCursor;
+    } while (cursor && !seen.has(cursor));
   }
 
   configureModels(config, models, accountType) {
@@ -157,8 +198,8 @@ class CodexSession {
     return true;
   }
 
-  send(draft, effort, attachment) {
-    if (this.active || !this.model || !this.canUseWorkspace(this.cwd)) return false;
+  send(draft, effort, attachment, task) {
+    if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace(this.cwd)) return false;
     const validEffort = this.model.efforts.length ? this.model.efforts.includes(effort) : effort === '';
     if (!validEffort) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
@@ -166,8 +207,8 @@ class CodexSession {
       this.onChange();
       return false;
     }
-    const entry = { draft, effort, ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
-    const active = { entry, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
+    const entry = { draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const active = { entry, task, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -179,38 +220,42 @@ class CodexSession {
 
   async runTurn(active, draft, effort) {
     try {
-      const server = this.server;
+      const client = this.client;
+      if (active.task) {
+        await active.task.persist();
+        if (this.active !== active) return;
+        if (active.cancelled) return this.finish(active, 'interrupted');
+      }
       if (!this.threadId) {
-        const { thread } = await server.request('thread/start', { cwd: this.cwd, model: this.model.id });
+        const { thread } = await client.start(this.cwd, this.model.id);
         if (this.active !== active) return;
         this.threadId = thread.id;
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
       } else if (!this.threadLoaded) {
-        await server.request('thread/resume', { threadId: this.threadId, cwd: this.cwd, model: this.model.id });
+        await client.resume(this.threadId, this.cwd, this.model.id);
         if (this.active !== active) return;
         this.threadLoaded = true;
       }
+      if (active.task) await active.task.beforeTurn(this.threadId);
+      if (this.active !== active) return;
       if (active.cancelled) {
         this.finish(active, 'interrupted');
         return;
       }
-      const { turn } = await server.request('turn/start', {
-        threadId: this.threadId,
-        model: this.model.id,
-        input: [{ type: 'text', text: draft, text_elements: [] }],
-        ...(effort ? { effort } : {}),
-      });
+      active.dispatched = true;
+      const { turn } = await client.turn(this.threadId, this.model.id, draft, effort, active.task?.id);
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
+        active.task?.running(active.turnId);
         if (active.taskStatus === 'Starting task…') this.setTaskStatus(active, 'Waiting for Codex…');
         if (active.cancelled) await this.interrupt(active);
       } else {
         this.finishTurn(active, turn);
       }
     } catch (error) {
-      this.finish(active, 'failed', error.message);
+      this.finish(active, active.task && active.dispatched && !error.rejected ? 'unknown' : 'failed', error.message);
     }
   }
 
@@ -218,6 +263,7 @@ class CodexSession {
     const active = this.active;
     if (!active || active.cancelled) return;
     active.cancelled = true;
+    this.requests.clear();
     this.onChange();
     if (active.turnId) await this.interrupt(active);
   }
@@ -226,7 +272,7 @@ class CodexSession {
     if (active.interrupting) return;
     active.interrupting = true;
     try {
-      await this.server.request('turn/interrupt', { threadId: this.threadId, turnId: active.turnId });
+      await this.client.interrupt(this.threadId, active.turnId);
     } catch (error) {
       if (this.active !== active) return;
       active.cancelled = false;
@@ -238,7 +284,7 @@ class CodexSession {
 
   notify(method, params) {
     const active = this.active;
-    if (!active || !params || params.threadId !== this.threadId) return;
+    if (!active?.dispatched || !params || params.threadId !== this.threadId) return;
     if (method === 'thread/status/changed') {
       const flags = params.status?.activeFlags ?? [];
       if (flags.includes('waitingOnApproval')) this.setTaskStatus(active, 'Waiting for your approval…');
@@ -249,6 +295,7 @@ class CodexSession {
     if (!turnId || (active.turnId && active.turnId !== turnId)) return;
     if (method === 'turn/started') {
       active.turnId = turnId;
+      active.task?.running(active.turnId);
       this.setTaskStatus(active, 'Waiting for Codex…');
       if (active.cancelled) void this.interrupt(active);
       return;
@@ -276,7 +323,7 @@ class CodexSession {
     if ((method === 'item/started' || method === 'item/completed') && activityTypes.has(params.item?.type)) {
       if (method === 'item/started') active.approvalItems.set(params.item.id, params.item);
       else active.approvalItems.delete(params.item.id);
-      this.recordActivity(active, params.item);
+      this.recordActivity(active, params.item, method === 'item/started');
       this.onChange();
     } else if (method === 'item/agentMessage/delta') {
       active.parts.set(params.itemId, (active.parts.get(params.itemId) ?? '') + params.delta);
@@ -289,17 +336,18 @@ class CodexSession {
     }
   }
 
-  recordActivity(active, item) {
+  recordActivity(active, item, starting = false) {
     const command = item.type === 'commandExecution';
     const directories = this.activityDirectories;
-    const lines = command ? [item.command] : item.changes.map(change => {
+    const tool = item.type === 'webSearch' || item.type === 'mcpToolCall';
+    const lines = tool ? [item.type === 'webSearch' ? item.query || 'Web search' : item.server + ' · ' + item.tool] : command ? [item.command] : item.changes.map(change => {
       const file = displayPath(change.path, directories);
       return change.kind.move_path ? file + ' → ' + displayPath(change.kind.move_path, directories) : file;
     });
     const activity = {
       id: item.id,
-      kind: command ? 'command' : 'files',
-      status: item.status,
+      kind: tool ? 'tool' : command ? 'command' : 'files',
+      status: item.status ?? (starting ? 'inProgress' : 'completed'),
       lines,
       exitCode: command ? item.exitCode : null,
     };
@@ -311,6 +359,7 @@ class CodexSession {
 
   finishTurn(active, turn) {
     if (this.active !== active) return;
+    active.turnId = turn.id;
     for (const item of turn.items ?? []) {
       if (item.type === 'agentMessage') active.parts.set(item.id, item.text);
       if (activityTypes.has(item.type)) this.recordActivity(active, item);
@@ -333,28 +382,45 @@ class CodexSession {
 
   finish(active, status, error = '') {
     if (this.active !== active) return;
+    this.requests.clear();
     active.entry.status = status;
-    active.entry.error = turnErrorMessage(error);
+    active.entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Chat before retrying.' : turnErrorMessage(error);
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     for (const activity of active.entry.activities) {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
     }
     this.active = undefined;
+    active.task?.finish(active.entry, active.turnId);
     this.saveConversation();
     this.onChange();
   }
 
-  async serverRequest(method, params) {
-    if (method !== 'item/commandExecution/requestApproval' && method !== 'item/fileChange/requestApproval') {
-      return undefined;
-    }
+  async serverRequest(method, params, id) {
     const active = this.active;
-    if (!active || params?.threadId !== this.threadId || active.cancelled ||
-        (active.turnId && params.turnId !== active.turnId)) return { decision: 'cancel' };
-    this.setTaskStatus(active, 'Waiting for your approval…');
-    const decision = await this.approve(method, params, active.approvalItems.get(params.itemId));
-    if (this.active === active) this.setTaskStatus(active, 'Working…');
-    return { decision: this.active === active && !active.cancelled ? decision : 'cancel' };
+    if (!params || typeof params.threadId !== 'string') return;
+    if (!supported.has(method)) {
+      this.error = 'This Codex interaction is unsupported. Check the runtime version.';
+      this.onChange();
+      return;
+    }
+    const valid = () => !!active && this.active === active && !active.cancelled && this.canUseWorkspace(this.cwd)
+      && params?.threadId === this.threadId && !!active.turnId && active.turnId === params.turnId
+      && (!method.startsWith('item/') || typeof params.itemId === 'string')
+      && (!method.startsWith('item/fileChange') || active.approvalItems.has(params.itemId))
+      && (!params.itemId || !active.entry.activities.some(a => a.id === params.itemId && a.status !== 'inProgress'));
+    return this.requests.handle(id, method, valid, async signal => {
+      this.setTaskStatus(active, 'Waiting for your input…');
+      try {
+        return await this.approve(method, params, active.approvalItems.get(params.itemId), signal);
+      } catch {
+        if (!signal.aborted) {
+          this.error = 'Could not display this Codex interaction.';
+          this.onChange();
+        }
+      } finally {
+        if (valid()) this.setTaskStatus(active, 'Working…');
+      }
+    });
   }
 
   newConversation() {
@@ -375,6 +441,10 @@ class CodexSession {
   }
 
   disconnect(error) {
+    this.needsLogin = false;
+    this.tools = [];
+    this.loginComplete?.({error:error.message});
+    this.requests.clear();
     this.models.clear();
     this.automaticModel = undefined;
     this.model = null;
@@ -382,7 +452,7 @@ class CodexSession {
     this.error = this.threadId
       ? error.message + ' Reconnect to continue this Codex conversation.'
       : error.message;
-    if (this.active) this.finish(this.active, 'failed', error.message);
+    if (this.active) this.finish(this.active, this.active.task && this.active.dispatched ? 'unknown' : 'failed', error.message);
     else if (!this.disposed) this.onChange();
   }
 

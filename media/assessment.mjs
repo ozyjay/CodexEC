@@ -241,7 +241,7 @@ function assessCodex(prompt) {
   return null;
 }
 
-export function assessDraft({ draft, mode, model }) {
+export function assessDraft({ draft, mode, model, access }) {
   const prompt = draft.trim().replace(/\s+/g, ' ')
     .replace(/^(?:and |also |(?:can|could|would|will) (?:you|we) |please |help me |i(?: would like| want| need) (?:you )?to )+/i, '')
     .replace(/^["“]([^"”]{1,24})["”] /, '$1 ');
@@ -256,6 +256,14 @@ export function assessDraft({ draft, mode, model }) {
     const candidate = assess(action);
     if (candidate?.question) return candidate;
     if (candidate && levels.indexOf(candidate.effort) > levels.indexOf(result?.effort)) result = candidate;
+  }
+  if (mode === 'chat' && access?.files && /\b(repo|workspace|codebase|files?)\b/i.test(prompt)) {
+    result ??= assessCodex(prompt);
+    if (result?.question) return result;
+    if (result) result = {...result, work:'Inspect relevant workspace excerpts and explain the findings.'};
+  }
+  if (result && mode === 'chat' && access?.web && /\b(web|sources?|search)\b/i.test(prompt)) {
+    result = {...result, work:'Check relevant web sources and cite the findings.'};
   }
   return result && model.efforts.includes(result.effort) ? result : null;
 }

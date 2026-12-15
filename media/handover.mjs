@@ -88,8 +88,9 @@ export class HandoverView {
     this.attach.onclick = () => {
       this.attach.disabled = true;
       if (this.preview) {
-        this.request('attach', { ...this.selection(), format: this.format.value,
-          brief: this.brief.value, replace: this.replace.checked });
+        const fields = { ...this.selection(), format:this.format.value, brief:this.brief.value, replace:this.replace.checked };
+        if (this.preview.inline) this.post({type:'task', action:'prepare', ...fields});
+        else this.request('attach', fields);
       } else {
         this.request('edit', { id: this.attachment.id, brief: this.brief.value });
       }
@@ -214,6 +215,9 @@ export class HandoverView {
     this.el('handover-error').textContent = '';
     this.el('handover-selection').hidden = !selecting;
     this.el('brief-field').hidden = !editable;
+    this.el('context-disclosure').textContent = this.preview?.inline
+      ? 'Run in Codex starts the task after review. Automatic model checks can share the selected context during review.'
+      : 'Only Send submits your message. Model checks include attached context and may run automatically before you send.';
     this.el('context-disclosure').hidden = this.attach.hidden = !editable && !selecting;
     this.el('cancel-handover').textContent = this.attach.hidden ? 'Close' : 'Cancel';
     this.el('context-preview').replaceChildren();
@@ -243,9 +247,9 @@ export class HandoverView {
   start(data) {
     this.preview = data;
     this.destination.replaceChildren(...data.options.map(o => new Option(o.label, o.value)));
-    this.format.value = data.retry?.format ?? 'brief';
-    this.attach.textContent = 'Continue';
-    this.show('Continue in ' + name(data.dest), true, true);
+    this.format.value = data.inline ? 'original' : data.retry?.format ?? 'brief';
+    this.attach.textContent = data.inline ? 'Review task' : 'Continue';
+    this.show(data.inline ? 'Choose task context' : 'Continue in ' + name(data.dest), true, true);
     this.selectDestination();
     this.loadModels();
     this.brief.value = data.retry?.format === 'brief' ? data.retry.text : '';
@@ -257,7 +261,7 @@ export class HandoverView {
     const option = options.find(o => o.value === this.destination.value);
     this.el('replace-link').hidden = !option.replace;
     this.replace.checked = false;
-    const selected = retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
+    const selected = this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
     this.el('exchanges').replaceChildren(...items.map(item => {
       const row = document.createElement('div');
       row.className = 'exchange';

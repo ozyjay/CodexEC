@@ -28,9 +28,9 @@ function fixture(values = new Map()) {
   codex.model = model;
   codex.server = { async request(method, params) {
     if (method === 'thread/start') return { thread: { id: 'thread' } };
-    if (method === 'thread/resume') return {};
+    if (method === 'thread/resume') return {thread:{id:params.threadId}};
     calls.push(params);
-    return { turn: { status: 'completed', items: [{ id: 'reply', type: 'agentMessage', text: 'Built the schema' }] } };
+    return { turn: { id: 'turn', status: 'completed', items: [{ id: 'reply', type: 'agentMessage', text: 'Built the schema' }] } };
   } };
   const sessions = { chat, codex };
   const service = new Handover(storage, stores, sessions, assert.fail);
@@ -325,4 +325,77 @@ test('local briefs require an advertised model and recheck locality and thinking
   await f.service.generate(request, connection);
   assert.equal(calls.length, 1);
   assert.ok(f.messages.at(-1).error);
+});
+
+const { TaskCoordinator } = require('../src/tasks.cjs');
+
+function proposal() {
+  const f = fixture();
+  f.chat.setAccess({mode:'act'});
+  f.chat.entries[2].proposal = true;
+  const tasks = new TaskCoordinator({
+    get: (key, fallback) => f.values.get(key) ?? fallback,
+    update: async (key, value) => f.values.set(key, value),
+  }, f.service, () => {});
+  tasks.review(2);
+  const {token, options} = f.messages.at(-1);
+  tasks.prepare({token, destination:options[0].value, indices:[2], format:'original'});
+  return {...f, tasks, request:{id:tasks.preview.id, draft:'Use SQLite', effort:'low'}};
+}
+
+test('Act dispatches a confirmed proposal once, with a durable ID, and keeps Chat available', async () => {
+  const {chat, codex, tasks, request, values, service} = proposal();
+  let turns = 0, resolve;
+  codex.server.request = async (method, params) => {
+    if (method === 'thread/start') return {thread:{id:'t'}};
+    turns++;
+    assert.equal(values.get('codex.taskJournal')[0].threadId, 't');
+    assert.equal(params.clientUserMessageId, request.id);
+    return new Promise(done => {resolve=done;});
+  };
+  await tasks.run(request);
+  await assert.rejects(tasks.run(request));
+  await finish();
+  assert.equal(turns,1);
+  assert.equal(chat.send('What else?', 'low'),true);
+  await finish();
+  assert.ok(codex.active);
+  resolve({turn:{id:'turn',status:'completed',items:[{type:'agentMessage',id:'r',text:'Tests passed'}]}});
+  await finish();
+  assert.equal(tasks.visible()[0].state,'completed');
+  assert.match(tasks.visible()[0].summary,/Tests passed/);
+  assert.ok(service.link('chat'));
+  assert.equal(chat.send('What happened?', 'low'),true);
+  await finish();
+});
+
+test('Act rejects stale proposals and does not start a turn on journal write failure', async () => {
+  const f = proposal();
+  f.chat.setAccess({mode:'read'});
+  await assert.rejects(f.tasks.run(f.request));
+  assert.equal(f.calls.length,0);
+  const second = proposal();
+  second.tasks.storage.update = async () => { throw Error('storage failed'); };
+  await second.tasks.run(second.request);
+  await finish();
+  assert.equal(second.calls.length,0);
+  assert.equal(second.tasks.visible()[0].state,'failed');
+});
+
+test('a lost response reconciles by client message ID without replaying the turn', async () => {
+  const {tasks, codex, request} = proposal();
+  const methods = [];
+  codex.server.request = async method => {
+    methods.push(method);
+    if (method === 'thread/start') return {thread:{id:'t'}};
+    if (method === 'thread/read') return {thread:{id:'t', turns:[{id:'turn',status:'completed',items:[
+      {id:'u',type:'userMessage',clientId:request.id}, {id:'a',type:'agentMessage',text:'Done.'}]}]}};
+    throw Error('Lost connection');
+  };
+  await tasks.run(request);
+  await finish();
+  assert.equal(tasks.visible()[0].state,'unknown');
+  await tasks.reconcile();
+  assert.equal(tasks.visible()[0].state,'completed');
+  assert.deepEqual(methods,['thread/start','turn/start','thread/read']);
 });

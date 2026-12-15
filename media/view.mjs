@@ -1,3 +1,4 @@
+import { createResearch } from './research.mjs';
 import { HandoverView } from './handover.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
 import { effortLabels } from './assessment.mjs';
@@ -6,7 +7,7 @@ import { renderReply } from './reply-markdown.mjs';
 
 const vscode = acquireVsCodeApi();
 const disconnectedModel = { efforts: [], defaultEffort: '' };
-const turnPhases = { inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
+const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
 const activityStatuses = {
   inProgress: 'In progress',
   completed: 'Completed',
@@ -166,12 +167,14 @@ const handover = new HandoverView({
   invalidate: () => composer.scheduleAssessment(),
 });
 
+const research = createResearch(message => vscode.postMessage(message), () => ++nextRequestId,
+  handover, preferences, () => assessment);
 const composer = new Composer({
   mode,
   model: disconnectedModel,
   assess: (context, signal) => {
     if (context.mode === 'chat' && changingChatModel) return;
-    return checks.assess(context, signal, composer.assessmentTrigger,
+    return checks.assess({...context, access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
       assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
   },
   onChange: render,
@@ -224,6 +227,10 @@ function render() {
     button.disabled = !!composer.draft.trim() || !!pendingSubmission;
   }
   codexStatus.hidden = !isCodex;
+  const login = document.querySelector('#codex-login');
+  login.hidden = !codex.needsLogin;
+  login.onclick = () => vscode.postMessage({type:'codexSignIn'});
+  if (codex.needsLogin && isCodex) send.disabled = true;
   codexModelField.hidden = !codex.model;
   codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
   const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
@@ -239,6 +246,7 @@ function render() {
   codexNotice.hidden = !!codex.model && !codex.error && !fallback;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
+  research.render(chat, codex, !!assessment.chatModel);
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
   const chatLabel = assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
     : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
@@ -401,7 +409,7 @@ function renderActivity(details, activities) {
       list.append(row);
     }
     row.dataset.status = activity.status;
-    const type = activity.kind === 'command' ? 'Command' : 'File change';
+    const type = activity.kind === 'command' ? 'Command' : activity.kind === 'tool' ? 'Tool' : 'File change';
     const status = activityStatuses[activity.status] ?? activityStatuses.incomplete;
     const exitCode = activity.exitCode ? ' · Exit ' + activity.exitCode : '';
     const label = type + ' · ' + status + exitCode;
@@ -462,6 +470,7 @@ function renderConversation() {
     if (metadata.textContent !== label) metadata.textContent = label;
     renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
     renderReply(item.querySelector('.turn-reply'), entry.reply ?? '');
+    if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
     const error = item.querySelector('.turn-error');
     if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
     error.hidden = !entry.error;
@@ -508,6 +517,7 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
     restorePreferences(data.preferences);
     handover.request('sync');
@@ -543,6 +553,7 @@ window.addEventListener('message', ({ data }) => {
     assessment = data;
     if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {
+      research.invalidate();
       const trigger = assessmentTriggers[checkSource()];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
@@ -560,16 +571,19 @@ window.addEventListener('message', ({ data }) => {
     const historyChanged = codex.historyRevision !== data.historyRevision;
     if (!modelChanged) data.model = codex.model;
     codex = data;
-    if (composer.mode !== 'codex') return render();
+    if (modelChanged || historyChanged) research.invalidate();
+    if (composer.mode !== 'codex') { render(); renderConversation(); return; }
     if (modelChanged) useMode('codex');
     else if (assessment.enabled && historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
   } else if (data?.type === 'chatState') {
     const historyChanged = chat.historyRevision !== data.historyRevision;
+    const accessChanged = JSON.stringify(chat.access) !== JSON.stringify(data.access);
+    if (accessChanged || historyChanged) research.invalidate();
     chat = data;
     if (composer.mode !== 'chat') return render();
-    if (assessment.enabled && historyChanged) composer.scheduleAssessment();
+    if (accessChanged || historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
   } else if (data?.type === 'submission' && pendingSubmission?.requestId === data.requestId) {

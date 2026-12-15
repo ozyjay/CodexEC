@@ -30,7 +30,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to the Codex CLI executable. Leave blank to try the official VS Code extension's CLI, then PATH and common install locations."
+          "description": "Absolute Codex executable override. Otherwise try the Conatus runtime, the official extension, then local installations."
         }
       }
     },
@@ -68,6 +68,16 @@
         "command": "conatus.clearHistory",
         "title": "Clear Workspace Conversation History",
         "category": "Conatus"
+      },
+      {
+        "command": "conatus.codexDiagnostics",
+        "title": "Show Codex Diagnostics",
+        "category": "Conatus"
+      },
+      {
+        "command": "conatus.codexSignIn",
+        "title": "Sign in to Codex",
+        "category": "Conatus"
       }
     ],
     "menus": {
@@ -91,9 +101,12 @@
     "bundle": "esbuild src/extension.cjs --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.cjs",
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
-    "package": "vsce package --pre-release",
+    "package": "npm run check && node scripts/runtime.cjs && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
-    "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package"
+    "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",
+    "protocol:generate": "node scripts/runtime.cjs --types",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "jose": "6.3.1",
@@ -102,9 +115,11 @@
     "proper-lockfile": "4.1.2"
   },
   "devDependencies": {
+    "@types/node": "18.19.130",
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
-    "jsdom": "26.1.0"
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3"
   },
   "overrides": {
     "@vscode/vsce": {

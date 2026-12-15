@@ -598,3 +598,28 @@ test('brief settings stay separate from replies and discard stale generation and
   assert.equal(messages.at(-1).modelId, 'tiny');
   assert.equal(brief.value, 'Keep my edits');
 });
+
+test('Act reviews the Codex effort independently and can run during an on-demand check', async t => {
+  const {messages,receive,element,sol,change} = await openSidebar(t, {chat:'high', ['codex.' + 'gpt-6.2-sol']:'low'});
+  const panel = element('task');
+  panel.showModal = () => {panel.open = true;};
+  panel.close = () => {panel.open = false; panel.onclose();};
+  element('handover').close = () => {};
+  change(element('access'),'act');
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',mode:'act',web:false,files:false});
+  receive({type:'codexState',model:sol,entries:[],historyRevision:0,busy:false});
+  receive({type:'chatState',entries:[{draft:'Fix it',reply:'Add tests',proposal:true,status:'completed'}],
+    access:{mode:'act'},workspaceAvailable:true,historyRevision:1,busy:false});
+  document.querySelector('.research-result button').click();
+  assert.equal(messages.at(-1).action,'review');
+  receive({type:'taskPreview',id:'task',attachment:{id:'a',text:'Selected'},model:sol,draft:'Add tests',cwd:'/repo',destination:'New'});
+  assert.equal(element('task-effort').value,'low');
+  element('task-check').click();
+  assert.equal(messages.at(-1).mode,'codex');
+  assert.equal(messages.at(-1).attachmentId,'a');
+  assert.equal(element('task-run').disabled,false);
+  element('task-run').click();
+  assert.deepEqual(messages.at(-1),{type:'task',action:'run',id:'task',draft:'Add tests',effort:'low'});
+  receive({type:'taskAccepted'});
+  assert.equal(element('effort').value,'high');
+});

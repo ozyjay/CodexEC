@@ -15,6 +15,10 @@ Choose a **Brief provider**, **Brief model** and **Brief effort** independently 
 
 Attaching, editing or removing context invalidates earlier advice. ChatGPT Effort Check receives the approved attachment separately from the draft and recent history. The disclosure names the source mode. For short follow-ups such as “Go ahead”, local rules can recognise a single specific task in an attached brief. They leave longer briefs and transcripts to model-based checks. The attachment never selects effort or initiates a send.
 
+## Chat access and task review
+
+Changing Chat access or research permissions invalidates advice. Chat checks consider available research and task preparation. Checks never invoke research or execution tools. A task preview starts a separate Codex check under the configured trigger and selected task model. The user can apply a supported suggestion, choose another effort or run while checking. The preview leaves the Chat effort and next draft alone. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
+
 ## Composer
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.

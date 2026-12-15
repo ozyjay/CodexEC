@@ -1,0 +1,150 @@
+const fs = require('node:fs/promises');
+const {constants} = require('node:fs');
+const path = require('node:path');
+
+const excluded = /^(?:\.|node_modules$|env$|venv$|auth\.json$|kubeconfig$|vendor$|dist$|build$|coverage$|id_(?:rsa|dsa|ed25519|ecdsa)|.*(?:secret|password|credential|token|private[-_]?key|keychain|\.env(?:\.|$)|\.(?:key|pem|p12|pfx|jks|kdbx|keystore|der|crt|sqlite|db)$))/i;
+const safeName = name => name && !excluded.test(name) && !/[\\:\x00-\x1f]/.test(name);
+const blocked = 'Unavailable or excluded workspace path.';
+const limit = 16384;
+
+function tool(name, description, properties) {
+  return {type:'function', name, description, strict:true,
+    parameters:{type:'object', properties, required:Object.keys(properties), additionalProperties:false}};
+}
+const file = {type:'string', description:'Workspace-relative path. Use . for the root directory.'};
+const workspace = {type:'namespace', name:'workspace', description:'Read-only workspace research', tools:[
+  tool('list', 'List directory entries', {path:file}),
+  tool('search', 'Find literal text recursively in a directory', {path:file, query:{type:'string'}}),
+  tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
+]};
+
+class Research {
+  constructor(access, root, authorised, report) {
+    this.access = access;
+    this.root = root;
+    this.authorised = authorised;
+    this.report = report;
+    this.remaining = 128 * 1024;
+    this.scans = 2000;
+    this.bytes = 32 * 1024 * 1024;
+    this.tools = [...(access.web ? [{type:'web_search'}] : []), ...(access.files ? [workspace] : [])];
+  }
+
+  check(signal) {
+    signal.throwIfAborted();
+    if (!this.authorised()) throw Error('Research permissions changed.');
+  }
+
+  async resolve(relative, signal) {
+    this.check(signal);
+    if (!this.root || typeof relative !== 'string' || !relative || path.isAbsolute(relative)) throw Error(blocked);
+    const root = await fs.realpath(this.root);
+    let target = root;
+    for (const part of relative.split('/')) {
+      if (part === '.') continue;
+      if (!safeName(part)) throw Error(blocked);
+      target = path.join(target, part);
+      if ((await fs.lstat(target)).isSymbolicLink()) throw Error(blocked);
+    }
+    if (await fs.realpath(target) !== target) throw Error(blocked);
+    return target;
+  }
+
+  async text(relative, signal) {
+    const target = await this.resolve(relative, signal);
+    const stat = await fs.lstat(target);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > Math.min(1024 * 1024, this.bytes)) throw Error(blocked);
+    const handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const opened = await handle.stat();
+      if (stat.dev !== opened.dev || stat.ino !== opened.ino || await this.resolve(relative, signal) !== target) throw Error(blocked);
+      this.bytes -= stat.size;
+      const {buffer, bytesRead} = await handle.read(Buffer.alloc(stat.size), 0, stat.size, 0);
+      const data = buffer.subarray(0, bytesRead);
+      if (data.includes(0)) throw Error(blocked);
+      return new TextDecoder('utf8', {fatal:true}).decode(data).split(/\r?\n/);
+    } finally { await handle.close(); }
+  }
+
+  async collect(name, args, signal) {
+    const relative = args.path;
+    if (name === 'read') {
+      const start = args.line;
+      if (!Number.isSafeInteger(start) || start < 1) throw Error(blocked);
+      const lines = await this.text(relative, signal);
+      const chunk = lines.slice(start - 1, start + 198).join('\n').slice(0, limit);
+      const excerpt = Buffer.from(chunk).subarray(0, Math.max(0, Math.min(this.remaining, limit) - 64)).toString();
+      this.report({file:relative, line:start, end:start + excerpt.split('\n').length - 1});
+      return excerpt;
+    }
+    const search = name === 'search';
+    if (search && (typeof args.query !== 'string' || !args.query || args.query.length > 256)) throw Error(blocked);
+    const dirs = [relative], results = [];
+    while (dirs.length && this.scans > 0 && results.length < 50) {
+      const dir = dirs.shift();
+      const handle = await fs.opendir(await this.resolve(dir, signal));
+      for await (const entry of handle) {
+        this.check(signal);
+        if (--this.scans < 0 || results.length >= 50) break;
+        if (!safeName(entry.name) || !(entry.isDirectory() || entry.isFile())) continue;
+        const child = path.join(dir, entry.name);
+        if (!search) results.push(child + (entry.isDirectory() ? '/' : ''));
+        else if (entry.isDirectory()) dirs.push(child);
+        else {
+          let lines;
+          try { lines = await this.text(child, signal); } catch { this.check(signal); continue; }
+          for (let i = 0; i < lines.length && results.length < 50; i++) {
+            const index = lines[i].indexOf(args.query);
+            if (index < 0) continue;
+            results.push(child + ':' + (i+1) + ' ' + lines[i].slice(Math.max(0,index-70),index+130));
+            this.report({file:child, line:i+1});
+          }
+        }
+      }
+    }
+    this.report({directory:relative, action:name});
+    return results.join('\n') || 'No accessible results.';
+  }
+
+  async execute(call, signal) {
+    this.check(signal);
+    if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search'].includes(call.name)) return blocked;
+    if (this.remaining < 128) return 'Workspace content limit reached.';
+    try {
+      const value = await this.collect(call.name, JSON.parse(call.arguments), signal);
+      this.check(signal);
+      const output = Buffer.from(value).subarray(0, Math.min(limit,this.remaining)-4).toString();
+      this.remaining -= Buffer.byteLength(output);
+      return output;
+    } catch { this.check(signal); return blocked; }
+  }
+}
+
+async function researchReply(request, params, research, signal, onDelta, refresh) {
+  const input = [...params.input];
+  let reply = '';
+  for (let round = 0; round <= 8; round++) {
+    research.check(signal);
+    const {text, output} = await request({...params, input:[...input], tools:round < 8 ? research.tools : [],
+      include:['reasoning.encrypted_content']}, signal, onDelta, event => {
+      refresh();
+      if (event.type === 'response.web_search_call.in_progress') research.report({action:'web'});
+    });
+    reply += text;
+    const calls = output.filter(item => item.type === 'function_call');
+    for (const item of output) {
+      if (item.type !== 'message') continue;
+      for (const part of item.content) for (const a of part.annotations ?? []) {
+        if (a.type === 'url_citation' && /^https?:\/\//i.test(a.url)) research.report({url:a.url, title:a.title});
+      }
+    }
+    if (!calls.length) return reply;
+    if (round === 8 || calls.length > 32) throw Error('Research call limit reached.');
+    input.push(...output);
+    for (const call of calls) {
+      const result = await research.execute(call, signal);
+      input.push({type:'function_call_output', call_id:call.call_id, output:result});
+    }
+  }
+}
+module.exports = { Research, researchReply };

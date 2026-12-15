@@ -3,6 +3,7 @@ const { createInterface } = require('node:readline');
 
 class AppServer {
   constructor(executable, cwd, { onNotification, onRequest, onClose }) {
+    this.incoming = new Set();
     this.pending = new Map();
     this.nextId = 0;
     this.closed = false;
@@ -12,6 +13,7 @@ class AppServer {
     });
     const lines = createInterface({ input: this.child.stdout });
     lines.on('line', line => {
+      if (this.closed) return;
       let message;
       try {
         message = JSON.parse(line);
@@ -19,13 +21,22 @@ class AppServer {
         this.close(new Error('Codex App Server returned invalid JSON.'));
         return;
       }
-      if (!message || typeof message !== 'object') return;
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        this.close(Error('Malformed App Server message.'));
+        return;
+      }
       if (typeof message.method === 'string') {
         if (message.id === undefined) {
           onNotification(message.method, message.params);
         } else {
-          this.handleRequest(message, onRequest);
+          if (!['string','number'].includes(typeof message.id) || this.incoming.has(message.id)) return;
+          this.incoming.add(message.id);
+          void this.handleRequest(message, onRequest).finally(() => this.incoming.delete(message.id));
         }
+        return;
+      }
+      if (!('result' in message) && typeof message.error?.message !== 'string') {
+        this.close(Error('Invalid Codex response envelope.'));
         return;
       }
       this.pending.get(message.id)?.(message);
@@ -37,10 +48,11 @@ class AppServer {
   }
 
   async initialise(version) {
-    await this.request('initialize', {
+    const hello = await this.request('initialize', {
       clientInfo: { name: 'conatus', title: 'Conatus', version },
       capabilities: null,
     });
+    if (typeof hello?.userAgent !== 'string') throw Error('Incompatible Codex handshake.');
     this.write({ method: 'initialized' });
   }
 
@@ -54,7 +66,7 @@ class AppServer {
       this.pending.set(id, message => {
         clearTimeout(timeout);
         this.pending.delete(id);
-        if (message.error) reject(new Error(message.error.message));
+        if (message.error) reject(Object.assign(new Error(message.error.message), { rejected: !this.closed }));
         else resolve(message.result);
       });
       this.write({ id, method, params });
@@ -63,7 +75,7 @@ class AppServer {
 
   async handleRequest({ id, method, params }, onRequest) {
     try {
-      const result = await onRequest(method, params);
+      const result = await onRequest(method, params, id);
       this.write(result === undefined
         ? { id, error: { code: -32601, message: 'Request unsupported by Conatus.' } }
         : { id, result });

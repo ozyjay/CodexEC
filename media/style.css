@@ -542,7 +542,7 @@ select {
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
-#handover {
+#task, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;
   padding: 13px;
@@ -552,7 +552,7 @@ select {
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
-#handover::backdrop { background: rgb(0 0 0 / 42%); }
+#task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
 #handover .model-field { grid-template-columns: minmax(0, 1fr); }
 #handover h2 { font-size: 1.12em; margin: 0 0 10px; }
 #handover h3 { font-size: 1em; margin: 14px 0 6px; }
@@ -574,3 +574,17 @@ select {
 #handover-error, #handover [data-invalid="true"] { color: var(--vscode-errorForeground, var(--text)); }
 .handover-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #handover > .handover-actions { margin-top: 12px; justify-content: flex-end; }
+
+#permissions, .research-result, #task { font-size: 0.96em; }
+#permissions label { display: inline-flex; align-items: center; margin: 5px 5px 0 0; }
+#access-hint, #task-target, .research-result p { color: var(--muted); margin: 6px 0; }
+.research-result { overflow-wrap: anywhere; margin-top: 8px; }
+.research-result button { white-space: normal; max-width: 100%; margin: 3px 4px 3px 0; }
+.research-result a { display: block; color: var(--accent); }
+.research-result p, #task-context { white-space: pre-wrap; }
+.task-card { padding: 8px; background: var(--accent-surface); border: 1px solid var(--accent-line); border-radius: 8px; }
+#task h2 { font-size: 1.1em; margin: 0; }
+#task-error { color: var(--vscode-errorForeground); }
+#task-draft { border: 1px solid var(--line); resize: vertical; }
+#task-draft:focus-visible { outline: 1px solid var(--accent); }
+#task .model-field { grid-template-columns: minmax(0, 1fr); }

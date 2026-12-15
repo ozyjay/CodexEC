@@ -49,9 +49,21 @@ class Handover {
     const store = this.stores[mode];
     store.save(record);
     const entry = record.entries.at(-1);
+    this.linkCompleted(mode, store.activeId, entry);
+    if (continuationRevision !== undefined &&
+        this.attachment(mode, this.pending?.id, this.revision(mode, continuationRevision))) {
+      // Keep the reviewed attachment bound to the destination after the partial turn completes.
+      this.pendingRevision = this.revision();
+      this.sync();
+    } else {
+      this.changed();
+    }
+  }
+
+  linkCompleted(mode, id, entry) {
     const a = entry?.attachment;
-    if (a && entry.status === 'completed' && a.destinationId === store.activeId) {
-      const previous = this.link(mode);
+    if (a && entry.status === 'completed' && a.destinationId === id) {
+      const previous = this.link(mode, id);
       const same = previous?.[a.source] === a.sourceId;
       const link = same ? { ...previous } : {
         id: randomUUID(), createdAt: Date.now(), chatPosition: 0, codexPosition: 0,
@@ -61,14 +73,6 @@ class Handover {
       link[position] = Math.max(link[position], a.position);
       link.updatedAt = Date.now();
       this.write([...this.links.filter(item => item.chat !== link.chat && item.codex !== link.codex), link]);
-    }
-    if (continuationRevision !== undefined &&
-        this.attachment(mode, this.pending?.id, this.revision(mode, continuationRevision))) {
-      // Keep the reviewed attachment bound to the destination after the partial turn completes.
-      this.pendingRevision = this.revision();
-      this.sync();
-    } else {
-      this.changed();
     }
   }
 
@@ -160,11 +164,16 @@ class Handover {
       if (action === 'share') options.reverse();
     }
     if (!incoming && to.records.has(to.activeId)) add('new', undefined, 'New conversation');
+    const inline = action === 'act';
+    if (inline) {
+      if (!to.activeId) options[0].label = 'New conversation';
+      options.sort((a,b) => Number(a.value !== 'new') - Number(b.value !== 'new'));
+    }
     this.clear();
     const token = randomUUID();
-    this.preview = { token, source, sourceId, dest, items, options, revision: this.revision(),
+    this.preview = { inline, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post({ type: 'handoverPreview', token, source, dest, items, options, retry });
+    this.post({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry });
   }
 
   selection(message) {
@@ -210,6 +219,7 @@ class Handover {
   }
 
   attach(message) {
+    requireValid(!this.preview?.inline);
     const { source, sourceId, dest, items, text, option, draft } = this.selection(message);
     requireValid(!option.replace || message.replace === true, 'Confirm link replacement first.');
     const brief = message.format === 'brief';

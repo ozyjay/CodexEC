@@ -1,3 +1,4 @@
+const { Research } = require('./research.cjs');
 const { OpenAI } = require('openai');
 const { turnText } = require('./handover.cjs');
 const { isUsageLimit } = require('./chatgpt-assessment.cjs');
@@ -24,10 +25,19 @@ class ChatSession {
     this.onChange = onChange;
     this.onSave = onSave;
     this.onFailure = onFailure;
+    this.access = {mode:'chat', web:false, files:false};
     this.attempt = 0;
     this.entries = [];
     this.historyRevision = 0;
     this.conversationRevision = 0;
+  }
+
+  setAccess({mode, files, web}) {
+    if (this.active || !['chat','read','act'].includes(mode)) return false;
+    this.access = {mode, web:mode !== 'chat' && web === true,
+      files:mode !== 'chat' && files === true && !!this.workspace?.()};
+    this.onChange();
+    return true;
   }
 
   get continuationId() {
@@ -39,7 +49,7 @@ class ChatSession {
 
   snapshot() {
     return {
-      type: 'chatState',
+      type: 'chatState', access:this.access, workspaceAvailable:!!this.workspace?.(), tasks:this.tasks?.(),
       continuationId: this.continuationId,
       entries: this.entries,
       historyRevision: this.historyRevision,
@@ -50,7 +60,7 @@ class ChatSession {
   }
 
   send(draft, effort, attachment) {
-    return this.start({ draft, ...(attachment && { attachment }), reply: '' }, effort);
+    return this.start({ draft, ...(this.access.mode === 'act' && {proposal:true}), ...(attachment && { attachment }), reply: '' }, effort);
   }
 
   continueReply({ continuationId, modelId, effort }) {
@@ -64,9 +74,12 @@ class ChatSession {
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
 
-    const history = this.entries.filter(entry => entry.status === 'completed').flatMap(entry => [
+    const tasks = this.tasks?.() ?? [];
+    const history = this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
       { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
+      ...tasks.filter(task => task.index === index && task.summary)
+        .map(task => ({role:'assistant',content:'Codex task result · ' + task.summary})),
     ]);
     history.push({ role: 'user', content: turnText(entry) });
     if (continuing) {
@@ -92,11 +105,22 @@ class ChatSession {
     const { signal } = controller;
     const prefix = entry.reply;
     try {
+      const access = this.access;
+      const root = this.workspace?.();
+      const research = continuationRevision !== undefined || access.mode === 'chat' ? undefined :
+        new Research(access, root, () => this.access === access && (!access.files || (!!root && this.workspace() === root)), ref => {
+          if (signal.aborted) return;
+          entry.references ??= [];
+          if (!entry.references.some(r => JSON.stringify(r) === JSON.stringify(ref))) {
+            entry.references.push(ref);
+            this.onChange();
+          }
+        });
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted) return;
         entry.reply += delta;
         this.onChange();
-      });
+      }, research);
       signal.throwIfAborted();
       if (reply) entry.reply = prefix + reply;
       if (!entry.reply.slice(prefix.length).trim()) throw new Error('Empty response.');
@@ -107,6 +131,7 @@ class ChatSession {
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
         entry.error = failureMessages[reason];
+        if (reason === 'response' && (this.access.web || this.access.files)) entry.error += ' Check tool availability for this account and model, or try Chat only.';
         this.onFailure(reason);
       }
     } finally {
@@ -128,6 +153,7 @@ class ChatSession {
 
   restoreConversation(record) {
     if (this.active) return;
+    this.access = {mode:'chat',web:false,files:false};
     this.entries = record?.entries ?? [];
     this.historyRevision++;
     this.attempt++;

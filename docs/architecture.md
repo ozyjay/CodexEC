@@ -11,11 +11,23 @@ Codex mode uses a direct JSON-RPC connection from the Node extension host to the
 - Read the effective configuration with `config/read` and the model's capabilities with `model/list`. With a ChatGPT account, an unlisted configured model falls back to the visible catalogue default or the first visible model. Show the fallback in the Codex status and use its effort options for both checking and sending. API key connections and custom providers can use an explicitly configured model outside the catalogue. Send the effective model and selected effort on each turn because the server retains these settings for the thread. [Codex App Server](https://learn.chatgpt.com/docs/app-server)
 - Store the Codex task model preference separately in VS Code global state under `codex.model`. An empty string selects Automatic. Validate explicit choices against visible `model/list` entries using their `model` values. If a saved choice disappears, retain it and use Automatic until the choice returns or the user changes it. Reject stale submissions whose model differs from the active session.
 
+### Runtime and protocol
+
+The Apple silicon package includes Codex 0.137.0. RuntimeResolver tries an explicit machine override exclusively. Automatic selection checks the bundle, official extension and local installations, in order. Each candidate must report a version and complete initialisation, configuration and catalogue discovery. The runtime manages account login. AppServer owns stdio, CodexClient constructs checked requests, CodexSession owns the only execution slot, and RequestCoordinator serialises cancellable interactions. The extension does not switch processes during a task.
+
+Run `npm run protocol:generate` on Apple silicon to regenerate the versioned stable bindings. Review and commit the generated changes with the runtime pin. Run `npm run check` on every change. The build verifies the pinned npm archive hash and executable signatures. Refresh notices and review redistribution requirements before publishing. Use a previous VSIX or an explicit compatible CLI to roll back.
+
 ## Mode routing
 
-**Codex** sends submitted tasks to the App Server from the extension host. **Chat** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Chat sends the submitted message and visible history from completed turns in the current Chat conversation. The request has no tools and uses `store: false`. The Chat reply model picker uses the connected account's catalogue and defaults to its first listed model. Chat offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+**Codex** sends submitted tasks to the App Server from the extension host. **Chat** streams replies through the Responses API using the saved Sign in with ChatGPT connection. Chat sends the submitted message and visible history from completed turns in the current Chat conversation. Chat only, assessment, brief and prose continuation requests have no tools. Chat uses `store: false`. The Chat reply model picker uses the connected account's catalogue and defaults to its first listed model. Chat offers documented effort options for recognised models. Other models use their default effort. [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
 
 Chat resets its two-minute inactivity timer on each response event. Effort Check and handover briefs retain fixed deadlines. **Continue** starts a fresh request with completed history, the original message and attachment, the partial assistant reply and a continuation instruction. The host validates the latest attempt, model and effort. Only the combined reply enters completed history. The next draft and pending handover stay separate.
+
+### Chat research and delegation
+
+Read and Act expose independent web and workspace permissions to the reply path. The host limits excerpts to 16 KiB, cumulative tool results to 128 KiB, directory or search results to 50 and research to eight rounds. File reads require regular UTF-8 files of at most 1 MiB. Results and encrypted reasoning remain in the active stateless continuation only. Chat retains references and final prose.
+
+TaskCoordinator binds Act to a reviewed handover selection and one CodexSession. It persists a workspace journal before dispatch, records the thread before turn submission and supplies a unique client message ID. After a disconnect, it matches the turn ID or the user message client ID in thread history. Ambiguous results remain unknown. Refreshing the card reconciles history or derives a fresh local summary without executing a task. Summaries enter Chat history separately from raw Codex output.
 
 ## Conversation history
 
@@ -45,7 +57,7 @@ Local rules run by default. In each extension host, the user can enable ChatGPT 
 
 ### Checker model and recommendation rubric
 
-For the next implementation change, start the ChatGPT-backed checker with **GPT-6 Luna** (`gpt-6-luna`) at **Low** reasoning effort when Luna is available in the connected account. Keep the checker setting independent of the recommended effort for the Chat reply or Codex task. The current build's Automatic checker selection prefers a mini model. [OpenAI model catalogue](https://developers.openai.com/api/docs/models)
+The automatic ChatGPT checker prefers **GPT-6 Luna** (`gpt-6-luna`) at **Low** reasoning effort when Luna is available in the connected account. Keep the checker setting independent of the recommended effort for the Chat reply or Codex task. Otherwise, prefer an available mini model and fall back to the first catalogue entry. [OpenAI model catalogue](https://developers.openai.com/api/docs/models)
 
 Use one shared rubric across Chat and Codex and across target models. Assess the intended outcome and the work involved, then choose the lowest supported effort that fits. Use lower effort for narrow, well-specified work. Move up as the work calls for deeper investigation, more trade-offs, or more extensive verification. If an unresolved decision would materially change the work, ask one focused question.
 
@@ -53,6 +65,6 @@ Pass the active target model's supported levels to assessment and validate the r
 
 ## Preview support
 
-The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. An explicit machine-level absolute path takes precedence over the official extension’s bundled CLI, PATH and common installation directories. The client handles command and file approval requests. Other server requests receive a method unavailable error.
+The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. The client supports command and file approvals, permission requests, tool questions and turn-correlated MCP forms and HTTPS URLs. Unknown server methods receive a method unavailable error.
 
 Conatus asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.

@@ -9,7 +9,7 @@ Use **Chat** to explore an idea and **Codex** to work on your repository. You de
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
 1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded preview, run **Extensions: Install from VSIX…** and choose the package.
-2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and sign in with your local Codex CLI. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
+2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
 4. To see the effort selector at all times, open **Effort Check** and choose **Manual** under **Effort selection**.
 
@@ -19,7 +19,7 @@ Use **Chat** to explore an idea and **Codex** to work on your repository. You de
 
 The preview targets desktop VS Code 1.90 or later on macOS with Apple silicon. We tested the sidebar and model discovery in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. Windows, Linux and Intel Macs are unverified. Codex mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Chat is available independently of workspace trust.
 
-Conatus supports command and file approval prompts. Tasks requiring interactive tool input, MCP elicitation or additional permission requests may fail. Model availability depends on your CLI, provider and account.
+Conatus handles command and file approvals, turn-scoped permissions, tool questions and MCP forms or HTTPS requests tied to the active turn. Press Escape to cancel a prompt. Review the entire request before approving. Model availability depends on your CLI, provider and account.
 
 ## Models and privacy
 
@@ -43,11 +43,21 @@ Local Effort Check uses rules on your device. It recognises tasks such as findin
 
 Use the **…** menu on the Conatus view or search the Command Palette for **Conatus** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
-Codex mode uses the local CLI's existing sign-in. Conatus looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **Conatus: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
+The Apple silicon VSIX includes Codex 0.137.0. Conatus checks the bundled runtime first, then the official Codex extension and standalone installations. **Conatus: Show Codex Diagnostics** lists the selected runtime, startup failures and discovered MCP tools. Set **Conatus: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
 Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
 In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
+
+### Choose Chat access
+
+**Chat only** is the default when opening a conversation. **Read** and **Act** each let you enable web search and workspace files separately. Both permissions start off. Search depends on the account and model. Files require one trusted local folder. Read can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
+
+**Act** produces a proposal. Choose **Review Codex task**, select the context and destination, then review the folder, model, instructions and effort. A new conversation is preferred. Confirm any link replacement. **Run in Codex** starts the task under Codex permissions, independently of the Chat file and web settings.
+
+Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card shows the summary included in future Chat replies. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.
+
+### Effort Check
 
 To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
 
