@@ -30,7 +30,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute Codex executable override. Otherwise try the Conatus runtime, the official extension, then local installations."
+          "description": "Absolute Codex executable override. Otherwise try the official extension, the Conatus runtime, then local installations."
         }
       }
     },

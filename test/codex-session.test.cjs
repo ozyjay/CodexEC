@@ -255,3 +255,53 @@ test('a missing preference falls back to the CLI model without losing the saved 
   assert.equal(session.selectModel('listed'), false);
   assert.deepEqual(session.snapshot().modelOptions, []);
 });
+
+test('fallback checks the latest catalogue and selected effort before opening a thread', async () => {
+  for (const data of [
+    [],
+    [{ ...catalogue[0], model:'replacement', id:'replacement' }],
+    [{ ...catalogue[0], supportedReasoningEfforts:[{reasoningEffort:'low'}] }],
+  ]) {
+    const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+    session.configureModels({model:'missing'}, catalogue, 'chatgpt');
+    const calls = [];
+    session.server = { async request(method) {
+      calls.push(method);
+      return {data};
+    }};
+    assert.ok(session.send('Keep this draft', 'high'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['model/list']);
+    assert.equal(session.entries[0].status, 'failed');
+    assert.equal(session.entries[0].draft, 'Keep this draft');
+    assert.match(session.entries[0].error, /availability changed/);
+    assert.equal(session.model?.id, data[0]?.model);
+    if (!data.length) assert.equal(session.send('Blocked','high'), false);
+  }
+});
+
+test('a rejected fallback stays excluded across catalogue checks without automatic replay', async () => {
+  const session = new CodexSession({canUseWorkspace:() => true, onChange() {}});
+  const data = [...catalogue, {...catalogue[0], id:'other', model:'other', isDefault:false}];
+  session.configureModels({model:'missing'}, data, 'chatgpt');
+  const calls = [];
+  session.server = { async request(method, params) {
+    calls.push(method);
+    if (method === 'model/list') return {data};
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (params.model === 'listed') return {turn:{id:'first',status:'failed',
+      error:{message:JSON.stringify({error:{subreason:'model_not_in_accessible_catalog'}})}}};
+    return {turn:{id:'next',status:'completed'}};
+  }};
+  assert.ok(session.send('Draft','low'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls,['model/list','thread/start','turn/start']);
+  assert.match(session.entries[0].error,/rejected listed/);
+  assert.equal(session.model.id,'other');
+  assert.equal(session.selectModel('listed'),false);
+  assert.ok(session.send('Reviewed retry','high'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.slice(3),['model/list','turn/start']);
+  assert.equal(session.entries[1].status,'completed');
+  assert.equal(session.selectModel('listed'),false);
+});

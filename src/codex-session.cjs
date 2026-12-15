@@ -7,6 +7,7 @@ const { realpath } = require('node:fs/promises');
 const { modelEfforts } = require('./model-efforts.cjs');
 
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+const supportsEffort = (model, effort) => model.efforts.length ? model.efforts.includes(effort) : effort === '';
 const activityTypes = new Set(['commandExecution', 'fileChange', 'webSearch', 'mcpToolCall']);
 
 function displayPath(file, directories) {
@@ -48,23 +49,24 @@ function resolveModel(config, models, accountType) {
   return { id, name: selected?.displayName ?? id, efforts, defaultEffort, ...(unavailableModel ? { unavailableModel } : {}) };
 }
 
-function turnErrorMessage(message) {
-  if (!message?.startsWith('{')) return message;
+function modelRejected(message) {
+  if (!message?.startsWith('{')) return false;
   try {
-    const { error } = JSON.parse(message) ?? {};
-    if (error?.subreason === 'model_not_in_accessible_catalog') {
-      return 'This task model is unavailable for your Codex account.';
-    }
+    return JSON.parse(message)?.error?.subreason === 'model_not_in_accessible_catalog';
   } catch {
-    // Keep messages that are not structured errors.
+    return false;
   }
-  return message;
+}
+
+function turnErrorMessage(message) {
+  return modelRejected(message) ? 'This task model is unavailable for your Codex account.' : message;
 }
 
 class CodexSession {
   constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {} }) {
     this.modelPreference = modelPreference;
     this.models = new Map();
+    this.rejectedModels = new Set();
     this.locate = locate;
     this.canUseWorkspace = canUseWorkspace;
     this.version = version;
@@ -148,20 +150,26 @@ class CodexSession {
     const client = this.client;
     const { config } = await client.config(this.cwd);
     const account = usesOpenaiProvider(config) ? await client.account() : {};
+    const models = await this.listModels(client, !!config.model);
+    this.needsLogin = !!account.requiresOpenaiAuth && !account.account;
+    this.rejectedModels.clear();
+    this.configureModels(config, models, account.account?.type);
+    this.tools = [];
+    void this.discoverTools(client).catch(() => {});
+  }
+
+  async listModels(client, includeHidden) {
     const models = [];
     const seen = new Set();
     let cursor = null;
     do {
       if (seen.has(cursor)) throw Error('Invalid Codex model pagination.');
       seen.add(cursor);
-      const page = await client.models(cursor, !!config.model);
+      const page = await client.models(cursor, includeHidden);
       models.push(...page.data);
       cursor = page.nextCursor;
     } while (cursor);
-    this.needsLogin = !!account.requiresOpenaiAuth && !account.account;
-    this.configureModels(config, models, account.account?.type);
-    this.tools = [];
-    void this.discoverTools(client).catch(() => {});
+    return models;
   }
 
   async discoverTools(client) {
@@ -177,13 +185,16 @@ class CodexSession {
   }
 
   configureModels(config, models, accountType) {
-    this.automaticModel = resolveModel(config, models, accountType);
+    const {model, model_provider, model_reasoning_effort} = config;
+    this.catalogue = {config:{model, model_provider, model_reasoning_effort}, models, accountType};
+    models = models.filter(item => !this.rejectedModels.has(item.model));
     this.models.clear();
     for (const item of models) {
       if (item.hidden || !item.model) continue;
       const model = resolveModel({ ...config, model: item.model }, [item], accountType);
       this.models.set(model.id, model);
     }
+    this.automaticModel = resolveModel(config, models, accountType);
     this.model = this.models.get(this.modelPreference) ?? this.automaticModel;
   }
 
@@ -198,17 +209,28 @@ class CodexSession {
     return true;
   }
 
+  updateCatalogue(models) {
+    const {config, accountType} = this.catalogue;
+    if (!models.some(item => item.model && !item.hidden && !this.rejectedModels.has(item.model))) {
+      this.models.clear();
+      this.automaticModel = undefined;
+      this.model = null;
+      this.error = 'No available Codex task models remain. Reconnect to check again.';
+      return;
+    }
+    this.configureModels(config, models, accountType);
+  }
+
   send(draft, effort, attachment, task) {
     if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace(this.cwd)) return false;
-    const validEffort = this.model.efforts.length ? this.model.efforts.includes(effort) : effort === '';
-    if (!validEffort) return false;
+    if (!supportsEffort(this.model, effort)) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
       this.error = 'Open the original workspace folder to continue this Codex conversation.';
       this.onChange();
       return false;
     }
     const entry = { draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
-    const active = { entry, task, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
+    const active = { entry, task, model:this.model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -226,15 +248,29 @@ class CodexSession {
         if (this.active !== active) return;
         if (active.cancelled) return this.finish(active, 'interrupted');
       }
+      const fallback = this.modelPreference ? this.modelPreference !== active.model.id
+        : active.model.unavailableModel || this.rejectedModels.size > 0;
+      if (fallback && this.catalogue && this.models.has(active.model.id)) {
+        this.setTaskStatus(active, 'Checking model availability…');
+        const {config} = this.catalogue;
+        const models = await this.listModels(client, !!config.model);
+        if (this.active !== active) return;
+        if (active.cancelled) return this.finish(active, 'interrupted');
+        this.updateCatalogue(models);
+        if (this.model?.id !== active.model.id || !this.models.has(active.model.id) ||
+            !supportsEffort(this.model, effort)) {
+          return this.finish(active, 'failed', 'Codex model availability changed. Review the model and effort before retrying.');
+        }
+      }
       if (!this.threadId) {
-        const { thread } = await client.start(this.cwd, this.model.id);
+        const { thread } = await client.start(this.cwd, active.model.id);
         if (this.active !== active) return;
         this.threadId = thread.id;
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
       } else if (!this.threadLoaded) {
-        await client.resume(this.threadId, this.cwd, this.model.id);
+        await client.resume(this.threadId, this.cwd, active.model.id);
         if (this.active !== active) return;
         this.threadLoaded = true;
       }
@@ -245,7 +281,7 @@ class CodexSession {
         return;
       }
       active.dispatched = true;
-      const { turn } = await client.turn(this.threadId, this.model.id, draft, effort, active.task?.id);
+      const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id);
       if (this.active === active && turn.status === 'inProgress') {
         active.turnId = turn.id;
         active.task?.running(active.turnId);
@@ -385,6 +421,13 @@ class CodexSession {
     this.requests.clear();
     active.entry.status = status;
     active.entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Chat before retrying.' : turnErrorMessage(error);
+    if (status === 'failed' && modelRejected(error) && this.catalogue &&
+        usesOpenaiProvider(this.catalogue.config) && this.catalogue.accountType !== 'apiKey') {
+      this.rejectedModels.add(active.model.id);
+      this.updateCatalogue(this.catalogue.models);
+      active.entry.error = 'Codex rejected ' + active.model.id + ' for this account. ' +
+        (this.model ? 'Review the selected model before retrying.' : 'Reconnect to check available models.');
+    }
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
     for (const activity of active.entry.activities) {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
@@ -392,6 +435,7 @@ class CodexSession {
     this.active = undefined;
     active.task?.finish(active.entry, active.turnId);
     this.saveConversation();
+    if (!this.model && this.error) this.server?.close?.(Error(this.error));
     this.onChange();
   }
 

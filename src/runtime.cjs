@@ -15,8 +15,8 @@ class RuntimeResolver {
     const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
     const platform = { darwin:'macos', linux:'linux', win32:'windows' }[process.platform];
     const arch = {arm64:'aarch64', x64:'x86_64'}[process.arch];
-    if (platform === 'macos' && arch === 'aarch64') candidates.push(['Conatus', path.join(this.root, 'runtime/bin/codex')]);
     if (official && platform && arch) candidates.push(['Official extension', path.join(official, 'bin', platform + '-' + arch, name)]);
+    if (platform === 'macos' && arch === 'aarch64') candidates.push(['Conatus', path.join(this.root, 'runtime/bin/codex')]);
     const dirs = [...(process.env.PATH ?? '').split(path.delimiter), path.join(homedir(), '.local/bin')];
     if (platform === 'macos') dirs.push('/opt/homebrew/bin', '/usr/local/bin');
     for (const dir of new Set(dirs.filter(path.isAbsolute))) candidates.push(['Standalone', path.join(dir, name)]);

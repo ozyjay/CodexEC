@@ -136,3 +136,13 @@ test('denied permissions grant nothing and tool questions honour selected answer
   },null,signal);
   assert.deepEqual(answer.answers.q.answers,['First']);
 });
+
+test('automatic runtime selection prefers the official extension catalogue when installed', () => {
+  const resolver = new RuntimeResolver('/extension');
+  if (['darwin','linux','win32'].includes(process.platform) && ['arm64','x64'].includes(process.arch)) {
+    assert.equal(resolver.candidates('', '/official')[0][0], 'Official extension');
+  }
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
+    assert.equal(resolver.candidates('', '')[0][0], 'Conatus');
+  }
+});
