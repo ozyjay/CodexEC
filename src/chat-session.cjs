@@ -19,6 +19,34 @@ function failureReason(error, connected) {
   return 'response';
 }
 
+// API messages and arbitrary field values can echo private request content.
+const diagnosticCodes = new Set([
+  'subscription_sharing_unsupported_capability', 'subscription_sharing_usage_limit_exceeded',
+  'subscription_sharing_usage_unavailable', 'subscription_sharing_route_not_supported',
+  'subscription_sharing_invalid_user', 'subscription_sharing_user_unavailable',
+  'chatpass_v2_scope_not_authorized', 'chatpass_v2_invalid_authorization_context',
+  'invalid_request_error', 'invalid_value', 'invalid_tool', 'invalid_function_parameters',
+  'unsupported_value', 'unsupported_parameter', 'missing_required_parameter', 'model_not_found',
+  'context_length_exceeded', 'rate_limit_exceeded', 'server_error', 'content_filter',
+]);
+
+function failureDetails(error) {
+  const details = {};
+  if (Number.isInteger(error.status) && error.status >= 400 && error.status <= 599) details.status = error.status;
+  if (['response.failed','response.incomplete','error','stream.ended','response.empty'].includes(error.event)) {
+    details.event = error.event;
+  }
+  if (['max_output_tokens','content_filter'].includes(error.incomplete)) details.incomplete = error.incomplete;
+  if (typeof error.code === 'string') {
+    details.code = diagnosticCodes.has(error.code) ? error.code : 'other';
+  }
+  if (typeof error.param === 'string') {
+    details.param = /^(?:tools|input|model|reasoning|include|tool_choice)(?:\[\d{1,5}\]|\.(?:tools|type|name|parameters|effort|role|content|strict|description)){0,10}$/.test(error.param)
+      ? error.param : 'other';
+  }
+  return details;
+}
+
 class ChatSession {
   constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}) {
     this.connection = connection;
@@ -145,7 +173,7 @@ class ChatSession {
       }, research);
       signal.throwIfAborted();
       if (reply) entry.reply = prefix + reply;
-      if (!entry.reply.slice(prefix.length).trim()) throw new Error('Empty response.');
+      if (!entry.reply.slice(prefix.length).trim()) throw Object.assign(new Error('Empty response.'), {event:'response.empty'});
       entry.status = 'completed';
       this.historyRevision++;
     } catch (error) {
@@ -153,8 +181,12 @@ class ChatSession {
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
         entry.error = failureMessages[reason];
-        if (reason === 'response' && (this.access.web || this.access.files)) entry.error += ' Check tool availability for this account and model, or try Chat only.';
-        this.onFailure(reason, attempt);
+        const details = failureDetails(error);
+        if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web && this.access.files &&
+            /^(tools|input\[0\]\.tools)/.test(details.param)) {
+          entry.error = 'ChatGPT rejected a research tool. Try enabling just one of the two tools.';
+        }
+        this.onFailure(reason, attempt, details);
       }
     } finally {
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});

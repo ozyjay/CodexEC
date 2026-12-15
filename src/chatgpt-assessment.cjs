@@ -19,16 +19,16 @@ async function requestText(client, params, signal, onDelta, onEvent) {
       return { text, modelId, output:event.response.output };
     }
     if (event.type === 'response.failed' || event.type === 'response.incomplete' || event.type === 'error') {
-      const code = event.response?.error?.code ?? event.code;
-      if (code === 'subscription_sharing_usage_limit_exceeded' || code === 'subscription_sharing_usage_unavailable') {
-        const error = new Error('ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.');
-        error.code = code;
-        throw error;
-      }
-      throw new Error('ChatGPT could not finish the response.');
+      const detail = event.response?.error ?? event.error ?? event;
+      const message = isUsageLimit(detail) ? 'ChatGPT plan usage is unavailable. Check your ChatGPT usage settings.'
+        : 'ChatGPT could not finish the response.';
+      throw Object.assign(new Error(message), {
+        event: event.type, code: detail.code, param: detail.param,
+        incomplete: event.response?.incomplete_details?.reason,
+      });
     }
   }
-  throw new Error('ChatGPT did not complete the response.');
+  throw Object.assign(new Error('ChatGPT did not complete the response.'), {event:'stream.ended'});
 }
 
 async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access }, signal) {

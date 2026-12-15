@@ -124,3 +124,66 @@ test('Chat diagnostics distinguish disabled, unused and invoked tools without re
     previous:'read', mode:'chat', web:false, files:false});
   assert.doesNotMatch(JSON.stringify(events), /conatus-read-|main\.js|private|source text|untrusted-name/);
 });
+
+test('combined research keeps web and workspace available across rounds, then removes both', async t => {
+  const root = await fixture(t);
+  const refs = [];
+  const research = new Research({web:true, files:true}, root, () => true, ref => refs.push(ref));
+  const history = [{role:'user', content:'Explain'}];
+  let round = 0;
+  const reply = await researchReply(async (params, signal, delta, event) => {
+    if (round) assert.equal(params.input.at(-1).output, 'source text');
+    if (round === 8) {
+      assert.deepEqual(params.tools, []);
+      assert.ok(!params.input.some(item => item.type === 'additional_tools'));
+      return {text:'Done', output:[]};
+    }
+    assert.deepEqual(params.tools, [{type:'web_search'}]);
+    const [additional, user] = params.input;
+    assert.equal(additional.type, 'additional_tools');
+    assert.equal(additional.role, 'developer');
+    assert.deepEqual(additional.tools.map(tool => [tool.type, tool.name]), [['namespace','workspace']]);
+    assert.deepEqual(user, history[0]);
+    if (!round) event({type:'response.web_search_call.in_progress'});
+    return {text:'', output:[{...read('main.js'), call_id:String(round++)}]};
+  }, {input:history}, research, signal, () => {}, () => {});
+  assert.equal(reply, 'Done');
+  assert.equal(history.length, 1);
+  assert.deepEqual(refs.slice(0,2), [{action:'web'}, {file:'main.js',line:1,end:1}]);
+});
+
+test('Chat logs only safe HTTP and stream failure fields through the SDK', async t => {
+  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  connection.chatModel = {id:'fixture', efforts:['medium']};
+  const failures = [];
+  const chat = new ChatSession(connection, () => {}, undefined,
+    (reason, attempt, details) => failures.push({reason,...details}));
+  chat.workspace = () => 'fixture';
+  chat.setAccess({mode:'read', web:true, files:true});
+  const unsupported = {code:'subscription_sharing_unsupported_capability', param:'input[0].tools[0]', message:'private draft'};
+  const stream = event => new Response(event ? 'data: ' + JSON.stringify(event) + '\n\n' : 'data: [DONE]\n\n',
+    {headers:{'content-type':'text/event-stream'}});
+  const responses = [
+    Response.json({error:unsupported}, {status:400}),
+    stream({type:'response.failed',response:{error:{code:'private_code',param:'tools[0].private',message:'secret'}}}),
+    stream({type:'response.incomplete',response:{incomplete_details:{reason:'content_filter'}}}),
+    stream({type:'error',code:'subscription_sharing_usage_limit_exceeded'}),
+    stream(),
+    stream({type:'response.completed',response:{output:[]}}),
+  ];
+  t.mock.method(globalThis, 'fetch', async () => responses.shift());
+  for (let i = 0; i < 6; i++) {
+    assert.ok(chat.send('private draft','medium'));
+    while (chat.active) await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.match(chat.entries[0].error, /just one/);
+  assert.deepEqual(failures, [
+    {reason:'response',status:400,code:unsupported.code,param:unsupported.param},
+    {reason:'response',event:'response.failed',code:'other',param:'other'},
+    {reason:'response',event:'response.incomplete',incomplete:'content_filter'},
+    {reason:'usage',event:'error',code:'subscription_sharing_usage_limit_exceeded'},
+    {reason:'response',event:'stream.ended'},
+    {reason:'response',event:'response.empty'},
+  ]);
+});

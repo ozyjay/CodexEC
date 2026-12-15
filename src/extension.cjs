@@ -152,7 +152,7 @@ function activate(context) {
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
-    (reason, attempt) => log.warn('Chat reply failed', { attempt, reason }),
+    (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details));
   chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },

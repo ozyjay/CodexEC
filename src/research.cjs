@@ -134,10 +134,16 @@ class Research {
 
 async function researchReply(request, params, research, signal, onDelta, refresh) {
   const input = [...params.input];
+  // Keep hosted web search separate from the local namespace on mixed requests.
+  const combined = research.access.web && research.access.files;
+  const tools = combined ? research.tools.filter(tool => tool.type === 'web_search') : research.tools;
+  const additional = {type:'additional_tools', role:'developer', tools:[workspace]};
   let reply = '';
   for (let round = 0; round <= 8; round++) {
     research.check(signal);
-    const {text, output} = await request({...params, input:[...input], tools:round < 8 ? research.tools : [],
+    const {text, output} = await request({...params,
+      input:combined && round < 8 ? [additional, ...input] : [...input],
+      tools:round < 8 ? tools : [],
       include:['reasoning.encrypted_content']}, signal, onDelta, event => {
       refresh();
       if (event.type === 'response.web_search_call.in_progress') {
