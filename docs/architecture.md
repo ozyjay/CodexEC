@@ -2,7 +2,7 @@
 
 Conatus is a desktop VS Code extension with a shared chat view for general conversation and workspace agent work. The proposed first slice covers one local workspace, a Chat/Codex switch, a new conversation, streamed replies, a thinking effort selector and the compact Effort Check interaction.
 
-See the [App Server refactor proposal](app-server-refactor.md) for the proposed runtime, typed client and Chat access controls.
+Codex mode uses a direct JSON-RPC connection from the Node extension host to the local Codex App Server over stdio. Chat uses the Responses API. See the [integration decision and refactor plan](app-server-refactor.md) for the rationale and proposed changes to runtime packaging and Chat access.
 
 ## VS Code and Codex
 

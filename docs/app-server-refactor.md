@@ -1,16 +1,16 @@
 # Conatus App Server refactor
 
-**Status** Proposed for review. The [architecture notes](architecture.md) describe the running extension.
+**Decision accepted on 16 December 2026.** Codex mode uses direct App Server integration. Runtime packaging and the Chat access controls below are proposals. The [architecture notes](architecture.md) describe the running extension.
 
 ## Decision
 
-Keep Chat on the Responses API. Give Codex a typed client for the full App Server protocol and package a compatible runtime with Conatus. A user should be able to install Conatus and start a task without installing another extension or locating a CLI.
+Keep Chat on the Responses API. In Codex mode, extend the existing Node client that speaks JSON-RPC directly to Codex App Server over stdio. This gives the extension host control over server-initiated approvals, streamed activity and turn cancellation.
 
 Today [locateCodex](../src/extension.cjs) finds a configured binary, the official extension's binary or a standalone installation. [AppServer](../src/app-server.cjs) launches `codex app-server --listen stdio://`. [CodexSession](../src/codex-session.cjs) already drives threads, turns, streaming and interruption. The executable hosts the server. Changing who supplies it and how Conatus calls it are independent decisions.
 
-The published TypeScript package `@openai/codex-sdk` 0.177.4 exposes thread automation. Conatus also needs bidirectional approval requests, account and model discovery, and live turn control. Use the official generated protocol types with a small Conatus client in the Node extension host. The Python SDK would introduce a second language runtime and also depends on a Codex runtime. [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk) · [App Server protocol](https://learn.chatgpt.com/docs/app-server)
+Use protocol types generated from the supported Codex runtime to check request and event shapes. The extension host owns the connection and must handle protocol changes when upgrading the runtime. [App Server protocol](https://learn.chatgpt.com/docs/app-server)
 
-## What the user sees
+## Proposed user experience
 
 Keep **Chat | Codex** in the header. Keep the selected model, Effort Check and Send compact. Add one Chat access menu with a visible current value.
 
@@ -24,7 +24,7 @@ For example, ask “Why do queue jobs sometimes run twice?” in Read. Chat can 
 
 Keep access scoped to the current Chat conversation, defaulting to Chat only on reopen. Show unavailable actions with a reason. Switching modes by itself carries no context. An inline task uses the existing handover preview and a new linked Codex thread by default. If a link exists, offer its destination explicitly before sending. Record the task reference and a concise result in Chat. Keep raw tool output and approvals in the task history. Show what will enter the next Chat request.
 
-## Implementation sequence
+## Proposed implementation sequence
 
 1. **Own the runtime.** Prove packaging on the current Apple silicon target. Pin the official runtime version, verify redistribution terms and artefact integrity, and test executable permissions and signing in an installed VSIX. Honour an explicit `conatus.codexPath` override, check compatibility at startup and expose the resolved version and path in diagnostics. Retain the current discovery path during rollout. A missing runtime should leave Chat usable. Keep Codex account and workspace policy under the runtime's control.
 2. **Type the existing integration.** Generate bindings with `codex app-server generate-ts --out <directory>` from the pinned build. Start with checked JSDoc imports in the CommonJS host. Keep framing, handshake, request IDs, process exit and pending-request cleanup in AppServer. Move method names and payload construction behind typed client methods. Keep thread identity, retries, history and turn state in CodexSession. Verify the existing protocol calls before adding new ones. Treat experimental capabilities as version-dependent.
