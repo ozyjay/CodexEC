@@ -8,12 +8,25 @@ Use **Chat** to explore an idea and **Codex** to work on your repository. You de
 
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
-1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded preview, run **Extensions: Install from VSIX…** and choose the package.
+1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded VSIX, [choose a build](#preview-and-diagnostic-builds) and run **Extensions: Install from VSIX…**.
 2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
 4. To see the effort selector at all times, open **Effort Check** and choose **Manual** under **Effort selection**.
 
 <img src="docs/effort-check.png" width="298" alt="Conatus explaining why an intermittent queue failure merits High effort">
+
+## Preview and diagnostic builds
+
+Use the **preview** for everyday testing. Choose a **diagnostic build** when investigating a specific issue.
+
+| Build | VSIX filename | When to use it |
+| --- | --- | --- |
+| Preview | `conatus-darwin-arm64-<version>.vsix` | Try the features in a versioned preview. |
+| Diagnostic | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging. The current diagnostic package traces Chat access and research tools. |
+
+Both packages use the same extension ID and appear as pre-releases in VS Code. They can also share a version number, as the two 1.1.3 packages do. Installing one replaces the other. Keep the preview VSIX so you can switch back.
+
+After switching builds, run **Developer: Reload Window** from the Command Palette and reopen Conatus. To verify that Chat diagnostics are active, open **View → Output**, select **Conatus** and change **Chat access**. Look for a new **Chat access selected** entry before reproducing the issue. To return to the preview, reinstall its VSIX and reload the window again.
 
 ## Preview compatibility
 
@@ -93,6 +106,8 @@ Unsent context is temporary. Switching modes independently or starting another c
 ## Development
 
 Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build the preview VSIX.
+
+The [diagnostic build](#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `node scripts/runtime.cjs` and `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
 
 For Apple support, build on macOS with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. Packaging on macOS runs this step automatically. Builds on other platforms omit Apple support.
 
