@@ -19,11 +19,12 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
 ]};
 
 class Research {
-  constructor(access, root, authorised, report) {
+  constructor(access, root, authorised, report, logTool = () => {}) {
     this.access = access;
     this.root = root;
     this.authorised = authorised;
     this.report = report;
+    this.logTool = logTool;
     this.remaining = 128 * 1024;
     this.scans = 2000;
     this.bytes = 32 * 1024 * 1024;
@@ -108,15 +109,26 @@ class Research {
 
   async execute(call, signal) {
     this.check(signal);
-    if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search'].includes(call.name)) return blocked;
-    if (this.remaining < 128) return 'Workspace content limit reached.';
+    if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search'].includes(call.name)) {
+      this.logTool('unknown', 'rejected');
+      return blocked;
+    }
+    if (this.remaining < 128) {
+      this.logTool(call.name, 'limit');
+      return 'Workspace content limit reached.';
+    }
     try {
       const value = await this.collect(call.name, JSON.parse(call.arguments), signal);
       this.check(signal);
       const output = Buffer.from(value).subarray(0, Math.min(limit,this.remaining)-4).toString();
       this.remaining -= Buffer.byteLength(output);
+      this.logTool(call.name, 'completed');
       return output;
-    } catch { this.check(signal); return blocked; }
+    } catch {
+      this.check(signal);
+      this.logTool(call.name, 'unavailable');
+      return blocked;
+    }
   }
 }
 
@@ -128,7 +140,10 @@ async function researchReply(request, params, research, signal, onDelta, refresh
     const {text, output} = await request({...params, input:[...input], tools:round < 8 ? research.tools : [],
       include:['reasoning.encrypted_content']}, signal, onDelta, event => {
       refresh();
-      if (event.type === 'response.web_search_call.in_progress') research.report({action:'web'});
+      if (event.type === 'response.web_search_call.in_progress') {
+        research.logTool('web_search', 'started');
+        research.report({action:'web'});
+      }
     });
     reply += text;
     const calls = output.filter(item => item.type === 'function_call');

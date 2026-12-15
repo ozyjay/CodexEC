@@ -85,3 +85,42 @@ test('web citations are visible and tools stop after eight rounds', async () => 
   assert.deepEqual(refs,[{url:cite.url,title:cite.title}]);
   assert.equal(rounds,9);
 });
+
+test('Chat diagnostics distinguish disabled, unused and invoked tools without recording content', async t => {
+  const root = await fixture(t);
+  const events = [];
+  let invoke = false;
+  const chat = new ChatSession({chatModel:{efforts:[]}, async reply(model,history,effort,signal,delta,r) {
+    if (invoke) {
+      await r.execute(read('main.js'),signal);
+      await r.execute(read('private.pem'),signal);
+      await r.execute({...read('main.js'),name:'untrusted-name'},signal);
+    }
+    return 'private answer';
+  }}, () => {}, undefined, undefined, (event, details) => events.push({event, ...details}));
+  chat.workspace = () => root;
+  async function send() {
+    assert.ok(chat.send('private draft',''));
+    while (chat.active) await new Promise(resolve => setImmediate(resolve));
+  }
+  chat.setAccess({mode:'read'});
+  await send();
+  chat.setAccess({mode:'read',files:true});
+  await send();
+  invoke = true;
+  await send();
+  chat.restoreConversation({entries:[]});
+  const starts = events.filter(e => e.event === 'Chat reply started');
+  assert.deepEqual(starts.map(e => [e.mode,e.tools]), [
+    ['read',[]], ['read',['workspace']], ['read',['workspace']],
+  ]);
+  const tools = events.filter(e => e.event === 'Chat research tool');
+  assert.ok(tools.every(e => e.attempt === starts[2].attempt));
+  assert.deepEqual(tools.map(e => [e.tool,e.outcome]), [
+    ['read','completed'], ['read','unavailable'], ['unknown','rejected'],
+  ]);
+  assert.deepEqual(events.filter(e => e.event === 'Chat reply finished').map(e => e.toolCalls),[0,0,3]);
+  assert.deepEqual(events.at(-1), {event:'Chat access reset', reason:'conversation restored',
+    previous:'read', mode:'chat', web:false, files:false});
+  assert.doesNotMatch(JSON.stringify(events), /conatus-read-|main\.js|private|source text|untrusted-name/);
+});

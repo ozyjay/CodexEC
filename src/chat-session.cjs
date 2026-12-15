@@ -20,11 +20,12 @@ function failureReason(error, connected) {
 }
 
 class ChatSession {
-  constructor(connection, onChange, onSave = () => {}, onFailure = () => {}) {
+  constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}) {
     this.connection = connection;
     this.onChange = onChange;
     this.onSave = onSave;
     this.onFailure = onFailure;
+    this.log = log;
     this.access = {mode:'chat', web:false, files:false};
     this.attempt = 0;
     this.entries = [];
@@ -33,11 +34,23 @@ class ChatSession {
   }
 
   setAccess({mode, files, web}) {
-    if (this.active || !['chat','read','act'].includes(mode)) return false;
+    if (this.active || !['chat','read','act'].includes(mode)) {
+      this.log('Chat access ignored', {reason:this.active ? 'busy' : 'invalid', ...this.access});
+      return false;
+    }
+    const previous = this.access.mode;
     this.access = {mode, web:mode !== 'chat' && web === true,
       files:mode !== 'chat' && files === true && !!this.workspace?.()};
+    this.log('Chat access selected', {previous, ...this.access, requestedFiles:files === true,
+      workspaceAvailable:!!this.workspace?.()});
     this.onChange();
     return true;
+  }
+
+  resetAccess(reason) {
+    const previous = this.access.mode;
+    this.access = {mode:'chat', web:false, files:false};
+    this.log('Chat access reset', {reason, previous, ...this.access});
   }
 
   get continuationId() {
@@ -104,6 +117,9 @@ class ChatSession {
   async runTurn(entry, model, history, controller, continuationRevision) {
     const { signal } = controller;
     const prefix = entry.reply;
+    const attempt = this.attempt;
+    const started = Date.now();
+    let toolCalls = 0;
     try {
       const access = this.access;
       const root = this.workspace?.();
@@ -115,7 +131,13 @@ class ChatSession {
             entry.references.push(ref);
             this.onChange();
           }
+        }, (tool, outcome) => {
+          toolCalls++;
+          this.log('Chat research tool', {attempt, tool, outcome});
         });
+      this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
+        continuation:continuationRevision !== undefined,
+        tools:research?.tools.map(tool => tool.name ?? tool.type) ?? []});
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted) return;
         entry.reply += delta;
@@ -132,9 +154,10 @@ class ChatSession {
         const reason = failureReason(error, this.connection.chatModel);
         entry.error = failureMessages[reason];
         if (reason === 'response' && (this.access.web || this.access.files)) entry.error += ' Check tool availability for this account and model, or try Chat only.';
-        this.onFailure(reason);
+        this.onFailure(reason, attempt);
       }
     } finally {
+      this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});
       this.active = undefined;
       this.onSave({ entries: this.entries }, continuationRevision);
       this.onChange();
@@ -153,7 +176,7 @@ class ChatSession {
 
   restoreConversation(record) {
     if (this.active) return;
-    this.access = {mode:'chat',web:false,files:false};
+    this.resetAccess(record ? 'conversation restored' : 'new conversation');
     this.entries = record?.entries ?? [];
     this.historyRevision++;
     this.attempt++;

@@ -53,6 +53,8 @@ In **Chat**, connect your ChatGPT account to send messages and receive streamed 
 
 **Chat only** is the default when opening a conversation. **Read** and **Act** each let you enable web search and workspace files separately. Both permissions start off. Search depends on the account and model. Files require one trusted local folder. Read can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
 
+To troubleshoot Read, open **View → Output** and select **Conatus**. Check **Chat access reset** for changes back to Chat only. **Chat reply started** shows the effective access mode and available tools. Match the `attempt` number to **Chat research tool** and **Chat reply finished**. An empty `tools` list means the request had no tools. A completed reply with `workspace` available and `toolCalls: 0` means the model answered without using tools.
+
 **Act** produces a proposal. Choose **Review Codex task**, select the context and destination, then review the folder, model, instructions and effort. A new conversation is preferred. Confirm any link replacement. **Run in Codex** starts the task under Codex permissions, independently of the Chat file and web settings.
 
 Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card shows the summary included in future Chat replies. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.

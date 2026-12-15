@@ -152,7 +152,8 @@ function activate(context) {
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
-    reason => log.warn('Chat reply failed', { reason }));
+    (reason, attempt) => log.warn('Chat reply failed', { attempt, reason }),
+    (event, details) => log.info(event, details));
   chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
@@ -348,6 +349,7 @@ function activate(context) {
         log.info('Effort Check started', {
           requestId,
           mode,
+          ...(isChat && {access:chat.access}),
           trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
           model: checker?.provider ?? logModelId(assessment.model?.id),
           targetModel: logModelId(model?.id),
@@ -550,7 +552,7 @@ function activate(context) {
         if (currentView === view) {
           cancelCurrentCheck = undefined;
           tasks.preview = undefined;
-          if (!chat.active) chat.setAccess({mode:'chat'});
+          if (!chat.active) chat.resetAccess('sidebar disposed');
           handover.clear();
           handover.post = undefined;
           currentView = undefined;
@@ -581,7 +583,7 @@ function activate(context) {
     vscode.workspace.onDidGrantWorkspaceTrust(() => chat.onChange()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       chat.stop();
-      chat.access = {mode:'chat', web:false, files:false};
+      chat.resetAccess('workspace changed');
       chat.onChange();
       session.server?.close(new Error('The VS Code workspace changed.'));
     }),
