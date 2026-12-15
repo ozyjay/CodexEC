@@ -125,31 +125,48 @@ test('Chat diagnostics distinguish disabled, unused and invoked tools without re
   assert.doesNotMatch(JSON.stringify(events), /conatus-read-|main\.js|private|source text|untrusted-name/);
 });
 
-test('combined research keeps web and workspace available across rounds, then removes both', async t => {
+test('combined research isolates a single web lookup from workspace context and streams only the answer', async t => {
   const root = await fixture(t);
   const refs = [];
   const research = new Research({web:true, files:true}, root, () => true, ref => refs.push(ref));
-  const history = [{role:'user', content:'Explain'}];
+  const history = [{role:'user', content:'private draft'}];
+  const lookup = {type:'function_call',namespace:'workspace',name:'lookup_web',call_id:'web',arguments:'{"query":"public topic"}'};
+  const delta = () => {};
   let round = 0;
-  const reply = await researchReply(async (params, signal, delta, event) => {
-    if (round) assert.equal(params.input.at(-1).output, 'source text');
-    if (round === 8) {
-      assert.deepEqual(params.tools, []);
-      assert.ok(!params.input.some(item => item.type === 'additional_tools'));
-      return {text:'Done', output:[]};
+  const reply = await researchReply(async (params, signal, onDelta, event) => {
+    assert.equal(params.tools.length, 1);
+    const [tool] = params.tools;
+    if (tool.type === 'web_search') {
+      assert.deepEqual(params.input, [{role:'user',content:'public topic'}]);
+      assert.equal(onDelta, undefined);
+      assert.equal(params.reasoning.effort, 'medium');
+      assert.equal(round, 2);
+      event({type:'response.web_search_call.in_progress'});
+      const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
+      return {text:'public result',output:[{type:'message',content:[{annotations:[cite]}]}]};
     }
-    assert.deepEqual(params.tools, [{type:'web_search'}]);
-    const [additional, user] = params.input;
-    assert.equal(additional.type, 'additional_tools');
-    assert.equal(additional.role, 'developer');
-    assert.deepEqual(additional.tools.map(tool => [tool.type, tool.name]), [['namespace','workspace']]);
-    assert.deepEqual(user, history[0]);
-    if (!round) event({type:'response.web_search_call.in_progress'});
-    return {text:'', output:[{...read('main.js'), call_id:String(round++)}]};
-  }, {input:history}, research, signal, () => {}, () => {});
+    assert.equal(tool.type, 'namespace');
+    assert.equal(onDelta, delta);
+    assert.equal(tool.tools.some(t => t.name === 'lookup_web'), round < 2);
+    if (round++ === 0) return {text:'',output:[read('main.js')]};
+    if (round === 2) {
+      assert.equal(params.input.at(-1).output, 'source text');
+      return {text:'',output:[lookup,{...lookup,call_id:'duplicate'}]};
+    }
+    assert.equal(params.input.at(-2).output, 'public result');
+    assert.match(params.input.at(-1).output, /unavailable/);
+    return {text:'Done', output:[]};
+  }, {input:history,reasoning:{effort:'medium'}}, research, signal, delta, () => {});
   assert.equal(reply, 'Done');
   assert.equal(history.length, 1);
-  assert.deepEqual(refs.slice(0,2), [{action:'web'}, {file:'main.js',line:1,end:1}]);
+  assert.deepEqual(refs, [{file:'main.js',line:1,end:1},{action:'web'},{url:'https://example.org/',title:'Example'}]);
+});
+
+test('empty responses report only known output types and no content', async () => {
+  const research = new Research({web:true, files:true}, 'fixture', () => true, () => {});
+  await researchReply(async () => ({text:'',output:[{type:'reasoning',content:'private'}, {type:'secret'}]}),
+    {input:[]}, research, signal, () => {}, () => {});
+  assert.deepEqual(research.emptyOutput, ['reasoning','other']);
 });
 
 test('Chat logs only safe HTTP and stream failure fields through the SDK', async t => {

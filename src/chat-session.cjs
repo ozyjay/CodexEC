@@ -165,7 +165,7 @@ class ChatSession {
         });
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
-        tools:research?.tools.map(tool => tool.name ?? tool.type) ?? []});
+        tools:research ? [...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted) return;
         entry.reply += delta;
@@ -173,7 +173,10 @@ class ChatSession {
       }, research);
       signal.throwIfAborted();
       if (reply) entry.reply = prefix + reply;
-      if (!entry.reply.slice(prefix.length).trim()) throw Object.assign(new Error('Empty response.'), {event:'response.empty'});
+      if (!entry.reply.slice(prefix.length).trim()) {
+        if (research?.emptyOutput) this.log('Chat empty output', {attempt, types:research.emptyOutput});
+        throw Object.assign(new Error('Empty response.'), {event:'response.empty'});
+      }
       entry.status = 'completed';
       this.historyRevision++;
     } catch (error) {
