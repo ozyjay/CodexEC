@@ -187,7 +187,7 @@ class ChatGptConnection {
   async reply(model, history, effort, signal, onDelta) {
     const { text } = await this.withClient(signal, 120000, (client, deadline, refresh) => requestText(client, {
       model: model.id,
-      instructions: 'You are a conversational assistant in ThinkDial. Use Australian English.',
+      instructions: 'You are a conversational assistant in Conatus. Use Australian English.',
       input: history,
       ...(effort ? { reasoning: { effort } } : {}),
     }, deadline, onDelta, refresh));

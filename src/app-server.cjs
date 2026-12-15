@@ -38,7 +38,7 @@ class AppServer {
 
   async initialise(version) {
     await this.request('initialize', {
-      clientInfo: { name: 'thinkdial', title: 'ThinkDial', version },
+      clientInfo: { name: 'conatus', title: 'Conatus', version },
       capabilities: null,
     });
     this.write({ method: 'initialized' });
@@ -65,10 +65,10 @@ class AppServer {
     try {
       const result = await onRequest(method, params);
       this.write(result === undefined
-        ? { id, error: { code: -32601, message: 'Request unsupported by ThinkDial.' } }
+        ? { id, error: { code: -32601, message: 'Request unsupported by Conatus.' } }
         : { id, result });
     } catch {
-      this.write({ id, error: { code: -32603, message: 'Could not complete the ThinkDial request.' } });
+      this.write({ id, error: { code: -32603, message: 'Could not complete the Conatus request.' } });
     }
   }
 

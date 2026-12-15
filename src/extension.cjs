@@ -44,9 +44,9 @@ async function locateCodex() {
   const cwd = localWorkspace();
   if (!cwd) throw new Error('Open one local folder to use Codex mode.');
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Codex mode.');
-  const configured = vscode.workspace.getConfiguration('thinkdial').get('codexPath');
+  const configured = vscode.workspace.getConfiguration('conatus').get('codexPath');
   if (configured && !path.isAbsolute(configured)) {
-    throw new Error('Set ThinkDial: Codex Path to an absolute executable path.');
+    throw new Error('Set Conatus: Codex Path to an absolute executable path.');
   }
   const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
   const officialExtension = vscode.extensions.getExtension('openai.chatgpt');
@@ -67,7 +67,7 @@ async function locateCodex() {
       // Try the next executable.
     }
   }
-  throw new Error('Codex CLI was not found. Install it or set ThinkDial: Codex Path.');
+  throw new Error('Codex CLI was not found. Install it or set Conatus: Codex Path.');
 }
 
 async function openWorkspaceFile(file) {
@@ -110,7 +110,7 @@ async function approve(method, params, item) {
 function activate(context) {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
-  const log = vscode.window.createOutputChannel('ThinkDial', { log: true });
+  const log = vscode.window.createOutputChannel('Conatus', { log: true });
   const chatStore = new ConversationStore(context.workspaceState, 'chat',
     () => log.warn('Could not save Chat conversation history.'));
   const codexStore = new ConversationStore(context.workspaceState, 'codex',
@@ -162,16 +162,16 @@ function activate(context) {
   async function connectChatGPT(enableChecks = false) {
     if (signingOut) return;
     if (!context.globalState.get(consentKey)) {
-      const choice = await vscode.window.showInformationMessage('Connect ThinkDial to ChatGPT?', {
+      const choice = await vscode.window.showInformationMessage('Connect Conatus to ChatGPT?', {
         modal: true,
         detail: [
           'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
-          'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the ThinkDial view menu to sign out or clear history.',
+          'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
       }, 'Continue with ChatGPT', 'Privacy notice');
       if (choice === 'Privacy notice') {
-        await vscode.commands.executeCommand('thinkdial.privacy');
+        await vscode.commands.executeCommand('conatus.privacy');
         return;
       }
       if (choice !== 'Continue with ChatGPT') return;
@@ -206,8 +206,8 @@ function activate(context) {
     disconnect();
     try {
       const confirmed = await auth.signOut();
-      if (confirmed) void vscode.window.showInformationMessage('Signed out of ChatGPT in ThinkDial.');
-      else void vscode.window.showWarningMessage('Signed out locally. Revocation could not be confirmed. Disconnect ThinkDial in ChatGPT settings.');
+      if (confirmed) void vscode.window.showInformationMessage('Signed out of ChatGPT in Conatus.');
+      else void vscode.window.showWarningMessage('Signed out locally. Revocation could not be confirmed. Disconnect Conatus in ChatGPT settings.');
     } catch {
       void vscode.window.showErrorMessage('Could not clear the saved ChatGPT connection. Try signing out again.');
     } finally {
@@ -216,7 +216,7 @@ function activate(context) {
   }
 
   async function clearHistory() {
-    const choice = await vscode.window.showWarningMessage('Clear ThinkDial history for this workspace?', {
+    const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
       detail: 'This permanently removes local Chat and Codex conversations, links and attachments. Codex CLI threads are stored separately.',
     }, 'Clear history');
@@ -536,9 +536,9 @@ function activate(context) {
 
   context.subscriptions.push(
     auth.onSignOut(disconnect),
-    vscode.commands.registerCommand('thinkdial.signOut', signOut),
-    vscode.commands.registerCommand('thinkdial.clearHistory', clearHistory),
-    vscode.commands.registerCommand('thinkdial.privacy', () =>
+    vscode.commands.registerCommand('conatus.signOut', signOut),
+    vscode.commands.registerCommand('conatus.clearHistory', clearHistory),
+    vscode.commands.registerCommand('conatus.privacy', () =>
       vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'PRIVACY.md'))),
     log,
     session,
@@ -546,7 +546,7 @@ function activate(context) {
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       session.server?.close(new Error('The VS Code workspace changed.'));
     }),
-    vscode.window.registerWebviewViewProvider('thinkdial.conversation', provider),
+    vscode.window.registerWebviewViewProvider('conatus.conversation', provider),
   );
 }
 

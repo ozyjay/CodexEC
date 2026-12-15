@@ -1,6 +1,6 @@
 {
-  "name": "thinkdial",
-  "displayName": "ThinkDial",
+  "name": "conatus",
+  "displayName": "Conatus",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
   "version": "1.1.0",
   "publisher": "crunchycodes",
@@ -24,9 +24,9 @@
   "main": "./dist/extension.cjs",
   "contributes": {
     "configuration": {
-      "title": "ThinkDial",
+      "title": "Conatus",
       "properties": {
-        "thinkdial.codexPath": {
+        "conatus.codexPath": {
           "type": "string",
           "default": "",
           "scope": "machine",
@@ -37,17 +37,17 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "thinkdial",
-          "title": "ThinkDial",
+          "id": "conatus",
+          "title": "Conatus",
           "icon": "media/activity.png"
         }
       ]
     },
     "views": {
-      "thinkdial": [
+      "conatus": [
         {
           "type": "webview",
-          "id": "thinkdial.conversation",
+          "id": "conatus.conversation",
           "name": "Conversation",
           "icon": "media/activity.png"
         }
@@ -55,34 +55,34 @@
     },
     "commands": [
       {
-        "command": "thinkdial.privacy",
+        "command": "conatus.privacy",
         "title": "Open Privacy Notice",
-        "category": "ThinkDial"
+        "category": "Conatus"
       },
       {
-        "command": "thinkdial.signOut",
+        "command": "conatus.signOut",
         "title": "Sign Out of ChatGPT",
-        "category": "ThinkDial"
+        "category": "Conatus"
       },
       {
-        "command": "thinkdial.clearHistory",
+        "command": "conatus.clearHistory",
         "title": "Clear Workspace Conversation History",
-        "category": "ThinkDial"
+        "category": "Conatus"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "thinkdial.privacy",
-          "when": "view == thinkdial.conversation"
+          "command": "conatus.privacy",
+          "when": "view == conatus.conversation"
         },
         {
-          "command": "thinkdial.signOut",
-          "when": "view == thinkdial.conversation"
+          "command": "conatus.signOut",
+          "when": "view == conatus.conversation"
         },
         {
-          "command": "thinkdial.clearHistory",
-          "when": "view == thinkdial.conversation"
+          "command": "conatus.clearHistory",
+          "when": "view == conatus.conversation"
         }
       ]
     }
@@ -115,10 +115,10 @@
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ozyjay/ThinkDial.git"
+    "url": "https://github.com/ozyjay/Conatus.git"
   },
   "bugs": {
-    "url": "https://github.com/ozyjay/ThinkDial/issues"
+    "url": "https://github.com/ozyjay/Conatus/issues"
   },
   "keywords": [
     "codex",

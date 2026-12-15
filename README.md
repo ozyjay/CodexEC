@@ -1,25 +1,25 @@
-# <img src="media/icon.png" width="40" height="40" align="absmiddle" alt=""> ThinkDial
+# <img src="media/icon.png" width="40" height="40" align="absmiddle" alt=""> Conatus
 
 **Choose how much thinking a task needs before you send it.** Effort Check reads your draft, explains the work involved and suggests an effort supported by your model. Apply it with one click or send with your current setting, even while a check is running.
 
-Use **Chat** to explore an idea and **Codex** to work on your repository. You decide which exchanges to carry between them. ThinkDial is an independent extension.
+Use **Chat** to explore an idea and **Codex** to work on your repository. You decide which exchanges to carry between them. Conatus is an independent extension.
 
 ## Get started
 
-**Moving from CodexEC?** VS Code treats ThinkDial as a separate extension. Your local conversations and preferences stay with CodexEC. Sign in again in ThinkDial and set `thinkdial.codexPath` if you use a custom CLI path.
+**Moving from CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with CodexEC. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
-1. Install **ThinkDial** (`crunchycodes.thinkdial`) in desktop VS Code. For a downloaded preview, run **Extensions: Install from VSIX…** and choose the package.
-2. Select the **ThinkDial** icon (a dial inside a speech bubble) in the Activity Bar. For **Codex**, open one trusted local folder and sign in with your local Codex CLI. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
+1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded preview, run **Extensions: Install from VSIX…** and choose the package.
+2. Select the **Conatus** icon (a dial inside a speech bubble) in the Activity Bar. For **Codex**, open one trusted local folder and sign in with your local Codex CLI. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
 4. To see the effort selector at all times, open **Effort Check** and choose **Manual** under **Effort selection**.
 
-<img src="docs/effort-check.png" width="298" alt="ThinkDial explaining why an intermittent queue failure merits High effort">
+<img src="docs/effort-check.png" width="298" alt="Conatus explaining why an intermittent queue failure merits High effort">
 
 ## Preview compatibility
 
 The preview targets desktop VS Code 1.90 or later on macOS with Apple silicon. We tested the sidebar and model discovery in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. Windows, Linux and Intel Macs are unverified. Codex mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Chat is available independently of workspace trust.
 
-ThinkDial supports command and file approval prompts. Tasks requiring interactive tool input, MCP elicitation or additional permission requests may fail. Model availability depends on your CLI, provider and account.
+Conatus supports command and file approval prompts. Tasks requiring interactive tool input, MCP elicitation or additional permission requests may fail. Model availability depends on your CLI, provider and account.
 
 ## Models and privacy
 
@@ -33,7 +33,7 @@ Checks start on demand. **Automatically** checks drafts after a pause and saves 
 
 1. Start [Ollama](https://ollama.com/) on this computer and install a local chat model that supports structured output. For a small starting point, run `ollama pull qwen3:4b` in a terminal.
 2. Expand **Effort Check · Local**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
-3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. ThinkDial remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
+3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. Conatus remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
 
 The local model assesses drafts in both modes. Chat replies, brief generation and Codex tasks have separate model settings. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
 
@@ -41,13 +41,13 @@ The local model assesses drafts in both modes. Chat replies, brief generation an
 
 Local Effort Check uses rules on your device. It recognises tasks such as finding code, adding tests, investigating failures, planning migrations, rewriting text and weighing alternatives. For multi-step requests, it suggests the effort needed for the most demanding recognised step. It can ask for a missing goal or leave a draft unrated when the model lacks the suggested effort.
 
-Use the **…** menu on the ThinkDial view or search the Command Palette for **ThinkDial** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
+Use the **…** menu on the Conatus view or search the Command Palette for **Conatus** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
-Codex mode uses the local CLI's existing sign-in. ThinkDial looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **ThinkDial: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. ThinkDial reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
+Codex mode uses the local CLI's existing sign-in. Conatus looks for the CLI bundled with the official Codex VS Code extension before checking standalone installations. Set **Conatus: Codex Path** to choose an executable explicitly. GPT-6.2 Sol requires a current CLI. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
-Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. ThinkDial remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
+Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
-In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. ThinkDial reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
+In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
 
 To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
 
@@ -57,7 +57,7 @@ Expand the activity summary under a Codex task to follow commands and affected f
 
 ## Continue a partial Chat reply
 
-If the latest Chat reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Chat model and selected effort. ThinkDial appends the result to the same reply and keeps your next draft intact.
+If the latest Chat reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Chat model and selected effort. Conatus appends the result to the same reply and keeps your next draft intact.
 
 Active replies can run beyond two minutes. Chat stops waiting after two minutes without a stream update. You can also choose **Stop** and continue later, before sending another message.
 
@@ -76,7 +76,7 @@ Unsent context is temporary. Switching modes independently or starting another c
 
 ## Support
 
-[Report an issue](https://github.com/ozyjay/ThinkDial/issues) with your OS, VS Code version, CLI version and steps to reproduce. Remove private content and credentials. See the [changelog](CHANGELOG.md) for release notes.
+[Report an issue](https://github.com/ozyjay/Conatus/issues) with your OS, VS Code version, CLI version and steps to reproduce. Remove private content and credentials. See the [changelog](CHANGELOG.md) for release notes.
 
 ## Development
 
@@ -88,4 +88,4 @@ For a new test release, update the changelog and run `npm run package:next`. It 
 
 See the [Effort Check UX](docs/effort-check.md) and [architecture notes](docs/architecture.md).
 
-ThinkDial is available under the [Apache License 2.0](LICENSE).
+Conatus is available under the [Apache License 2.0](LICENSE).

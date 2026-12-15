@@ -11,7 +11,7 @@ const { resolveModel } = require('../src/codex-session.cjs');
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
   const { exportJWK, generateKeyPair, SignJWT } = await import('jose');
   const { publicKey, privateKey } = await generateKeyPair('RS256');
-  const storagePath = await mkdtemp(join(tmpdir(), 'thinkdial-auth-'));
+  const storagePath = await mkdtemp(join(tmpdir(), 'conatus-auth-'));
   t.after(() => rm(storagePath, { recursive: true, force: true }));
   const store = new Map();
   const browserFetch = fetch;
@@ -153,7 +153,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
 });
 
 test('sign-out revokes the renewable session and clears tokens even if revocation fails', async t => {
-  const storagePath = await mkdtemp(join(tmpdir(), 'thinkdial-out-'));
+  const storagePath = await mkdtemp(join(tmpdir(), 'conatus-out-'));
   t.after(() => rm(storagePath, { recursive: true, force: true }));
   let saved;
   const auth = new ChatGptAuth({ storagePath, secrets: {

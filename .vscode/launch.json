@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run ThinkDial",
+      "name": "Run Conatus",
       "type": "extensionHost",
       "request": "launch",
       "preLaunchTask": "npm: bundle",

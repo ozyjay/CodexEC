@@ -1,6 +1,6 @@
 ---
 name: effort-check-review
-description: Review changes to ThinkDial draft assessment, thinking effort recommendations, or the compact Effort Check composer control. Use when implementing or validating those behaviours.
+description: Review changes to Conatus draft assessment, thinking effort recommendations, or the compact Effort Check composer control. Use when implementing or validating those behaviours.
 ---
 
 Read [the UX spec](../../../docs/effort-check.md) for the agreed interaction. Consult [technical direction](../../../docs/architecture.md) when the change touches the extension host, Codex protocol or draft processing.

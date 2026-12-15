@@ -7,6 +7,6 @@ Read the relevant product contract and architecture decisions. Identify the user
 
 Choose the principles that materially change the design. For example, use separation of concerns to decide who owns an operation, information hiding to decide what crosses a boundary, and least surprise to decide what a user sees after a partial failure.
 
-For ThinkDial, a new assessment provider raises concrete questions. What leaves the editor and when? Which layer validates the result? Can the user still send while checking? Which action commits effort? Use the existing Effort Check review for detailed composer behaviour.
+For Conatus, a new assessment provider raises concrete questions. What leaves the editor and when? Which layer validates the result? Can the user still send while checking? Which action commits effort? Use the existing Effort Check review for detailed composer behaviour.
 
 Return a recommendation, its main trade-off and observable checks at the cheapest reliable test level. State which checks require a live host. Avoid scoring a design by the number of principles it satisfies.
