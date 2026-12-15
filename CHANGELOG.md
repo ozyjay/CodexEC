@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The new Conatus icon shows a dial inside a speech bubble in the Extensions view and Activity Bar.
+The new Conatus logo pairs a C with a forward chevron. The Extensions view uses the full-colour logo and the Activity Bar uses a monochrome version.
 
 Renamed the extension to Conatus and changed its VS Code ID to `crunchycodes.conatus`. VS Code treats Conatus as a separate extension. Sign in again and set `conatus.codexPath` if you use a custom CLI path. Local conversations and preferences from ThinkDial and CodexEC stay with their respective installations.
 

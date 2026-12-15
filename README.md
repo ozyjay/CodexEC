@@ -1,4 +1,4 @@
-# <img src="media/icon.png" width="40" height="40" align="absmiddle" alt=""> Conatus
+# <img src="media/icon.png" width="56" height="56" align="absmiddle" alt=""> Conatus
 
 **Choose how much thinking a task needs before you send it.** Effort Check reads your draft, explains the work involved and suggests an effort supported by your model. Apply it with one click or send with your current setting, even while a check is running.
 
@@ -6,10 +6,10 @@ Use **Chat** to explore an idea and **Codex** to work on your repository. You de
 
 ## Get started
 
-**Moving from CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with CodexEC. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
+**Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
 1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded preview, run **Extensions: Install from VSIX…** and choose the package.
-2. Select the **Conatus** icon (a dial inside a speech bubble) in the Activity Bar. For **Codex**, open one trusted local folder and sign in with your local Codex CLI. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
+2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and sign in with your local Codex CLI. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
 4. To see the effort selector at all times, open **Effort Check** and choose **Manual** under **Effort selection**.
 

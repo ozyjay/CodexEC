@@ -1,7 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48">
-  <path d="M4 17.5 A9.75 9.75 0 1 1 9 21 L2.5 22.5 Z" fill="none"
-        stroke="white" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M5.5 11.5h1 M7.5 7l.75.75 M12 5v1 M17.5 11.5h1"
-        fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round"/>
-  <path d="M10.1 12.4 L16.6 6.7 Q17.6 6 17.2 7.2 L14.1 14.7 A2.3 2.3 0 1 1 10.1 12.4" fill="white"/>
+  <title>Conatus</title>
+  <path d="M19.78 4.22 A11 11 0 1 0 19.78 19.78 L17.3 17.3 A7.5 7.5 0 1 1 17.3 6.7 Z" fill="white"/>
+  <path d="M11 8.5 H16 L19.5 12 L16 15.5 H11 L14.5 12 Z" fill="white"/>
 </svg>
