@@ -5,6 +5,7 @@
       "name": "Run ThinkDial",
       "type": "extensionHost",
       "request": "launch",
+      "preLaunchTask": "npm: bundle",
       "args": ["--extensionDevelopmentPath=${workspaceFolder}"]
     }
   ]

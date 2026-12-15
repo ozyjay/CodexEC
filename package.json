@@ -2,7 +2,7 @@
   "name": "thinkdial",
   "displayName": "ThinkDial",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",
   "private": true,
@@ -21,7 +21,7 @@
       "description": "Codex mode requires a trusted local workspace."
     }
   },
-  "main": "./src/extension.cjs",
+  "main": "./dist/extension.cjs",
   "contributes": {
     "configuration": {
       "title": "ThinkDial",
@@ -88,7 +88,8 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "node native/build.cjs",
+    "bundle": "esbuild src/extension.cjs --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.cjs",
+    "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
     "package": "vsce package --pre-release",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
@@ -102,6 +103,7 @@
   },
   "devDependencies": {
     "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
     "jsdom": "26.1.0"
   },
   "overrides": {
