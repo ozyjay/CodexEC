@@ -91,7 +91,8 @@
     "vscode:prepublish": "node native/build.cjs",
     "test": "node --test",
     "package": "vsce package --pre-release",
-    "package:next": "npm test && npm version patch --no-git-tag-version && npm run package"
+    "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
+    "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package"
   },
   "dependencies": {
     "jose": "6.3.1",
