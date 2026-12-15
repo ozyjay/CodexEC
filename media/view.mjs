@@ -260,7 +260,7 @@ function renderAssessmentSource() {
     : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
   const label = 'Effort Check · ' + source;
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
-  const button = enabled ? 'Use local rules' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
+  const button = enabled ? 'Reset' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');
   chooseApple.hidden = !assessment.appleSupported || !!connecting || enabled;
