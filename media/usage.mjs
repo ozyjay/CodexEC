@@ -22,9 +22,6 @@ export function usagePanel(post) {
   const send = (action, fields) => post({type:'usage',action,...fields});
   let data;
   panel.ontoggle = () => send(panel.open ? 'sync' : 'close');
-  panel.onkeydown = event => {
-    if (event.key === 'Escape') { panel.open = false; panel.querySelector('summary').focus(); }
-  };
   retain.onchange = () => send('retain',{enabled:retain.checked});
   el('clear-usage').onclick = () => send('clear');
   report.onchange = history.onchange = render;

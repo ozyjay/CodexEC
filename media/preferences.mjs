@@ -40,13 +40,19 @@ export function renderRoute({modeInputs, automatic, correction, composer, chat, 
   const isCodex = composer.mode === 'codex';
   for (const input of modeInputs) input.checked = input.value === (automatic ? 'auto' : composer.mode);
   document.getElementById('unlink-correction').hidden = !correction;
-  document.getElementById('route').hidden = !automatic && !isCodex;
   const interaction = composer.advice?.interaction;
   const hint = document.getElementById('suggest-access');
   const suggested = interaction === 'execute' ? 'act' : interaction === 'inspect' ? 'read' : '';
-  document.getElementById('route-label').textContent = isCodex
-    ? [codex.cwd, codex.threadId || 'New thread'].filter(Boolean).join(' · ')
-    : 'Sends to Chat' + (interaction ? ' · Suggested action: ' + interaction : '');
+  const guidedLabel = { discuss: 'Discussion suggested', inspect: 'Research suggested', execute: 'Codex task suggested' };
+  const access = chat.access;
+  const accessLabel = { chat: 'Chat only', read: 'Read', act: 'Act' };
+  const parts = isCodex
+    ? ['Sends to Codex', codex.cwd, codex.threadId || 'New thread']
+    : ['Sends to Chat', accessLabel[access?.mode] ?? 'Chat only', access?.web && 'Web search',
+      access?.files && 'Workspace files', automatic && (guidedLabel[interaction] ?? 'Suggests next steps')];
+  const routeLabel = document.getElementById('route-label');
+  const route = parts.filter(Boolean).join(' · ');
+  if (routeLabel.textContent !== route) routeLabel.textContent = route;
   hint.hidden = !automatic || !suggested || chat.access?.mode === suggested || chat.busy;
   hint.textContent = suggested === 'act' ? 'Choose Act for review' : 'Choose Read';
   hint.onclick = () => {

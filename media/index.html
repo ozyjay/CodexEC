@@ -11,11 +11,14 @@
 <body>
   <header class="header">
     <fieldset class="mode" aria-label="Conversation mode">
-      <label><input type="radio" name="mode" value="auto"><span>Auto</span></label>
+      <label><input type="radio" name="mode" value="auto"><span>Guided</span></label>
       <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
       <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
     </fieldset>
     <div class="header-actions">
+      <button id="open-settings" class="settings-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
+        <span class="settings-icon" aria-hidden="true">⚙︎</span><span class="settings-button-label">Settings</span>
+      </button>
       <button id="conversation-history" class="icon-button" type="button" title="Conversation history" aria-label="Conversation history">
         <span class="icon icon-history" aria-hidden="true"></span>
       </button>
@@ -24,88 +27,17 @@
       </button>
     </div>
   </header>
-  <div id="route" hidden><span id="route-label"></span> <button id="suggest-access" hidden></button></div>
+  <div id="route"><span id="route-label" role="status"></span> <button id="suggest-access" hidden></button></div>
   <div id="codex-status" class="codex-status" hidden>
     <p id="codex-notice" role="status"></p>
-    <label id="codex-model-field" class="model-field" hidden>
-      Codex task model
-      <select id="codex-model"></select>
-    </label>
     <p id="codex-task-status" role="status" hidden></p>
     <button id="codex-login" type="button" hidden>Sign in to Codex</button>
     <button id="codex-retry" type="button" hidden>Retry connection</button>
   </div>
   <div id="chat-status" class="codex-status" hidden>
     <p id="chat-notice" role="status"></p>
-    <div id="research" hidden>
-      <label class="model-field">Chat access
-        <select id="access"><option value="chat">Chat only</option><option value="read">Read</option><option value="act">Act</option></select>
-      </label>
-      <div id="permissions" hidden>
-        <label><input id="access-web" type="checkbox"> Web search</label>
-        <label><input id="access-files" type="checkbox"> Workspace files</label>
-        <p id="access-hint"></p>
-      </div>
-    </div>
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
-  <div class="settings-row">
-    <details id="reply-settings" name="settings" hidden>
-      <summary id="reply-summary">Reply settings</summary>
-      <label id="chat-model-field" class="model-field">
-        Chat reply model
-        <select id="chat-model"></select>
-      </label>
-      <label class="model-field">
-        Response length
-        <select id="response-length">
-          <option value="concise">Concise</option>
-          <option value="balanced" selected>Balanced</option>
-          <option value="detailed">Detailed</option>
-        </select>
-      </label>
-      <p>Using ChatGPT plan</p>
-      <button id="chat-usage" type="button" hidden>Manage usage</button>
-    </details>
-    <details class="assessment-settings" name="settings">
-      <summary id="assessment-source">Effort Check · Local</summary>
-      <label class="model-field">
-        Effort selection
-        <select id="effort-selection">
-          <option value="recommendations">Recommendations</option>
-          <option value="manual">Manual</option>
-        </select>
-      </label>
-      <fieldset class="assessment-trigger">
-        <legend>When to check</legend>
-        <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
-        <label><input type="radio" name="assessment-trigger" value="manual"> On demand</label>
-      </fieldset>
-      <label id="assessment-model-field" class="model-field" hidden>
-        Effort Check model
-        <select id="assessment-model"></select>
-      </label>
-      <p id="assessment-disclosure">Model checks share your draft, attached context and excerpts from up to four completed turns with the selected provider. ChatGPT checks use your plan.</p>
-      <p id="assessment-status" role="status"></p>
-      <p id="assessment-model-used" role="status"></p>
-      <button id="assessment-usage" type="button" hidden>Manage usage</button>
-      <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
-      <button id="choose-apple" type="button" hidden>Use Apple Foundation Models</button>
-      <button id="choose-ollama" type="button">Choose Ollama model…</button>
-    </details>
-  </div>
-  <details id="usage">
-    <summary>Usage and quality</summary>
-    <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
-    <p>Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
-    <select aria-label="Report" id="report">
-      <option value="session">Session</option><option value="requests">Requests</option>
-      <option value="tasks">Tasks</option><option value="workflows">Workflows</option>
-    </select>
-    <label id="past" hidden><input id="include-history" type="checkbox"> Include previous sessions</label>
-    <div id="measurements"></div>
-    <button id="clear-usage">Clear metrics</button>
-  </details>
   <details id="linked" hidden>
     <summary></summary>
     <p id="linked-title"></p>
@@ -177,6 +109,86 @@
       </div>
     </li>
   </template>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <header class="settings-header">
+      <h2 id="settings-title">Settings</h2>
+      <button id="close-settings" type="button" autofocus>Done</button>
+    </header>
+    <div class="settings-content">
+      <details id="reply-settings" open hidden>
+        <summary>Chat</summary>
+        <div id="research" hidden>
+          <label class="model-field">Chat access
+            <select id="access"><option value="chat">Chat only</option><option value="read">Read</option><option value="act">Act</option></select>
+          </label>
+          <div id="permissions" hidden>
+            <label><input id="access-web" type="checkbox"> Web search</label>
+            <label><input id="access-files" type="checkbox"> Workspace files</label>
+            <p id="access-hint"></p>
+          </div>
+        </div>
+        <label id="chat-model-field" class="model-field">
+          Chat reply model
+          <select id="chat-model"></select>
+        </label>
+        <label class="model-field">
+          Response length
+          <select id="response-length">
+            <option value="concise">Concise</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="detailed">Detailed</option>
+          </select>
+        </label>
+        <p>Using ChatGPT plan</p>
+        <button id="chat-usage" type="button" hidden>Manage usage</button>
+      </details>
+      <details id="codex-settings" open hidden>
+        <summary>Codex</summary>
+        <label id="codex-model-field" class="model-field">
+          Codex task model
+          <select id="codex-model"></select>
+        </label>
+      </details>
+      <details>
+        <summary id="assessment-source">Effort Check · Local</summary>
+        <label class="model-field">
+          Effort selection
+          <select id="effort-selection">
+            <option value="recommendations">Recommendations</option>
+            <option value="manual">Manual</option>
+          </select>
+        </label>
+        <fieldset class="assessment-trigger">
+          <legend>When to check</legend>
+          <label><input type="radio" name="assessment-trigger" value="automatic" checked> Automatically</label>
+          <label><input type="radio" name="assessment-trigger" value="manual"> On demand</label>
+        </fieldset>
+        <label id="assessment-model-field" class="model-field" hidden>
+          Effort Check model
+          <select id="assessment-model"></select>
+        </label>
+        <p id="assessment-disclosure">Model checks share your draft, attached context and excerpts from up to four completed turns with the selected provider. ChatGPT checks use your plan.</p>
+        <p id="assessment-status" role="status"></p>
+        <p id="assessment-model-used" role="status"></p>
+        <button id="assessment-usage" type="button" hidden>Manage usage</button>
+        <button id="assessment-toggle" type="button">Continue with ChatGPT</button>
+        <button id="choose-apple" type="button" hidden>Use Apple Foundation Models</button>
+        <button id="choose-ollama" type="button">Choose Ollama model…</button>
+      </details>
+      <details id="usage">
+        <summary>Usage and quality</summary>
+        <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
+        <p>Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
+        <select aria-label="Report" id="report">
+          <option value="session">Session</option><option value="requests">Requests</option>
+          <option value="tasks">Tasks</option><option value="workflows">Workflows</option>
+        </select>
+        <label id="past" hidden><input id="include-history" type="checkbox"> Include previous sessions</label>
+        <div id="measurements"></div>
+        <button id="clear-usage">Clear metrics</button>
+      </details>
+    </div>
+  </dialog>
   <dialog id="task" aria-labelledby="task-title">
     <h2 id="task-title">Review Cona’s Codex proposal</h2>
     <p id="task-target"></p>

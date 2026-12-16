@@ -6,11 +6,11 @@ Meet **Cona**, the assistant in Conatus. Ask Cona to explore an idea in **Chat**
 
 ## One conversation, two engines
 
-New sidebars start in **Chat**. Choose **Auto** to see suggestions for discussing, inspecting or executing a request. Auto sends to Chat with your current access. Choosing Read or Act leaves tool permissions under your control. **Codex** sends directly to the displayed workspace and thread.
+New sidebars start in **Chat**. Choose **Guided** to send to Chat and get suggestions for discussion, research or a reviewed Codex task. Choosing Read or Act leaves tool permissions under your control. **Codex** sends directly to the displayed workspace and thread.
 
 The Chat timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Chat** to keep the result Codex only. **Share additional context** opens the specific completed exchange for review. **Link next correction** marks your next Chat request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
 
-Open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
+In **Settings**, open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
 
 ## Get started
 
@@ -19,7 +19,7 @@ Open **Usage and quality** to compare requests, tasks and linked workflows. Mark
 1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded VSIX, [choose a build](#preview-and-diagnostic-builds) and run **Extensions: Install from VSIX…**.
 2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
-4. To see the effort selector at all times, open **Effort Check** and choose **Manual** under **Effort selection**.
+4. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.
 
 <img src="docs/effort-check.png" width="298" alt="Conatus explaining why an intermittent queue failure merits High effort">
 
@@ -46,14 +46,14 @@ Conatus handles command and file approvals, turn-scoped permissions, tool questi
 
 ### Apple Foundation Models
 
-On an Apple silicon Mac with macOS 26 or later, enable Apple Intelligence and let the system model finish downloading. Open **Effort Check · Local** and select **Use Apple Foundation Models**. Type a draft and choose **Check draft**. Checks run on this Mac using the bundled helper. Apple Intelligence availability depends on your device, region and language.
+On an Apple silicon Mac with macOS 26 or later, enable Apple Intelligence and let the system model finish downloading. In **Settings**, open **Effort Check** and select **Use Apple Foundation Models**. Type a draft and choose **Check draft**. Checks run on this Mac using the bundled helper. Apple Intelligence availability depends on your device, region and language.
 
 Checks start on demand. **Automatically** checks drafts after a pause and saves that timing separately. Choose **Use local rules** to switch back or choose another provider. Long drafts and attachments can exceed the system model’s context window. You can shorten the input or send with the current effort.
 
 ### Ollama
 
 1. Start [Ollama](https://ollama.com/) on this computer and install a local chat model that supports structured output. For a small starting point, run `ollama pull qwen3:4b` in a terminal.
-2. Expand **Effort Check · Local**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
+2. In **Settings**, expand **Effort Check**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
 3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. Conatus remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
 
 The local model assesses drafts in both modes. Chat replies, brief generation and Codex tasks have separate model settings. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
@@ -70,13 +70,13 @@ If no compatible CLI is available on an Apple silicon Mac, choose **Download Cod
 
  **Conatus: Show Codex Diagnostics** lists the selected runtime, startup failures and discovered MCP tools. Set **Conatus: Codex Path** to choose an executable explicitly. Different CLI versions can list different models. Before sending with a fallback, Conatus checks the catalogue again. If the account rejects a model, Conatus removes it for this connection. Review the new selection and retry explicitly. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
-Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
+In Codex mode, open **Settings** and use **Codex task model** to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
 In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
 
 ### Choose Chat access
 
-Open **Reply** beside **Effort Check** to change the Chat model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
+Open **Settings** to change Chat access, the Chat reply model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
 
 **Chat only** is the default when opening a conversation. **Read** and **Act** each let you enable web search and workspace files separately. Both permissions start off. With both permissions enabled, Chat can make one separate web lookup per reply using a model-generated query. Search depends on the account and model. Files require one trusted local folder. Read can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
 
@@ -88,7 +88,7 @@ Keep chatting while Codex works. **Stop task** interrupts Codex separately from 
 
 ### Effort Check
 
-To get model-based suggestions in either mode, expand **Effort Check · Local**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
+To get model-based suggestions in either mode, open **Settings**, expand **Effort Check**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
 
 Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Chat has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
 
@@ -102,7 +102,7 @@ Active replies can run beyond two minutes. Chat stops waiting after two minutes 
 
 ## Continue a conversation in the other mode
 
-The **Auto | Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
+The **Guided | Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
 
 1. Review the destination and expand exchanges to read them locally. The most recent eight new exchanges are preselected. You can include earlier ones or deselect any you want to omit. The preview shows the character count and a rough token estimate. Large selections trigger a warning. You can still continue, though the model may reject a request that exceeds its context window.
 2. Choose **Original messages**, **Editable brief** or **Structured brief**. Implementation, investigation and review templates can cite numbered exchanges. Compare sources and optionally check fidelity using the selected provider. The check sends both the selection and the edited brief. Review the findings yourself. To generate a brief, choose **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Select a model and its thinking effort where available. Local generation works without ChatGPT sign-in and never switches to ChatGPT automatically. Review the result before continuing. You can edit past the 6,000-character target.

@@ -4,7 +4,7 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 ## Conversation modes
 
-The **Auto | Chat | Codex** picker starts in Chat for new sidebars. Auto uses the Chat destination and access. It suggests Discuss, Inspect or Execute. Choosing a suggested access level does not enable additional tools or send anything. Direct Codex shows the workspace and thread. Changes invalidate advice.
+The **Guided | Chat | Codex** picker starts in Chat for new sidebars. Guided sends to Chat with the current Chat access and suggests discussion, research or a reviewed Codex task. The routing line shows the current send destination. Choosing a suggested access level does not enable additional tools or send anything. Direct Codex shows the workspace and thread. Changes invalidate advice.
 
 The expanded control shows effort, purpose, work, interaction and supporting factors. **Link next correction** adds a local hint for an explicitly unsuccessful result. It can move a suggestion one supported step towards High and leaves the selection untouched. Tool failures, connection errors and authentication issues alone never raise effort.
 
@@ -23,7 +23,7 @@ Changing Chat access or research permissions invalidates advice. Chat checks con
 
 ## Composer
 
-Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The provider and send destination remain visible in the sidebar.
+Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Chat access remain visible in the sidebar. The Settings popup shows the Effort Check provider and groups the active mode’s options with Effort Check and Usage and quality.
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
@@ -31,9 +31,9 @@ The Effort Check settings offer **Automatically** and **On demand**. Local rules
 
 ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
 
-Choose the **Codex task model** above the Codex conversation. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.
+Choose the **Codex task model** in **Settings** while in Codex mode. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.
 
-Open **Reply** beside **Effort Check** to choose the **Chat reply model** and **Response length**. Concise, Balanced (default) and Detailed guide Chat replies independently of the selected effort. Press Escape to close settings. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. In the current build, **Automatic** prefers a mini model when one is available. The planned starting point for ChatGPT-backed checks is **GPT-6 Luna at Low**, independent of the effort recommended for the reply or task. [Checker model and rubric](architecture.md#checker-model-and-recommendation-rubric) The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
+Open **Settings** in Chat or Guided mode to choose **Chat access**, the **Chat reply model** and **Response length**. Concise, Balanced (default) and Detailed guide Chat replies independently of the selected effort. Choose **Done** or press Escape to close Settings and return focus to its button. Settings changes apply as you make them. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. In the current build, **Automatic** prefers a mini model when one is available. The planned starting point for ChatGPT-backed checks is **GPT-6 Luna at Low**, independent of the effort recommended for the reply or task. [Checker model and rubric](architecture.md#checker-model-and-recommendation-rubric) The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
 
 Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
 

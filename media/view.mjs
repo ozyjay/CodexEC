@@ -52,7 +52,7 @@ const stop = document.querySelector('#stop');
 const status = document.querySelector('#status');
 const codexStatus = document.querySelector('#codex-status');
 const codexNotice = document.querySelector('#codex-notice');
-const codexModelField = document.querySelector('#codex-model-field');
+const codexSettings = document.querySelector('#codex-settings');
 const codexModelSelect = document.querySelector('#codex-model');
 const codexTaskStatus = document.querySelector('#codex-task-status');
 const retry = document.querySelector('#codex-retry');
@@ -60,15 +60,19 @@ const chatStatus = document.querySelector('#chat-status');
 const chatNotice = document.querySelector('#chat-notice');
 const chatConnect = document.querySelector('#chat-connect');
 const replySettings = document.querySelector('#reply-settings');
-const replySummary = document.querySelector('#reply-summary');
 const responseLength = document.querySelector('#response-length');
+const settings = document.querySelector('#settings');
+const openSettings = document.querySelector('#open-settings');
+const closeSettings = document.querySelector('#close-settings');
 responseLength.addEventListener('change', () => savePreference('responseLength', responseLength.value));
-document.querySelector('.settings-row').addEventListener('keydown', event => {
-  const panel = event.target.closest('details[open]');
-  if (event.key !== 'Escape' || !panel) return;
-  event.stopPropagation();
-  panel.open = false;
-  panel.querySelector('summary').focus();
+openSettings.addEventListener('click', () => {
+  if (openAdvice) closeAdvice(false);
+  settings.showModal();
+});
+closeSettings.addEventListener('click', () => settings.close());
+settings.addEventListener('close', () => {
+  document.querySelector('#usage').open = false;
+  openSettings.focus();
 });
 const chatModelSelect = document.querySelector('#chat-model');
 const assessmentSource = document.querySelector('#assessment-source');
@@ -184,7 +188,7 @@ function render() {
   login.hidden = !codex.needsLogin;
   login.onclick = () => vscode.postMessage({type:'codexSignIn'});
   if (codex.needsLogin && isCodex) send.disabled = true;
-  codexModelField.hidden = !codex.model;
+  codexSettings.hidden = !isCodex || !codex.model;
   codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
   const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
   if (codexTaskStatus.textContent !== taskStatus) codexTaskStatus.textContent = taskStatus;
@@ -208,8 +212,6 @@ function render() {
   document.querySelector('#chat-usage').hidden = !assessment.chatModel;
   chatNotice.hidden = !!assessment.chatModel && !assessment.error;
   replySettings.hidden = isCodex || !assessment.chatModel;
-  if (replySettings.hidden) replySettings.open = false;
-  settingsLabel(replySummary, 'Reply', assessment.chatModel?.name ?? 'ChatGPT');
   responseLength.disabled = chat.busy || !!pendingSubmission;
   chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
@@ -217,21 +219,13 @@ function render() {
   renderAdvice();
 }
 
-function settingsLabel(summary, label, model) {
-  const suffix = ' · ' + model;
-  if (summary.textContent === label + suffix && summary.lastElementChild) return;
-  const detail = document.createElement('span');
-  detail.textContent = suffix;
-  summary.replaceChildren(label, detail);
-  summary.title = label + suffix;
-}
-
 function renderAssessmentSource() {
   const { enabled, connecting, model, account, error } = assessment;
   const { localProvider } = assessment;
   const source = localProvider === 'ollama' ? 'Ollama · ' + model
     : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
-  settingsLabel(assessmentSource, 'Effort Check', source);
+  const label = 'Effort Check · ' + source;
+  if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
   const button = enabled ? 'Reset' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');

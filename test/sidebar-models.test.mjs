@@ -624,36 +624,49 @@ test('Act reviews the Codex effort independently and can run during an on-demand
   assert.equal(element('effort').value,'high');
 });
 
-test('Reply settings restore length, leave effort alone and close on Escape', async t => {
+test('Settings open from the header and preserve the draft and effort', async t => {
   const {element, change, messages, edit} = await openSidebar(t, {responseLength:'detailed'});
-  const panel = element('reply-settings');
+  const panel = element('settings');
+  const open = element('open-settings');
+  panel.showModal = () => { panel.open = true; };
+  panel.close = () => {
+    panel.open = false;
+    panel.dispatchEvent(new window.Event('close'));
+  };
   const length = element('response-length');
-  assert.equal(panel.hidden, false);
-  assert.equal(element('chat-model-field').hidden, false);
+  assert.equal(panel.open, false);
+  for (const id of ['access', 'chat-model', 'codex-model', 'assessment-source', 'usage']) {
+    assert.ok(panel.contains(element(id)));
+  }
+  assert.equal(element('reply-settings').hidden, false);
   assert.equal(length.value, 'detailed');
   edit('Explain this');
   const effort = element('effort').value;
-  panel.open = true;
+  open.click();
+  assert.equal(panel.open, true);
   change(length, 'concise');
   assert.deepEqual(messages.at(-1), {type:'composerPreference', key:'responseLength', value:'concise'});
-  length.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
+  element('usage').open = true;
+  element('close-settings').click();
   assert.equal(panel.open, false);
-  assert.equal(document.activeElement, element('reply-summary'));
+  assert.equal(element('usage').open, false);
+  assert.equal(document.activeElement, open);
   assert.equal(element('effort').value, effort);
   assert.equal(element('draft').value, 'Explain this');
   document.querySelector('input[value="codex"]').click();
-  assert.equal(panel.hidden, true);
+  assert.equal(element('reply-settings').hidden, true);
 });
 
-test('Auto keeps Chat routing during a check and requires explicit access selection',async t => {
+test('Guided keeps Chat routing during a check and requires explicit access selection',async t => {
   const {messages,receive,element,edit,state} = await openSidebar(t,{localTrigger:'manual'});
   receive({...state,enabled:false});
   receive({type:'chatState',entries:[],busy:false,access:{mode:'chat'},historyRevision:1});
   document.querySelector('input[name="mode"][value="auto"]').click();
+  assert.equal(element('route-label').textContent, 'Sends to Chat · Chat only · Suggests next steps');
   edit('Rename the Retry button to Try again in the failed-job dialog.');
   element('effort-check').click();
   await new Promise(setImmediate);
-  assert.match(element('route-label').textContent,/Sends to Chat.*execute/);
+  assert.equal(element('route-label').textContent, 'Sends to Chat · Chat only · Codex task suggested');
   assert.ok(!messages.some(m => m.type === 'chatAccess' || m.type === 'codexSend'));
   element('suggest-access').click();
   assert.deepEqual(messages.at(-1),{type:'chatAccess',mode:'act',files:false,web:false});
