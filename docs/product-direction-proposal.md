@@ -11,27 +11,86 @@ Related documentation: [Effort Check UX](effort-check.md) · [Technical directio
 
 ## 1. Background
 
-Conatus brings ChatGPT and Codex together within VS Code, providing reasoning effort recommendations, separate conversational environments and deliberate context handovers.
+A developer can already discuss a change in Chat, use **Act** to prepare a reviewed Codex task and keep chatting while it runs. Today, Chat uses the Responses API and Codex uses the Codex App Server. Each maintains its own history and permissions. See [Chat research and delegation](architecture.md#chat-research-and-delegation).
 
-As AI development tools increasingly incorporate automatic model selection, adaptive reasoning and agentic workflows, Conatus should consider concentrating on capabilities that give developers greater visibility into, and control over, how they use AI.
+The proposed direction is **one conversation with two engines** (architecture Option B). A developer should be able to discuss a change, review the implementation plan, follow the work and ask about the result in one place. The timeline can show more than either engine receives.
 
-This proposal identifies three areas for future investigation:
+Four initiatives support that experience. **Proposal B** covers selective handovers, one part of the wider architecture.
 
-- Make Effort Check demonstrably accurate, explainable and useful.
-- Make selective context handovers exceptionally good.
-- Make the benefits measurable through transparent usage and quality metrics.
+| Initiative | What the developer can do |
+| --- | --- |
+| D — Unified conversation | Follow a task from discussion through verification in one timeline. |
+| A — Effort Check | Understand the work involved and choose a suitable reasoning effort. |
+| B — Selective handovers | Review what passes between Chat and Codex. |
+| C — Transparent metrics | Evaluate quality, time and resource use across the whole workflow. |
 
-These are proposed product directions, not approved implementation requirements.
+These are proposals for evaluation. The current [composer and mode controls](effort-check.md#conversation-modes) remain the baseline.
 
-## 2. Objectives
+## 2. Objectives and proposed experience
 
 | Objective | Intended outcome |
 | --- | --- |
+| Continuity | Developers can follow work across engines and identify what each can see and do. |
 | Reasoning quality | Developers can make informed decisions about reasoning effort. |
 | Context quality | AI requests receive relevant information without unnecessary conversation history. |
 | Measurable value | Developers can understand whether Conatus improves their workflow. |
 
 The overarching objective is to help developers achieve reliable results without unnecessary reasoning, context or resource consumption.
+
+### Proposal D — Unified conversation
+
+Prototype the existing **Act** workflow in a shared timeline first. Keep direct Chat and Codex access available. This lets us evaluate continuity before introducing suggestions about which engine to use.
+
+#### Example workflow
+
+1. In Chat, the developer compares two authentication approaches and chooses the second.
+2. With **Act** selected, they send “Implement the second approach” to Chat. Conatus offers a task card in the conversation.
+3. The developer reviews the destination, workspace, instructions, selected context, model, effort and what will return to Chat. They can edit the brief or use the original messages.
+4. **Run in Codex** starts the reviewed task under Codex permissions. The card shows progress, requests for approval and **Stop task**. Chat remains available.
+5. The card shows changes, verification and outstanding issues. The developer asks “Why did you change the session handler?” in Chat. If the returned summary lacks the rationale, offer to review the relevant Codex exchange before sharing more.
+
+Illustrative card in a narrow sidebar:
+
+~~~text
+Codex task · Awaiting review
+Refactor authentication
+Workspace · Conatus
+8 messages → editable brief
+Effort · High
+Returns · Summary to Chat
+
+[Review task]  [Dismiss]
+~~~
+
+Dismissal leaves the draft available. The review shows the actual material to be sent and any existing destination thread. Running is a separate action.
+
+#### What each component owns
+
+| Component | Responsibility |
+| --- | --- |
+| Timeline | Show Chat turns and linked task cards in order. Label the engine, task state and information included in future Chat replies. Keep full Codex details available on demand. |
+| Chat and Codex sessions | Retain their own histories, models, effort settings and access controls. Build requests from the active session and approved context only. |
+| Handover preview | Bind the reviewed content to its source and destination. Require fresh review if the selection or destination changes. |
+| TaskCoordinator | Associate a card with the originating conversation and the specific Codex task. Restore status from the existing journal and thread, even if the active conversation has changed. |
+| Extension host | Validate the destination, permissions and supported effort at submission. Keep Chat research permissions separate from Codex approvals. |
+
+The main trade-off is that developers may assume everything visible is shared. Show **Included in Chat** on the returned summary and **Codex only** on details that stay in the thread. Opening details, changing the active conversation or switching engines must never copy history.
+
+#### Proposed interaction preferences
+
+Evaluate a compact **Auto / Chat / Codex** picker after the timeline prototype. Keep the destination visible before sending.
+
+| Preference | Behaviour |
+| --- | --- |
+| Auto | Send to Chat with the chosen Chat access. Suggest a reviewed Codex task when appropriate. If assessment is unavailable, Send still goes to Chat. |
+| Chat | Continue in Chat using the existing access controls. The developer can deliberately request a handover. |
+| Codex | Send directly to the selected Codex thread under its own permissions. Show the thread and workspace before submission. |
+
+Auto would advise on the next action. Only the developer can change the destination or start a proposed task. Keep the collapsed Effort Check control in one toolbar slot, with explanations, context estimates and metrics behind disclosures.
+
+#### Interruption and recovery
+
+Stopping a Chat reply leaves the Codex task running. **Stop task** requests interruption of that task and shows the confirmed outcome when available. If the connection drops after submission, keep the card marked **Outcome unknown** until the host can reconcile it. **Refresh result** checks the original thread without resubmitting work. Reopening VS Code must restore the association without duplicating a task or its return summary.
 
 ## 3. Proposal A — Demonstrably effective Effort Check
 
@@ -44,6 +103,18 @@ Offering multiple assessment providers is useful, but the availability of those 
 ### Proposed direction
 
 Develop Effort Check into an explainable, measurable recommendation system.
+
+Assess three questions separately, even when a single check can answer all three.
+
+| Question | Example for “Investigate this intermittent failure” |
+| --- | --- |
+| Purpose — what outcome is wanted? | Identify the conditions that trigger the failure. |
+| Interaction — what would help? | Inspect the relevant code and test evidence. |
+| Effort — how much reasoning is warranted? | Consider High if supported, because the investigation may span several components. |
+
+Interaction advice can suggest **Discuss**, **Inspect** or **Execute**. If the draft says “Improve this” and the intended change is unclear, ask one focused question and defer the effort suggestion. A precise spelling correction may warrant Execute with Low effort. Execution alone does not imply complex reasoning.
+
+Use the [shared effort rubric](architecture.md#checker-model-and-recommendation-rubric). A Codex task preview assesses the reviewed instructions against the task model’s supported levels, independently of the Chat draft. Applying a task suggestion changes only the task effort.
 
 ### 3.1 Assessment benchmarking
 
@@ -130,6 +201,8 @@ Preserve the existing Effort Check principles:
 - Applying a recommendation requires deliberate user action.
 - Pending or failed assessments never prevent sending.
 - Changes to the draft, mode, model or relevant context invalidate previous advice.
+- Changing access, destination or reviewed context invalidates pending advice. Late results cannot overwrite newer choices.
+- Assessment cannot invoke tools, grant access, route a request or start a task.
 - Assessment must not introduce unexpected data sharing.
 
 Related specification: [Effort Check UX](effort-check.md).
@@ -218,7 +291,9 @@ Where practical, allow users to trace important brief content back to selected s
 
 ### 4.4 Return handovers
 
-Improve the experience of transferring implementation results from Codex back to Chat.
+Build on the existing local task summary. Before launch, disclose that a summary will enter the originating Chat history and may be sent with future Chat replies. Show the exact summary on the card when available. Keep raw commands, logs, diffs and the full Codex transcript in Codex unless the developer explicitly selects additional material for a supported handover.
+
+Report partial work and failed or unperformed verification accurately. If the outcome is unknown, show the unresolved state and offer **Refresh result**. A subsequent result must update the original card even if the developer has moved to another conversation.
 
 A structured return brief could include:
 
@@ -240,7 +315,8 @@ This would support a complete discussion, implementation and review cycle.
 - Generated briefs remain editable.
 - Brief generation does not introduce unsupported decisions.
 - Users can compare original and condensed context.
-- Both handover directions are supported effectively.
+- Chat can answer a follow-up from the returned summary or identify the additional context it needs.
+- Only the originating Chat receives the summary, once per task. Refreshing cannot duplicate it.
 - Users can continue transferring original messages without generating a brief.
 
 ### Design constraints
@@ -312,6 +388,18 @@ Consider an optional local summary of:
 
 Recommendation acceptance should be treated as a behavioural metric, not proof of recommendation accuracy.
 
+#### Workflow view
+
+A session may contain several unrelated objectives. For evaluation, group only explicitly linked activity for a single objective. Compare three levels.
+
+| Level | Example | Useful evidence |
+| --- | --- | --- |
+| Request | One Chat reply | Reported usage, elapsed time and assessment overhead |
+| Task | A Codex implementation spanning several turns | Changes, verification, retries and final status |
+| Workflow | Discussion through implementation and review | Elapsed time, corrections, handovers and whether the agreed criteria were met |
+
+Measure elapsed workflow time from start to finish so overlapping Chat and Codex work counts once. Avoid adding request usage to a task total that already includes it. Mark incomplete coverage and keep estimates separate. A completed turn alone cannot establish that the objective was achieved.
+
 ### 5.3 Quality measurements
 
 Investigate metrics that reflect the overall outcome of a task rather than individual request consumption.
@@ -369,34 +457,29 @@ Proposed principles:
 
 ## 6. Suggested evaluation programme
 
-Before committing to substantial implementation work, consider a small experimental programme.
+### Phase 1 — Establish the baseline
 
-### Phase 1 — Establish a baseline
+Run a small edit, an intermittent failure investigation and an ambiguous request through the current Chat, Act and Codex workflow. Include a short follow-up such as “Implement the second approach”. Define expected outcomes, record existing effort advice and handover fidelity, and note how often developers switch views or repeat context. Establish which usage data is available.
 
-- Assemble a representative task collection.
-- Define task-specific acceptance criteria.
-- Record current Effort Check recommendations.
-- Evaluate existing handover briefs.
-- Establish which usage information is reliably available.
+### Phase 2 — Prototype the timeline
 
-### Phase 2 — Evaluate alternatives
+Use the same tasks and current engines. Compare the prototype with the baseline before adding Auto. Check whether developers can identify the next destination, explain what each engine receives and ask about the result without manually reconstructing the discussion.
 
-- Compare assessment providers.
-- Compare recommended effort with fixed-effort baselines.
-- Compare original messages with generated handover briefs.
-- Measure quality, latency, retries and resource consumption.
-- Repeat representative tasks to account for model variability.
+| Test level | Acceptance check |
+| --- | --- |
+| Automated, with simulated sessions | Inspect outgoing requests. Only reviewed context crosses to Codex. Chat receives the disclosed summary once. Switching conversations or opening task details transfers nothing. |
+| Automated, with delayed responses | Edit the draft, change models or revoke access during assessment. Stale advice cannot be applied. Sending with the selected effort remains available while checking. |
+| Automated, with interrupted tasks | Simulate a disconnect after dispatch, a late result and repeated refreshes. Verify one submission, the correct originating card and no duplicate summary. |
+| Live VS Code extension host | In a narrow sidebar, review and dismiss a task by keyboard, close disclosures with Escape and confirm the draft stays editable. Check the visible destination and permissions before running. |
+| Live VS Code with Codex | Start a reviewed task, keep chatting, interrupt each independently and reopen the workspace. Verify real approvals, recovery and the follow-up context. |
 
-### Phase 3 — Prototype improvements
+### Phase 3 — Evaluate enhancements independently
 
-- Improved recommendation explanations.
-- Structured handover briefs.
-- Optional request summaries.
-- Outcome-aware recommendations where justified.
+Compare advisory Auto with explicit selection. Compare assessment providers with model defaults and fixed effort levels. Compare original messages with editable briefs. Repeat representative tasks to account for model variability. Measure task quality, correction frequency, latency and available resource use. Trial optional metrics separately so they do not obscure the effect of the timeline.
 
 ### Phase 4 — Review findings
 
-Decide which capabilities warrant production implementation based on demonstrated benefits, usability and maintenance costs.
+Proceed with the timeline only if the permission, context and recovery checks pass and users can complete the workflow with less repetition or navigation while preserving task quality. Decide separately whether Auto, structured briefs and usage reporting justify their complexity.
 
 ## 7. Proposed priorities
 
@@ -404,20 +487,22 @@ These priorities are indicative and subject to review.
 
 | Priority | Initiative |
 | --- | --- |
-| P0 | Establish an Effort Check evaluation benchmark. |
-| P0 | Establish task quality and usage baselines. |
-| P1 | Improve recommendation explanations. |
-| P1 | Evaluate structured handover briefs. |
-| P1 | Investigate request-level usage reporting. |
-| P1 | Evaluate handover fidelity. |
-| P2 | Investigate outcome-aware recommendations. |
-| P2 | Investigate session-level metrics. |
-| P2 | Improve structured return handovers. |
+| P0 | Define the timeline, explicit routing, permission boundaries and context visibility. |
+| P0 | Establish current workflow, task quality and usage baselines. |
+| P0 | Prototype inline Act tasks, structured return summaries and recovery. |
+| P1 | Evaluate advisory interaction suggestions and the Auto preference. |
+| P1 | Benchmark Effort Check providers and improve explanations. |
+| P1 | Evaluate structured implementation briefs and handover fidelity. |
+| P2 | Investigate optional request, session and workflow reporting. |
+| P2 | Investigate outcome-aware recommendations and further routing improvements. |
 
 ## 8. Risks and trade-offs
 
 | Risk | Consideration |
 | --- | --- |
+| Context confusion | A shared view can imply shared knowledge. Label what each engine receives and test comprehension. |
+| Unintended execution | An interaction suggestion may look like approval. Show the destination and require an explicit launch for proposed tasks. |
+| Interrupted work | A lost result can lead to duplicate execution. Reconcile the original task before offering another run. |
 | Assessment overhead | An assessment may consume more resources than it saves. |
 | Excessive UI complexity | Additional information may undermine the compact composer experience. |
 | Misleading measurements | Estimated savings may be mistaken for demonstrated savings. |
@@ -432,18 +517,25 @@ These priorities are indicative and subject to review.
 
 This proposal does not currently recommend:
 
-- Automatic submission of requests.
+- Automatic submission of requests or execution based solely on inferred intent.
 - Automatically applying reasoning effort recommendations.
 - Mandatory model switching.
 - Automatic transfer of conversation history.
 - Publisher-operated telemetry.
 - Guaranteed token or financial savings.
-- Replacing the existing Chat and Codex architecture.
+- Replacing either engine, merging their histories or sharing permissions between them.
 - Competing directly with comprehensive inline completion platforms.
 
 These would require separate product and architectural decisions.
 
 ## 10. Open questions
+
+### Unified conversation
+
+- Should the unified timeline open by default or be an optional view?
+- Should Auto be offered alongside explicit Chat and Codex choices after the prototype?
+- How much progress and approval detail fits in a narrow sidebar?
+- Should users be able to exclude a task summary from subsequent Chat replies before launch?
 
 ### Reasoning effort
 
@@ -472,7 +564,7 @@ These would require separate product and architectural decisions.
 ### Product direction
 
 - Should Conatus primarily optimise resource consumption, output quality or developer control?
-- Which of the three proposed directions provides the most immediate user benefit?
+- Which of the four initiatives provides the most immediate user benefit?
 - Should the evaluation framework remain an internal development tool or become a user-facing capability?
 - What evidence would justify proceeding with each initiative?
 
@@ -497,6 +589,8 @@ To be completed when this proposal is revisited.
 
 | Item | Decision |
 | --- | --- |
+| Proposal D — Unified conversation with two engines | Pending |
+| Advisory Auto preference | Pending |
 | Proposal A — Effort Check | Pending |
 | Proposal B — Selective handovers | Pending |
 | Proposal C — Transparent metrics | Pending |
@@ -510,4 +604,4 @@ Reserved for future discussion.
 
 ## 13. Guiding principle
 
-Help developers choose the right amount of reasoning, provide the right context and understand the results — without taking control away from them.
+Help developers move naturally from thinking to doing, with the right reasoning effort, the right context and clear control over every action.
