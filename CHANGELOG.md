@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Introduced Cona as the assistant’s nickname in the sidebar, Effort Check and Codex task review.
+
 - Added advisory Auto, a Chat timeline with dismissible Codex proposals, a per-task return choice and reviewed sharing of additional context.
 - Added structured handover templates, source comparisons and optional fidelity checks.
 - Expanded Effort Check explanations and linked corrections. Added a 30-case synthetic provider benchmark.

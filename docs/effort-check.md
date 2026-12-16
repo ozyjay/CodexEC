@@ -23,6 +23,8 @@ Changing Chat access or research permissions invalidates advice. Chat checks con
 
 ## Composer
 
+Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The provider and send destination remain visible in the sidebar.
+
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
 The Effort Check settings offer **Automatically** and **On demand**. Local rules default to **Automatically**. ChatGPT defaults to **On demand**, so the user chooses when to send the draft for assessment. Conatus remembers the timing choice for each separately. In **On demand**, the toolbar shows **Check draft** when the draft has text and replaces it with the result when ready.

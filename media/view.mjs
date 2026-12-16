@@ -159,7 +159,7 @@ function render() {
   effortSelect.title = model && effortSelect.disabled
     ? 'Uses the default for this model'
     : 'Thinking effort';
-  draftField.placeholder = isCodex ? 'Describe the workspace task…' : 'Ask a question or draft an idea…';
+  draftField.placeholder = isCodex ? 'Give Cona a workspace task…' : 'Ask Cona…';
   send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission ||
     changingModel;
   send.hidden = session.busy;
@@ -315,6 +315,8 @@ function renderAdvice() {
 function openDetails() {
   openAdvice = composer.advice;
   if (!openAdvice) return;
+  document.getElementById('effort-title').textContent = openAdvice.effort
+    ? 'Cona suggests ' + effortLabels[openAdvice.effort] : 'Cona has a question';
   summary.replaceChildren();
   effortModelUsed.textContent = assessment.enabled ? checkedModelLabel()
     : checks.result?.contextSource ? 'Checked using local rules and the attached brief' : 'Checked using local rules';

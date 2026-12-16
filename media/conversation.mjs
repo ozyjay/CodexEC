@@ -1,7 +1,7 @@
 import { effortLabels } from './assessment.mjs';
 import { renderReply } from './reply-markdown.mjs';
 
-const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
+const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed' };
 const activityStatuses = {
   inProgress: 'In progress',
   completed: 'Completed',
@@ -87,9 +87,9 @@ export function createConversation({composer, handover, research, draftField, pe
     if (modeChanged) {
       renderedMode = composer.mode;
       welcomeIcon.dataset.mode = renderedMode;
-      welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
+      welcomeTitle.textContent = isCodex ? 'Work with Cona' : 'Chat with Cona';
       welcomeDescription.textContent = isCodex
-        ? 'Ask about the codebase or describe a change to make.'
+        ? 'Ask about your codebase or describe a change for Codex to make.'
         : 'Ask a question, explore an idea or work on a draft.';
       starters.replaceChildren();
       for (const [label, draft] of starterDrafts[renderedMode]) {
@@ -119,7 +119,8 @@ export function createConversation({composer, handover, research, draftField, pe
       const draft = item.querySelector('.turn-draft');
       if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
       item.dataset.status = entry.status ?? '';
-      const phase = entry.status === 'completed' && !isCodex ? 'ChatGPT' : turnPhases[entry.status] ?? 'Saved locally';
+      const phase = entry.status === 'completed' ? (isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
+        : turnPhases[entry.status] ?? 'Saved locally';
       const metadata = item.querySelector('.turn-meta');
       const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
       if (metadata.textContent !== label) metadata.textContent = label;

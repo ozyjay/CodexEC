@@ -704,3 +704,31 @@ test('editing during brief generation discards late content and fidelity leaves 
   assert.equal(element('brief').value,'My edits');
   assert.match(element('fidelity-result').textContent,/Check source/);
 });
+
+test('Cona introduces both modes while keeping providers, effort and send destinations explicit', async t => {
+  const {element, edit, receive, messages, astra} = await openSidebar(t);
+  assert.equal(document.title, 'Conatus');
+  assert.equal(element('welcome-title').textContent, 'Chat with Cona');
+  assert.equal(element('draft').placeholder, 'Ask Cona…');
+  assert.equal(element('send').getAttribute('aria-label'), 'Send to ChatGPT');
+  edit('Compare two options.');
+  const chip = element('effort-check');
+  chip.click();
+  receive({type:'assessmentResult',requestId:messages.at(-1).requestId,
+    result:{advice:{effort:'high'},requestedModel:astra,responseModel:astra.id}});
+  await Promise.resolve();
+  chip.click();
+  assert.equal(element('effort-title').textContent, 'Cona suggests High');
+  assert.equal(element('effort').value, 'medium');
+  chip.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(element('effort-details').hidden,true);
+  assert.equal(document.activeElement,chip);
+  const entries = [{draft:'Question',reply:'Reply',status:'completed',effort:'medium'}];
+  receive({type:'chatState',entries,busy:false,access:{mode:'chat'}});
+  assert.match(document.querySelector('.turn-meta').textContent,/Cona · ChatGPT/);
+  document.querySelector('input[name="mode"][value="codex"]').click();
+  receive({type:'codexState',model:astra,entries,busy:false});
+  assert.match(document.querySelector('.turn-meta').textContent,/Cona · Codex/);
+  assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
+  assert.equal(element('send').getAttribute('aria-label'),'Send to Codex');
+});

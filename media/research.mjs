@@ -99,7 +99,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
       else if (!record.summary) add('button','Refresh result').onclick = () => task('refresh',{id:record.id});
     } else if (canReview) {
       const dismissed = entry.dismissed;
-      add('strong', dismissed ? 'Codex task · Dismissed' : 'Codex task · Awaiting review');
+      add('strong', dismissed ? 'Codex task · Dismissed' : 'Cona’s Codex proposal · Awaiting review');
       if (dismissed) {
         add('button','Restore proposal').onclick = () => task('dismiss',{index, dismissed:false});
         return;
@@ -126,7 +126,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-check').hidden = editor.assessmentTrigger !== 'manual' || !!advice;
     el('task-check').disabled = editor.assessmentState === 'checking';
     el('task-advice').textContent = advice?.question || (advice ?
-      [advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') :
+      ['Cona suggests ' + effortLabels[advice.effort] + '.',advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') :
       editor.assessmentState === 'checking' ? 'Checking…' : editor.assessmentState === 'noAdvice' ? 'No suggestion available.' : '');
     el('task-apply').hidden = !advice?.effort;
     if (advice?.effort) el('task-apply').textContent = 'Apply ' + effortLabels[advice.effort];

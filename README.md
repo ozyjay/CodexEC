@@ -2,7 +2,7 @@
 
 **Choose how much thinking a task needs before you send it.** Effort Check reads your draft, explains the work involved and suggests an effort supported by your model. Apply it with one click or send with your current setting, even while a check is running.
 
-Use **Chat** to explore an idea and **Codex** to work on your repository. You decide which exchanges to carry between them. Conatus is an independent extension.
+Meet **Cona**, the assistant in Conatus. Ask Cona to explore an idea in **Chat** or work on your repository in **Codex**. You decide which exchanges to carry between them. Conatus is an independent extension.
 
 ## One conversation, two engines
 
