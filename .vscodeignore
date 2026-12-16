@@ -7,6 +7,8 @@ test/**
 native/*.swift
 native/build.cjs
 docs/**
+!docs/effort-check.png
+!docs/effort-check-light.png
 src/**
 dist/**
 !dist/extension.cjs

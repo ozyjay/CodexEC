@@ -68,7 +68,7 @@ test('Read does not persist raw results, web is independent and reopening resets
   chat.restoreConversation(saved);
   assert.equal(chat.access.mode,'chat');
   chat.setAccess({mode:'read',web:true});
-  assert.deepEqual(new Research(chat.access).tools.map(t => t.name), ['computer','web']);
+  assert.deepEqual(new Research(chat.access).tools.map(t => t.name), ['conatus_clock','web']);
 });
 
 test('web citations are visible and tools stop after eight rounds', async () => {
@@ -145,7 +145,7 @@ test('combined research isolates a single web lookup from workspace context and 
       const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
       return {text:'public result',output:[{type:'message',content:[{annotations:[cite]}]}]};
     }
-    assert.deepEqual(params.tools.map(t => t.name), round < 2 ? ['computer','workspace','web'] : ['computer','workspace']);
+    assert.deepEqual(params.tools.map(t => t.name), round < 2 ? ['conatus_clock','workspace','web'] : ['conatus_clock','workspace']);
     assert.equal(onDelta, delta);
     if (round++ === 0) return {text:'',output:[read('main.js')]};
     if (round === 2) {
@@ -210,7 +210,7 @@ test('Chat only reads the local clock when called and keeps the reading out of s
   connection.chatModel = {id:'fixture', efforts:[]};
   const chat = new ChatSession(connection, () => {});
   const requestBodies = [];
-  const call = {type:'function_call',namespace:'computer',name:'local_time',call_id:'clock',arguments:'{}'};
+  const call = {type:'function_call',namespace:'conatus_clock',name:'local_time',call_id:'clock',arguments:'{}'};
   const fixedTime = new Date('2026-12-16T14:30:00Z');
   t.mock.timers.enable({apis:['Date'],now:fixedTime});
   t.mock.method(globalThis, 'fetch', async (_, options) => {
@@ -225,7 +225,7 @@ test('Chat only reads the local clock when called and keeps the reading out of s
   while (chat.active) await new Promise(resolve => setImmediate(resolve));
   assert.equal(chat.entries[0].status, 'completed');
   assert.equal(requestBodies.length, 2);
-  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['computer']);
+  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['conatus_clock']);
   assert.doesNotMatch(JSON.stringify(requestBodies[0]), /2026-12-16/);
   const [clock, invalid, file] = requestBodies[1].input.slice(-3);
   assert.equal(clock.type, 'function_call_output');
@@ -238,4 +238,21 @@ test('Chat only reads the local clock when called and keeps the reading out of s
   assert.match(invalid.output, /takes no arguments/);
   assert.match(file.output, /excluded/);
   assert.doesNotMatch(JSON.stringify(chat.snapshot()), /2026-12-16/);
+});
+
+test('initial tools rejection retries once without the clock and retains selected access', async t => {
+  for (const files of [false, true]) {
+    const research = new Research({files, web:files}, await fixture(t), () => true, () => {});
+    let requests = 0;
+    const result = await researchReply(async params => {
+      if (++requests === 1) throw Object.assign(Error(), {status:400, param:'tools'});
+      assert.deepEqual(params.tools.map(tool => tool.name), files ? ['workspace','web'] : []);
+      assert.doesNotMatch(params.instructions, /conatus_clock/);
+      if (files && requests === 2) return {text:'', output:[read('main.js')]};
+      if (files) assert.equal(params.input.at(-1).output, 'source text');
+      return {text:'OK', output:[]};
+    }, {input:[]}, research, signal);
+    assert.equal(result, 'OK');
+    assert.equal(requests, files ? 3 : 2);
+  }
 });

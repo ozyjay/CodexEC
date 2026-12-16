@@ -1,27 +1,42 @@
 # <img src="media/icon.png" width="56" height="56" align="absmiddle" alt=""> Conatus
 
-**Choose how much thinking a task needs before you send it.** Effort Check reads your draft, explains the work involved and suggests an effort supported by your model. Apply it with one click or send with your current setting, even while a check is running.
+Conatus is an independent VS Code extension that lets you talk through a problem with ChatGPT and run coding tasks with Codex. You choose which parts of the conversation to share between them.
 
-Meet **Cona**, the assistant in Conatus. Ask Cona to explore an idea in **Chat** or work on your repository in **Codex**. You decide which exchanges to carry between them. Conatus is an independent extension.
+## How much thinking does a task need?
 
-## One conversation, two engines
+Fixing a typo in a queue worker might take one edit. Finding out why the worker sometimes runs the same job twice after a restart could mean tracing retries, checking logs and writing a test that reproduces the failure.
 
-New sidebars start in **Chat**. Choose **Guided** to send to Chat and get suggestions for discussion, research or a reviewed Codex task. Choosing Read or Act leaves tool permissions under your control. **Codex** sends directly to the displayed workspace and thread.
+The model’s **thinking effort** setting controls how much reasoning it can use for a task. If you’re unsure which level to choose, **Effort Check** can read your draft, explain the work involved and suggest a level your model supports. It uses local rules by default.
 
-The Chat timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Chat** to keep the result Codex only. **Share additional context** opens the specific completed exchange for review. **Link next correction** marks your next Chat request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+You decide whether to apply the suggestion. You can always send with your current setting, even while a check is running.
 
-In **Settings**, open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
+## Choose how to work
+
+Meet **Cona**, the assistant in the Conatus sidebar. The sidebar follows your VS Code theme, with dark forest green in dark mode and pale green in light mode. High-contrast themes keep their VS Code colours.
+
+- **Chat** starts a conversation with ChatGPT. New sidebars open here.
+- **Guided** sends your message to ChatGPT. Cona can suggest continuing the discussion, doing research or preparing a Codex task for you to review. You control access to the web and workspace files.
+- **Codex** sends a task directly to the workspace and thread shown in the sidebar.
 
 ## Get started
 
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
 1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded VSIX, [choose a build](#preview-and-diagnostic-builds) and run **Extensions: Install from VSIX…**.
-2. Select the **Conatus** icon (a C with a right-pointing chevron) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
-3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open **Suggest High** to see the reasoning. Press Escape to close it or choose **Use High** to apply it to this draft.
+2. Select the **Conatus** icon (a three-part wing) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
+3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open the suggestion beside your draft to see Cona’s reasoning. For example, if you see **Suggest High**, choose **Use High** to apply it or press Escape to keep your current setting.
 4. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.
 
-<img src="docs/effort-check.png" width="298" alt="Conatus explaining why an intermittent queue failure merits High effort">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/effort-check-light.png">
+  <img src="docs/effort-check.png" width="360" alt="In Guided mode, Cona suggests High effort because the queue failure may depend on timing or state across several steps.">
+</picture>
+
+## Reviewing Codex tasks in Chat
+
+The Chat timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Chat** to keep the result Codex only. **Share additional context** opens the specific completed exchange for review. **Link next correction** marks your next Chat request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+
+In **Settings**, open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
 
 ## Preview and diagnostic builds
 

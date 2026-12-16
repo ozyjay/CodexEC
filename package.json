@@ -1,7 +1,7 @@
 {
   "name": "conatus",
   "displayName": "Conatus",
-  "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
+  "description": "Chat with ChatGPT and run Codex tasks in VS Code. Get a suggested thinking effort based on your draft.",
   "version": "1.2.0",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",

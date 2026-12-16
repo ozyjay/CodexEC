@@ -18,7 +18,7 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
   tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
 ]};
 
-const clock = {type:'namespace', name:'computer', description:'Local computer clock', tools:[
+const clock = {type:'namespace', name:'conatus_clock', description:'Local computer clock', tools:[
   tool('local_time', 'Read the computer’s current local date, time and time zone. Use it when the user’s request depends on the current local date or time.', {}),
 ]};
 const web = {type:'namespace', name:'web', description:'Public web lookup', tools:[
@@ -116,7 +116,7 @@ class Research {
 
   async execute(call, signal) {
     this.check(signal);
-    if (call.namespace === 'computer' && call.name === 'local_time') {
+    if (this.tools.includes(clock) && call.namespace === 'conatus_clock' && call.name === 'local_time') {
       if (typeof call.arguments !== 'string' || !/^\{[ \t\r\n]*\}$/.test(call.arguments.trim())) {
         this.logTool(call.name, 'rejected');
         return 'The local clock lookup takes no arguments.';
@@ -200,9 +200,23 @@ async function researchReply(request, params, research, signal, onDelta, refresh
 
   for (let round = 0; round <= 8; round++) {
     research.check(signal);
-    const {text, output} = await request({...params, input:[...input],
-      tools:round === 8 ? [] : research.tools.filter(tool => !webUsed || tool !== web),
-      include:['reasoning.encrypted_content']}, signal, onDelta, onEvent);
+    const send = () => {
+      const tools = round === 8 ? [] : research.tools.filter(tool => !webUsed || tool !== web);
+      const clockAdvice = research.tools.includes(clock)
+        ? 'Use conatus_clock.local_time when the user needs the current local date or time. Use the reading only for this reply.'
+        : 'Local clock access is unavailable for this reply.';
+      return request({...params, input:[...input], tools,
+        instructions:[params.instructions, clockAdvice, 'Never guess the local time or reuse a past reading.'].join(' '),
+        include:['reasoning.encrypted_content']}, signal, onDelta, onEvent);
+    };
+    // Only retry a rejected initial request, before any tool calls or streamed reply.
+    const {text, output} = await send().catch(error => {
+      if (round !== 0 || error.status !== 400 || error.param !== 'tools') throw error;
+      research.check(signal);
+      research.tools = research.tools.filter(tool => tool !== clock);
+      research.logTool('local_time', 'unavailable');
+      return send();
+    });
     research.check(signal);
     reply += text;
     const calls = output.filter(item => item.type === 'function_call');

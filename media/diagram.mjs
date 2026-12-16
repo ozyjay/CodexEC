@@ -8,8 +8,8 @@ export function showDiagram(code) {
   const doc = code.ownerDocument;
   const dark = doc.body.matches('.vscode-dark, .vscode-high-contrast');
   const colours = dark
-    ? { bg: '#1d2027', fg: '#eef2fa', accent: '#85baff', surface: '#28364a', border: '#638abc' }
-    : { bg: '#f8fafc', fg: '#17263d', accent: '#2464ab', surface: '#e7f1ff', border: '#7a9dc7' };
+    ? { bg: '#0b211a', fg: '#e6f3eb', accent: '#92dba8', surface: '#15362a', border: '#64be83' }
+    : { bg: '#f4f9f5', fg: '#102e22', accent: '#165b39', surface: '#e1f1e6', border: '#438157' };
   const svg = renderMermaidSVG(source, { ...colours, padding: 18, font: 'Arial' })
     .replace(/@import url\([^)]+\);/g, '');
   // Keep generated markup isolated from the webview DOM.

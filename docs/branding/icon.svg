@@ -1,17 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>Conatus</title>
   <defs>
-    <linearGradient id="tile" x2=".75" y2="1">
-      <stop stop-color="#243467"/>
-      <stop offset="1" stop-color="#080e25"/>
+    <linearGradient id="night" x2=".65" y2="1">
+      <stop stop-color="#164332"/>
+      <stop offset="1" stop-color="#041c14"/>
     </linearGradient>
-    <linearGradient id="arc" x1=".7" y1="0" x2=".35" y2="1">
-      <stop stop-color="#51f5d4"/>
-      <stop offset=".53" stop-color="#47baff"/>
-      <stop offset="1" stop-color="#a48aff"/>
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="94" y1="210" x2="155" y2="47">
+      <stop stop-color="#329664"/>
+      <stop offset=".45" stop-color="#64be83"/>
+      <stop offset="1" stop-color="#c0e6a5"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="248" height="248" rx="58" fill="url(#tile)"/>
-  <path d="M197.3 58.7 A98 98 0 1 0 197.3 197.3 L169 169 A58 58 0 1 1 169 87 Z" fill="url(#arc)"/>
-  <path d="M115 92 H167 L203 128 L167 164 H115 L151 128 Z" fill="white"/>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="url(#night)"/>
+  <g fill="url(#wing)">
+    <path d="M39 195 Q52 100 119 78 L220 43 Q211 82 174 95 L108 118 Q64 134 39 195Z"/>
+    <path d="M57 205 Q76 146 119 130 L192 105 Q183 144 146 157 L106 171 Q78 181 57 205Z"/>
+    <path d="M79 213 Q94 189 119 181 L159 167 Q145 202 109 208Z"/>
+  </g>
 </svg>

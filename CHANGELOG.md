@@ -12,7 +12,7 @@
 
 The slim Apple silicon package reuses the official Codex extension’s CLI, then standalone installations and the verified runtime cache. If none work, Conatus offers a download of Codex 0.137.0. The preview includes runtime diagnostics, interactive requests, opt-in Chat research and reviewed inline Codex tasks.
 
-The new Conatus logo pairs a C with a forward chevron. The Extensions view uses the full-colour logo and the Activity Bar uses a monochrome version.
+The new Conatus logo shows a rising wing. The Extensions view uses the full-colour logo and the Activity Bar uses a monochrome version.
 
 Renamed the extension to Conatus and changed its VS Code ID to `crunchycodes.conatus`. VS Code treats Conatus as a separate extension. Sign in again and set `conatus.codexPath` if you use a custom CLI path. Local conversations and preferences from ThinkDial and CodexEC stay with their respective installations.
 

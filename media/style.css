@@ -14,6 +14,50 @@
   --input: var(--vscode-input-background, var(--raised));
 }
 
+/* Keep VS Code's own palette in high-contrast themes. */
+@media (forced-colors: none) {
+  :root:has(body.vscode-dark) {
+    color-scheme: dark;
+    --surface: #0b211a;
+    --text: #e6f3eb;
+    --muted: #aec9bb;
+    --accent: #92dba8;
+    --input: #15362a;
+    --action: #92dba8;
+    --action-hover: #c0e6a5;
+    --action-text: #041c14;
+  }
+
+  :root:has(body.vscode-light) {
+    color-scheme: light;
+    --surface: #f4f9f5;
+    --text: #102e22;
+    --muted: #465f52;
+    --accent: #165b39;
+    --input: #ffffff;
+    --action: #165b39;
+    --action-hover: #103f2b;
+    --action-text: #ffffff;
+  }
+
+  :root:has(body:is(.vscode-dark, .vscode-light)) {
+    --focus: var(--accent);
+    --hover: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    --raised: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  }
+
+  :is(.vscode-dark, .vscode-light) {
+    accent-color: var(--accent);
+  }
+  :is(.vscode-dark, .vscode-light) :is(.turn-meta, .welcome h1, .effort-title) { color: var(--accent); }
+  :is(.vscode-dark, .vscode-light) :is(#composer, select, .details) {
+    background: var(--input);
+    color: var(--text);
+  }
+  :is(.vscode-dark, .vscode-light) textarea::placeholder { color: var(--muted); }
+  :is(.vscode-dark, .vscode-light) .turn-reply a:hover { color: var(--text); }
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -471,11 +515,11 @@ select {
 .chip[aria-disabled="true"] { cursor: wait; }
 
 .primary {
-  background: var(--vscode-button-background, Highlight);
-  color: var(--vscode-button-foreground, HighlightText);
+  background: var(--action, var(--vscode-button-background, Highlight));
+  color: var(--action-text, var(--vscode-button-foreground, HighlightText));
 }
 
-.primary:hover:enabled { background: var(--vscode-button-hoverBackground, Highlight); }
+.primary:hover:enabled { background: var(--action-hover, var(--vscode-button-hoverBackground, Highlight)); }
 #send, #stop { margin-left: auto; }
 
 .details {
@@ -610,9 +654,9 @@ select {
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-  background: #f8fafc;
+  background: #f4f9f5;
 }
-:is(.vscode-dark, .vscode-high-contrast) .reply-diagram { background: #1d2027; }
+:is(.vscode-dark, .vscode-high-contrast) .reply-diagram { background: #0b211a; }
 .reply-diagram > div:first-child {
   display: flex;
   flex-wrap: wrap;
