@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {CodexSession} = require('../src/codex-session.cjs');
 const {RuntimeResolver} = require('../src/runtime.cjs');
 
-const installed = path.resolve(process.argv[2]);
+const official = process.argv[2] && path.resolve(process.argv[2]);
 const home = fs.mkdtempSync(path.resolve('out/smoke-'));
 const workspace = path.join(home,'project');
 fs.mkdirSync(workspace);
@@ -38,16 +38,17 @@ name = "Fixture"
 base_url = "http://127.0.0.1:${provider.address().port}/v1"
 wire_api = "responses"
 `);
-  const resolver = new RuntimeResolver(installed);
+  const resolver = new RuntimeResolver(home);
   const session = new CodexSession({
-    locate: probe => resolver.resolve(workspace, '', '', probe), canUseWorkspace:cwd => cwd === workspace,
+    locate: probe => resolver.resolve(workspace, '', official, probe), canUseWorkspace:cwd => cwd === workspace,
     onChange(){}, version:require('../package.json').version,
   });
   try {
     console.time('Connect');
     await session.connect();
     console.timeEnd('Connect');
-    assert.equal(resolver.selected?.source,'Conatus',session.error);
+    assert.equal(resolver.selected?.source,official ? 'Official extension' : 'Standalone',session.error);
+    console.log(resolver.selected.source, resolver.selected.version);
     assert.equal(session.model.id,'fixture');
     for (let i=0;i<2;i++) {
       if (i) session.restoreConversation({threadId:session.threadId, cwd:workspace, entries:session.entries});

@@ -13,9 +13,11 @@ Codex mode uses a direct JSON-RPC connection from the Node extension host to the
 
 ### Runtime and protocol
 
-The Apple silicon package includes Codex 0.137.0. RuntimeResolver tries an explicit machine override exclusively. Automatic selection checks the official extension, bundle and local installations, in order. Each candidate must report a version and complete initialisation, configuration and catalogue discovery. The runtime manages account login. AppServer owns stdio, CodexClient constructs checked requests, CodexSession owns the only execution slot, and RequestCoordinator serialises cancellable interactions. The extension does not switch processes during a task.
+The slim package excludes the Codex runtime. RuntimeResolver honours an explicit machine override exclusively. Automatic selection checks the official Codex extension, standalone installations and the verified cache in order. Each candidate must report a version and complete initialisation, configuration and catalogue discovery. The runtime manages account login. AppServer owns stdio, CodexClient constructs checked requests, CodexSession owns the only execution slot, and RequestCoordinator serialises cancellable interactions. The extension does not switch processes during a task.
 
-Run `npm run protocol:generate` on Apple silicon to regenerate the versioned stable bindings. Review and commit the generated changes with the runtime pin. Run `npm run check` on every change. The build verifies the pinned npm archive hash and executable signatures. Refresh notices and review redistribution requirements before publishing. Use a previous VSIX or an explicit compatible CLI to roll back.
+Run `npm run protocol:generate` on Apple silicon to regenerate the versioned stable bindings. Review and commit the generated changes with the runtime pin. Run `npm run check` on every change. The package check rejects runtime files and a VSIX over 5 MiB. The developer protocol generator and optional installer share the archive pin.
+
+If discovery fails on Apple silicon macOS, the extension offers a cancellable download of Codex 0.137.0. The installer checks the pinned archive length and SHA-512 before extraction, then verifies individual file hashes, executable permissions, macOS signatures and CLI version in a staging directory. The cache lives under the extension global storage directory in runtimes, keyed by version and target. Reuse verifies files and signatures before starting the server. Other platforms require an existing installation.
 
 ## Mode routing
 

@@ -33,7 +33,7 @@ test('resolver respects explicit override and skips incompatible discovered runt
   assert.deepEqual(resolver.candidates(file,'official'),[['Override',file]]);
   await assert.rejects(resolver.resolve(dir,'relative','',()=>{}),/absolute/);
   await assert.rejects(resolver.resolve(dir,file,'',()=>{throw Error('bad handshake');}),/codexPath/);
-  resolver.candidates = () => [['Conatus',file],['Standalone',file]];
+  resolver.candidates = () => [['Official extension',file],['Standalone',file]];
   let probes = 0;
   await resolver.resolve(dir,'','',()=>{ if (!probes++) throw Error('incompatible'); });
   assert.equal(resolver.selected.source,'Standalone');
@@ -143,6 +143,6 @@ test('automatic runtime selection prefers the official extension catalogue when 
     assert.equal(resolver.candidates('', '/official')[0][0], 'Official extension');
   }
   if (process.platform === 'darwin' && process.arch === 'arm64') {
-    assert.equal(resolver.candidates('', '')[0][0], 'Conatus');
+    assert.ok(resolver.candidates('', '').every(([source]) => source === 'Standalone'));
   }
 });

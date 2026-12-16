@@ -2,11 +2,10 @@ const { execFileSync: run } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const version = '0.137.0';
-const hash = '6232a6adeec394ab254158527e8707b1c8319ed64a6997352d0c922a1eeafa134bf2374af9cf2749649e3e2e7cdf2285348c59f19ff30a47b0b6314dbcea5089';
-const file = 'out/codex-' + version + '-darwin-arm64.tgz';
+const {version, hash, name, url} = require('../src/managed-runtime.cjs');
+const file = 'out/' + name + '.tgz';
 fs.mkdirSync('out', { recursive: true });
-if (!fs.existsSync(file)) run('curl', ['-fsSL', 'https://registry.npmjs.org/@openai/codex/-/' + path.basename(file), '-o', file]);
+if (!fs.existsSync(file)) run('curl', ['-fsSL', url, '-o', file]);
 if (createHash('sha512').update(fs.readFileSync(file)).digest('hex') !== hash) throw Error('Runtime integrity check failed. Remove ' + file + ' and retry.');
 const staging = fs.mkdtempSync('out/runtime-');
 try {
@@ -25,8 +24,7 @@ try {
     fs.rmSync('protocol', { recursive: true, force: true });
     fs.renameSync(target, 'protocol');
   }
-  fs.rmSync('runtime', { recursive: true, force: true });
-  fs.renameSync(staging, 'runtime');
+  console.log('Verified Codex ' + version + ' for protocol development.');
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }

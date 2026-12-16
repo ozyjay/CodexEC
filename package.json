@@ -2,7 +2,7 @@
   "name": "conatus",
   "displayName": "Conatus",
   "description": "Chat with ChatGPT and run Codex tasks in VS Code. Effort Check suggests a thinking effort for each draft.",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "publisher": "crunchycodes",
   "license": "Apache-2.0",
   "private": true,
@@ -30,7 +30,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute Codex executable override. Otherwise try the official extension, the Conatus runtime, then local installations."
+          "description": "Absolute Codex executable override. Otherwise try the official Codex extension, standalone installations, then a verified local cache."
         }
       }
     },
@@ -107,7 +107,7 @@
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
     "benchmark": "node scripts/benchmark.mjs",
-    "package": "npm run check && node scripts/runtime.cjs && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
+    "package": "npm run check && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
     "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",
     "protocol:generate": "node scripts/runtime.cjs --types",

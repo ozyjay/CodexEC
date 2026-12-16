@@ -1,10 +1,14 @@
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const path = require('node:path');
+const managed = require('./managed-runtime.cjs');
 const { homedir } = require('node:os');
 
 class RuntimeResolver {
-  constructor(root) { this.root = root; }
+  constructor(cacheRoot, offerDownload) {
+    this.cacheRoot = cacheRoot;
+    this.offerDownload = offerDownload;
+  }
 
   candidates(configured, official) {
     if (configured) {
@@ -16,7 +20,6 @@ class RuntimeResolver {
     const platform = { darwin:'macos', linux:'linux', win32:'windows' }[process.platform];
     const arch = {arm64:'aarch64', x64:'x86_64'}[process.arch];
     if (official && platform && arch) candidates.push(['Official extension', path.join(official, 'bin', platform + '-' + arch, name)]);
-    if (platform === 'macos' && arch === 'aarch64') candidates.push(['Conatus', path.join(this.root, 'runtime/bin/codex')]);
     const dirs = [...(process.env.PATH ?? '').split(path.delimiter), path.join(homedir(), '.local/bin')];
     if (platform === 'macos') dirs.push('/opt/homebrew/bin', '/usr/local/bin');
     for (const dir of new Set(dirs.filter(path.isAbsolute))) candidates.push(['Standalone', path.join(dir, name)]);
@@ -32,14 +35,30 @@ class RuntimeResolver {
         const version = /^codex-cli (\d+\.\d+\.\d+\S*)/m.exec(stdout)?.[1];
         if (!version) throw Error('Unrecognised Codex version');
         await probe({executable, cwd});
-        this.selected = {source, executable, version, compatible:true, external:source !== 'Conatus'};
+        this.selected = {source, executable, version, compatible:true, external:true};
         return;
       } catch (error) {
-        if (source !== 'Standalone' || error.code !== 'ENOENT') this.failures.push(source + ' · ' + error.message);
+        if (error.code !== 'ENOENT') this.failures.push(source + ' · ' + error.message);
         if (configured) throw Error('Check conatus.codexPath. ' + error.message);
       }
     }
-    throw Error(this.failures[0] ?? 'No compatible Codex runtime. Set Conatus: Codex Path.');
+    if (this.cacheRoot && managed.supported()) {
+      const directory = path.join(this.cacheRoot, managed.name);
+      try {
+        await managed.verify(directory);
+      } catch (error) {
+        if (error.code !== 'ENOENT') this.failures.push('Cache · ' + error.message);
+        if (!await this.offerDownload?.(this.cacheRoot, cwd)) {
+          throw Error('Install the official Codex extension, set Conatus: Codex Path or retry to download Codex.');
+        }
+        await managed.verify(directory);
+      }
+      const executable = path.join(directory,'bin/codex');
+      await probe({executable,cwd});
+      this.selected = {source:'Verified cache', executable, version:managed.version, compatible:true, external:false};
+      return;
+    }
+    throw Error(this.failures[0] ?? 'Install the official Codex extension or set Conatus: Codex Path.');
   }
 }
 module.exports = { RuntimeResolver };

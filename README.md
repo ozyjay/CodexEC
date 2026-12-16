@@ -64,7 +64,11 @@ Local Effort Check uses rules on your device. It recognises tasks such as findin
 
 Use the **…** menu on the Conatus view or search the Command Palette for **Conatus** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
-The Apple silicon VSIX includes Codex 0.137.0. Conatus checks the official Codex extension first, then the bundled runtime and standalone installations. **Conatus: Show Codex Diagnostics** lists the selected runtime, startup failures and discovered MCP tools. Set **Conatus: Codex Path** to choose an executable explicitly. Different CLI versions can list different models. Before sending with a fallback, Conatus checks the catalogue again. If the account rejects a model, Conatus removes it for this connection. Review the new selection and retry explicitly. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
+The slim VSIX reuses the CLI from the official Codex extension first. Conatus starts its own App Server process with that executable. If the extension is unavailable or incompatible, Conatus tries standalone installations and then its local cache. An explicit path overrides automatic discovery.
+
+If no compatible CLI is available on an Apple silicon Mac, choose **Download Codex** to install a verified copy of Codex 0.137.0 from npm (about 83 MiB). The cache is shared across workspaces and extension updates for the same runtime version. Cancel to keep using Chat independently. Choose **Retry connection** to try again.
+
+ **Conatus: Show Codex Diagnostics** lists the selected runtime, startup failures and discovered MCP tools. Set **Conatus: Codex Path** to choose an executable explicitly. Different CLI versions can list different models. Before sending with a fallback, Conatus checks the catalogue again. If the account rejects a model, Conatus removes it for this connection. Review the new selection and retry explicitly. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
 Choose **Codex task model** above the conversation to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
@@ -117,7 +121,9 @@ Unsent context is temporary. Switching modes independently or starting another c
 
 Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build the preview VSIX.
 
-The [diagnostic build](#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `node scripts/runtime.cjs` and `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
+The [diagnostic build](#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
+
+Run `node scripts/smoke.cjs /path/to/installed/openai.chatgpt-extension` to exercise the official extension CLI with an isolated local provider. Omit the argument to test standalone discovery.
 
 For Apple support, build on macOS with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. Packaging on macOS runs this step automatically. Builds on other platforms omit Apple support.
 

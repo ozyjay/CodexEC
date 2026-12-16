@@ -23,4 +23,5 @@ node_modules/**
 
 scripts/**
 protocol/**
+runtime/**
 tsconfig.json

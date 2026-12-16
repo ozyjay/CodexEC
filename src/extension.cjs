@@ -1,6 +1,7 @@
 const vscode = require('vscode');
 const { openWorkspaceFile } = require('./workspace-file.cjs');
 const { readFile } = require('node:fs/promises');
+const managed = require('./managed-runtime.cjs');
 const { RuntimeResolver } = require('./runtime.cjs');
 const { promptRequest } = require('./requests.cjs');
 const { CodexSession } = require('./codex-session.cjs');
@@ -51,8 +52,42 @@ async function locateCodex(resolver, probe) {
   return resolver.resolve(cwd, configured, vscode.extensions.getExtension('openai.chatgpt')?.extensionPath, probe);
 }
 
+async function offerRuntime(root, cwd, lifetime) {
+  const available = () => !lifetime.aborted && localWorkspace() === cwd && vscode.workspace.isTrusted &&
+    !vscode.workspace.getConfiguration('conatus').get('codexPath');
+  if (!available()) return false;
+  const answer = await vscode.window.showInformationMessage('No compatible Codex CLI was found.', {
+    modal:true,
+    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install the official Codex extension. Chat works without Codex.',
+  }, 'Download Codex');
+  if (answer !== 'Download Codex' || !available()) return false;
+  return vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
+    title:'Downloading Codex ' + managed.version, cancellable:true}, async (progress, token) => {
+    const controller = new AbortController();
+    const cancel = token.onCancellationRequested(() => controller.abort());
+    const timeout = AbortSignal.timeout(600000);
+    const signal = AbortSignal.any([lifetime, controller.signal, timeout]);
+    let previous = 0;
+    try {
+      await managed.install(root, signal, fraction => {
+        const percent = Math.floor(fraction * 100);
+        if (percent > previous) progress.report({increment:percent-previous,
+          message:percent === 100 ? 'Verifying…' : percent + '%'});
+        previous = percent;
+      });
+      return available();
+    } catch (error) {
+      if (controller.signal.aborted || lifetime.aborted) return false;
+      throw Error('Could not install Codex. ' + (timeout.aborted ? 'Download timed out.' : error.message));
+    } finally { cancel.dispose(); }
+  });
+}
+
 function activate(context) {
-  const resolver = new RuntimeResolver(context.extensionPath);
+  const lifetime = new AbortController();
+  context.subscriptions.push({dispose:() => lifetime.abort()});
+  const resolver = new RuntimeResolver(vscode.Uri.joinPath(context.globalStorageUri,'runtimes').fsPath,
+    (root,cwd) => offerRuntime(root,cwd,lifetime.signal));
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
   const log = vscode.window.createOutputChannel('Conatus', { log: true });
