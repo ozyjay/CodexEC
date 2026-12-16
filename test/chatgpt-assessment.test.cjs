@@ -19,6 +19,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
   let refreshes = 0;
   const scopes = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
   const secrets = {
+    onDidChange: () => assert.fail(),
     async get(key) { return store.get(key); },
     async store(key, value) { store.set(key, value); },
   };
@@ -30,12 +31,12 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       assert.equal(authorisation.origin, 'https://auth.openai.com');
       assert.equal(authorisation.searchParams.get('client_id'), 'dynamic_agent_client');
       assert.equal(authorisation.searchParams.get('scope'), scopes);
-      const callback = new URL(authorisation.searchParams.get('redirect_uri'));
+      const callback = new URL(authorisation.searchParams.get('redirect_uri') ?? '');
       callback.searchParams.set('client_id', 'oaiapp_fixture');
       callback.searchParams.set('code', 'fixture-code');
       callback.searchParams.set('state', 'unrelated');
       assert.equal((await browserFetch(callback)).status, 404);
-      callback.searchParams.set('state', authorisation.searchParams.get('state'));
+      callback.searchParams.set('state', authorisation.searchParams.get('state') ?? '');
       assert.equal((await browserFetch(callback)).status, 200);
       return true;
     },
@@ -58,7 +59,7 @@ test('ChatGPT sign-in and assessment use the consented account and ignore the su
       }
       assert.equal(params.get('code'), 'fixture-code');
       assert.equal(params.get('redirect_uri'), authorisation.searchParams.get('redirect_uri'));
-      const challenge = createHash('sha256').update(params.get('code_verifier')).digest('base64url');
+      const challenge = createHash('sha256').update(params.get('code_verifier') ?? '').digest('base64url');
       assert.equal(challenge, authorisation.searchParams.get('code_challenge'));
       const idToken = await new SignJWT({ nonce: authorisation.searchParams.get('nonce'), email: 'fixture@example.test' })
         .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
@@ -157,6 +158,7 @@ test('sign-out revokes the renewable session and clears tokens even if revocatio
   t.after(() => rm(storagePath, { recursive: true, force: true }));
   let saved;
   const auth = new ChatGptAuth({ storagePath, secrets: {
+    onDidChange: () => assert.fail(),
     async get() { return saved; },
     async store(key, value) { saved = value; },
   } });
@@ -197,8 +199,8 @@ test('an assessment ignores unsupported effort and requires a completed response
   assert.deepEqual(await requestAdvice(client, 'sample', input, signal), {
     advice: null, outcome: 'unsupported-effort', modelId: '',
   });
-  client.responses.create = async function* () { yield { type: 'response.incomplete' }; };
-  await assert.rejects(requestAdvice(client, 'sample', input, signal), /could not finish/);
+  const incomplete = {responses:{async *create() { yield { type: 'response.incomplete' }; }}};
+  await assert.rejects(requestAdvice(incomplete, 'sample', input, signal), /could not finish/);
 });
 
 test('the Pong build proposal is checked against the available Codex task model', async () => {
@@ -235,6 +237,7 @@ test('the Pong build proposal is checked against the available Codex task model'
   const result = await requestAdvice(client, 'gpt-6.2-sol',
     { draft, mode: 'codex', allowedEfforts: target.efforts }, new AbortController().signal);
   assert.equal(result.outcome, 'recommendation');
+  assert.ok(result.advice && 'effort' in result.advice);
   assert.equal(result.advice.effort, 'high');
   assert.equal(target.defaultEffort, 'medium');
 });
@@ -257,6 +260,7 @@ test('a malformed assessment is distinct from a completed check with no suggesti
 test('checking model choices follow the account catalogue and discard results from an earlier model', async t => {
   const auth = { async current() { return { accessToken: 'fixture' }; } };
   const controller = new AbortController();
+  /** @type {(() => void) | undefined} */
   let finishPrevious;
   let startPrevious;
   const started = new Promise(resolve => { startPrevious = resolve; });
@@ -272,7 +276,7 @@ test('checking model choices follow the account catalogue and discard results fr
     const { model } = JSON.parse(options.body);
     if (model === 'test-mini') {
       await new Promise(resolve => {
-        finishPrevious = resolve;
+        finishPrevious = () => resolve(undefined);
         startPrevious();
       });
     } else assert.equal(model, 'test-reviewer');
@@ -294,6 +298,7 @@ test('checking model choices follow the account catalogue and discard results fr
   await started;
   assert.equal(connection.selectAssessmentModel('hidden'), false);
   assert.equal(connection.selectAssessmentModel('test-reviewer'), true);
+  assert.ok(finishPrevious);
   finishPrevious();
   assert.equal(await previous, null);
   const result = await connection.assess(input, controller.signal);
@@ -314,13 +319,16 @@ test('checking model choices follow the account catalogue and discard results fr
 test('Chat stays active beyond two minutes and times out after two silent minutes', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const service = new ChatGptConnection({ current: async () => ({ accessToken: 'fixture' }) }, () => {});
-  let stream, signal;
+  /** @type {ReadableStreamDefaultController | undefined} */
+  let stream;
+  /** @type {AbortSignal | undefined} */
+  let signal;
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     signal = options.signal;
     return new Response(new ReadableStream({
       start(controller) {
         stream = controller;
-        signal.addEventListener('abort', () => controller.error(signal.reason));
+        options.signal.addEventListener('abort', () => controller.error(options.signal.reason));
       },
     }), { headers: { 'Content-Type': 'text/event-stream' } });
   });
@@ -329,11 +337,13 @@ test('Chat stays active beyond two minutes and times out after two silent minute
   await new Promise(setImmediate);
   for (const delta of ['one', 'two']) {
     t.mock.timers.tick(90000);
+    assert.ok(stream);
     stream.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ type: 'response.output_text.delta', delta }) + '\n\n'));
     await new Promise(setImmediate);
   }
   assert.deepEqual(deltas, ['one', 'two']);
   t.mock.timers.tick(119999);
+  assert.ok(signal);
   assert.equal(signal.aborted, false);
   t.mock.timers.tick(1);
   await assert.rejects(reply, { name: 'TimeoutError' });
@@ -341,14 +351,16 @@ test('Chat stays active beyond two minutes and times out after two silent minute
 
 test('Chat response length guides prose independently of reasoning effort', async () => {
   const service = new ChatGptConnection({}, () => {});
+  /** @type {{instructions:string, reasoning:{effort:string}} | undefined} */
   let body;
   service.withClient = (signal, timeout, run) => run({responses:{async *create(params) {
     body = params;
     yield {type:'response.completed',response:{output:[]}};
   }}}, signal);
-  for (const [style, expected] of [[undefined,/concise by default/],['concise',/shortest useful/],['detailed',/in depth/]]) {
+  for (const [style, expected] of /** @type {const} */ ([[undefined,/concise by default/],['concise',/shortest useful/],['detailed',/in depth/]])) {
     if (style) service.responseLength = style;
     await service.reply({id:'fixture'}, [], 'high', new AbortController().signal);
+    assert.ok(body);
     assert.match(body.instructions, expected);
     assert.match(body.instructions, /fenced mermaid block/);
     assert.equal(body.reasoning.effort, 'high');

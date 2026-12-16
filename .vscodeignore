@@ -26,4 +26,4 @@ media/*.mjs
 scripts/**
 protocol/**
 runtime/**
-tsconfig.json
+tsconfig*.json

@@ -59,6 +59,7 @@ test('read results are bounded and stateless continuation retains reasoning only
 
 test('Read does not persist raw results, web is independent and reopening resets access', async t => {
   const root = await fixture(t);
+  /** @type {{entries:{references:{file:string}[]}[]} | undefined} */
   let saved;
   const chat = new ChatSession({chatModel:{efforts:[]}, async reply(model,history,effort,signal,delta,r) {
     await r.execute(read('main.js'),signal);
@@ -69,11 +70,12 @@ test('Read does not persist raw results, web is independent and reopening resets
   chat.send('Explain','');
   while (chat.active) await new Promise(resolve=>setImmediate(resolve));
   assert.doesNotMatch(JSON.stringify(saved),/source text/);
+  assert.ok(saved);
   assert.equal(saved.entries[0].references[0].file,'main.js');
   chat.restoreConversation(saved);
   assert.deepEqual(chat.access,{web:true,files:false});
   chat.setAccess({web:true});
-  assert.deepEqual(new Research(chat.access).tools.map(t => t.name), ['conatus_clock','web']);
+  assert.deepEqual(new Research(chat.access, undefined, () => false, assert.fail).tools.map(t => t.name), ['conatus_clock','web']);
 });
 
 test('web citations are visible and tools stop after eight rounds', async () => {
@@ -264,6 +266,7 @@ test('initial tools rejection retries once without the clock and retains selecte
 
 test('file consent applies only to the chosen trusted folder and survives web changes', () => {
   const chat = new ChatSession({}, () => {});
+  /** @type {string | undefined} */
   let root = '/first';
   chat.workspace = () => root;
   assert.deepEqual(chat.access, {web:true, files:false});

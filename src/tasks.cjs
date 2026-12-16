@@ -1,3 +1,4 @@
+const { asError } = require('./errors.cjs');
 const {randomUUID} = require('node:crypto');
 
 const key = 'codex.taskJournal';
@@ -81,9 +82,10 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
+  /** @param {{id:string, draft:string, effort:string, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
   async run({id, draft, effort, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
-    if (typeof share !== 'boolean' || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
+    if (typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
     this.preview = undefined;
@@ -223,7 +225,7 @@ class TaskCoordinator {
         }
         h.post({type:'handoverOpen', mode:'codex'});
       }
-    } catch (error) { h.post?.({type:'taskError', error:error.message}); }
+    } catch (error) { h.post?.({type:'taskError', error:asError(error).message}); }
   }
 }
 module.exports = {TaskCoordinator};

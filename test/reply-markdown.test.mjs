@@ -28,30 +28,31 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
 
   chatState('## Example\n\n```js\nconst value =');
   const rendered = document.querySelector('.turn-reply');
-  assert.equal(rendered.querySelector('h2').textContent, 'Example');
-  assert.equal(rendered.querySelector('pre code').textContent.trim(), 'const value =');
-  assert.equal(rendered.querySelector('pre').tabIndex, 0);
-  assert.equal(document.querySelector('.turn-draft').textContent, entry.draft);
+  assert.ok(rendered);
+  assert.equal(rendered.querySelector('h2')?.textContent, 'Example');
+  assert.equal(rendered.querySelector('pre code')?.textContent.trim(), 'const value =');
+  assert.equal(rendered.querySelector('pre')?.tabIndex, 0);
+  assert.equal(document.querySelector('.turn-draft')?.textContent, entry.draft);
   assert.equal(document.querySelector('.turn-draft strong'), null);
 
   const finalReply = '## Example\n\n```js\nconst value = 42;\n```\n\n- **Done** with `value`.';
   chatState(finalReply);
-  assert.equal(rendered.querySelector('code.language-js').textContent.trim(), 'const value = 42;');
-  assert.equal(rendered.querySelector('ul li strong').textContent, 'Done');
+  assert.equal(rendered.querySelector('code.language-js')?.textContent.trim(), 'const value = 42;');
+  assert.equal(rendered.querySelector('ul li strong')?.textContent, 'Done');
   const previousCode = rendered.querySelector('pre');
   chatState(finalReply);
   assert.equal(rendered.querySelector('pre'), previousCode);
 
   chatState('According to your [refactor notes](docs/app-server-refactor.md#L5-L11), see below.');
-  rendered.querySelector('a').click();
+  rendered.querySelector('a')?.click();
   assert.deepEqual(messages.at(-1), { type: 'openWorkspaceFile', path: 'docs/app-server-refactor.md#L5-L11' });
 
-  document.querySelector('input[name="mode"][value="codex"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   receive({ type: 'codexState', entries: [{ ...entry, reply: '| Option | Count |\n| --- | ---: |\n| A | 4 |' }] });
-  const table = document.querySelector('.turn-reply .reply-table');
+  const table = /** @type {HTMLElement} */ (document.querySelector('.turn-reply .reply-table'));
   assert.equal(table.tabIndex, 0);
-  assert.equal(table.querySelector('thead th').textContent, 'Option');
-  assert.equal(table.querySelector('tbody .reply-align-right').textContent, '4');
+  assert.equal(table.querySelector('thead th')?.textContent, 'Option');
+  assert.equal(table.querySelector('tbody .reply-align-right')?.textContent, '4');
   assert.equal(table.querySelector('th[style], td[style]'), null);
 });
 
@@ -59,6 +60,7 @@ test('Markdown renders web links and text without activating embedded HTML, imag
   const { window } = new JSDOM('<div id="reply"></div>');
   t.after(() => window.close());
   const reply = window.document.getElementById('reply');
+  assert.ok(reply);
   renderReply(reply, [
     '> A quotation with *emphasis*.',
     '',
@@ -73,7 +75,7 @@ test('Markdown renders web links and text without activating embedded HTML, imag
     '[File](file:///tmp/example) [Relative](../example)',
     '[Network](//example.test) [Encoded](%2e%2e/example) [Scheme](data:text/plain,hello)',
   ].join('\n'));
-  assert.equal(reply.querySelector('blockquote em').textContent, 'emphasis');
+  assert.equal(reply.querySelector('blockquote em')?.textContent, 'emphasis');
   assert.deepEqual([...reply.querySelectorAll('a')].map(link => link.href), [
     'https://example.test/docs', 'https://example.test/more',
     'https://example.test/html.png',
@@ -87,6 +89,7 @@ test('browser status directives render as text and absolute workspace links rema
   const { window } = new JSDOM('<div id="reply"></div>');
   t.after(() => window.close());
   const reply = window.document.getElementById('reply');
+  assert.ok(reply);
   renderReply(reply, [
     '::browser-complete{title="Encountered unavailable browser host"}',
     '',
@@ -98,12 +101,12 @@ test('browser status directives render as text and absolute workspace links rema
     '::browser-complete{title="Code example"}',
     '~~~',
   ].join('\n'));
-  assert.equal(reply.querySelector('.browser-status').textContent, 'Encountered unavailable browser host');
-  assert.equal(reply.querySelector('a').textContent, 'README.md');
-  assert.equal(reply.querySelector('a').dataset.workspaceFile, '/Users/example/project/README.md');
-  assert.equal(reply.querySelector('a').getAttribute('href'), '#');
-  assert.match(reply.querySelector('code').textContent, /^::browser-complete/);
-  assert.match(reply.querySelector('pre code').textContent, /^::browser-complete/);
+  assert.equal(reply.querySelector('.browser-status')?.textContent, 'Encountered unavailable browser host');
+  assert.equal(reply.querySelector('a')?.textContent, 'README.md');
+  assert.equal(reply.querySelector('a')?.dataset.workspaceFile, '/Users/example/project/README.md');
+  assert.equal(reply.querySelector('a')?.getAttribute('href'), '#');
+  assert.match(reply.querySelector('code')?.textContent ?? '', /^::browser-complete/);
+  assert.match(reply.querySelector('pre code')?.textContent ?? '', /^::browser-complete/);
 });
 
 test('workspace links select inclusive lines and stay inside the workspace', async () => {
@@ -139,17 +142,21 @@ test('completed Mermaid blocks render isolated diagrams with zoom and source con
   const { window } = new JSDOM('<div id="reply"></div>');
   t.after(() => window.close());
   const reply = window.document.getElementById('reply');
+  assert.ok(reply);
   // jsdom does not decode SVG images.
   const prototype = window.HTMLImageElement.prototype;
   const src = Object.getOwnPropertyDescriptor(prototype, 'src');
+  const setSource = src?.set;
+  assert.ok(setSource);
   Object.defineProperty(prototype, 'src', {
-    ...src, set(value) { src.set.call(this, value); this.onload(); },
+    ...src, set(value) { setSource.call(this, value); this.onload(); },
   });
   const source = '~~~mermaid\nflowchart TD\nA[Draft] --> B[Review]\n~~~';
   await renderReply(reply, source, true);
   assert.equal(reply.querySelector('img'), null);
   await renderReply(reply, source, false);
   const image = reply.querySelector('img');
+  assert.ok(image);
   assert.match(image.src, /^data:image\/svg\+xml/);
   const svg = decodeURIComponent(image.src.split(',')[1]);
   assert.match(svg, /Draft/);
@@ -157,6 +164,7 @@ test('completed Mermaid blocks render isolated diagrams with zoom and source con
   assert.doesNotMatch(svg, /@import/);
   assert.equal(reply.querySelector('svg'), null);
   Object.defineProperty(image, 'naturalWidth', {value: 500});
+  assert.ok(image.parentElement);
   Object.defineProperty(image.parentElement, 'clientWidth', {value: 300});
   const [minus, fit, plus, toggle] = reply.querySelectorAll('button');
   plus.click();
@@ -167,7 +175,7 @@ test('completed Mermaid blocks render isolated diagrams with zoom and source con
   fit.click();
   assert.equal(image.hasAttribute('width'), false);
   toggle.click();
-  assert.equal(reply.querySelector('pre').hidden, false);
+  assert.equal(reply.querySelector('pre')?.hidden, false);
   assert.equal(image.parentElement.hidden, true);
   toggle.click();
   assert.equal(image.parentElement.hidden, false);

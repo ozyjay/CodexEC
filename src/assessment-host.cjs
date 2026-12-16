@@ -1,3 +1,4 @@
+const { errorCode } = require('./errors.cjs');
 const {isUsageLimit} = require('./chatgpt-assessment.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
 const assessmentModes = ['chat', 'codex'];
@@ -23,6 +24,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     for (const scope of pending.keys()) cancel(scope, reason);
   }
 
+  /** @param {{requestId:number, reason?:string}} request */
   function cancelRequest({requestId, reason}) {
     for (const [scope, request] of pending) {
       if (request.requestId === requestId) cancel(scope, reason === 'timeout' ? 'sidebar timed out' : 'composer changed');
@@ -93,11 +95,11 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     } catch (error) {
       if (controller.signal.aborted) return;
       if (source.historyRevision !== historyRevision) return cancel(scope, 'history changed');
-      const code = timeout.aborted || error?.name === 'TimeoutError' ? 'timeout'
-        : checker?.provider === 'apple' && error.code === 'context' ? 'apple-context'
+      const code = timeout.aborted || error instanceof Error && error.name === 'TimeoutError' ? 'timeout'
+        : checker?.provider === 'apple' && errorCode(error) === 'context' ? 'apple-context'
         : checker ? checker.provider
         : isUsageLimit(error) ? 'usage'
-          : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
+          : errorCode(error) === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
       metrics.record('check',{start:started, provider:checker?.provider ?? 'chatgpt',status:'failed'});
       log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
       await webview.postMessage({ type: 'assessmentResult', requestId, error: code });

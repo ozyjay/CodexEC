@@ -1,4 +1,4 @@
-import MarkdownIt from '../node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs';
+import MarkdownIt from 'markdown-it/browser';
 
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
 const renderedSources = new WeakMap();
@@ -53,8 +53,8 @@ for (const rule of ['th_open', 'td_open']) {
   markdown.renderer.rules[rule] = (tokens, index, options, env, renderer) => {
     const token = tokens[index];
     const style = token.attrIndex('style');
-    if (style !== -1) {
-      const [, alignment] = token.attrs[style][1].split(':');
+    if (style !== -1 && token.attrs) {
+      const [, alignment] = String(token.attrs[style][1]).split(':');
       token.attrs.splice(style, 1);
       token.attrSet('class', 'reply-align-' + alignment);
     }

@@ -1,3 +1,4 @@
+import { byId } from './sidebar.mjs';
 import { effortLabels } from './assessment.mjs';
 import { renderReply } from './reply-markdown.mjs';
 
@@ -50,25 +51,25 @@ function renderActivity(details, activities) {
 }
 
 export function createConversation({composer, handover, research, draftField, persist, isPending, post}) {
-  const conversation = document.querySelector('#conversation');
-  const turns = document.querySelector('#turns');
+  const conversation = byId('conversation');
+  const turns = byId('turns');
   turns.addEventListener('click', event => {
-    const link = event.target.closest('a[data-workspace-file]');
+    const link = /** @type {HTMLAnchorElement} */ (/** @type {Element} */ (event.target).closest('a[data-workspace-file]'));
     if (!link) return;
     event.preventDefault();
     post({ type: 'openWorkspaceFile', path: link.dataset.workspaceFile });
   });
-  const turnTemplate = document.querySelector('#turn-template');
-  const welcome = document.querySelector('#welcome');
-  const welcomeIcon = document.querySelector('#welcome-icon');
-  const welcomeTitle = document.querySelector('#welcome-title');
-  const welcomeDescription = document.querySelector('#welcome-description');
-  const starters = document.querySelector('#starters');
+  const turnTemplate = byId('turn-template');
+  const welcome = byId('welcome');
+  const welcomeIcon = byId('welcome-icon');
+  const welcomeTitle = byId('welcome-title');
+  const welcomeDescription = byId('welcome-description');
+  const starters = byId('starters');
   let renderedMode;
   let renderedConversation;
 
   function updateControls() {
-    for (const button of turns.querySelectorAll('.restore-draft:not([hidden])')) {
+    for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (turns.querySelectorAll('.restore-draft:not([hidden])'))) {
       button.disabled = !!composer.draft.trim() || !!isPending();
     }
     starters.hidden = !!composer.draft.trim();
@@ -110,27 +111,27 @@ export function createConversation({composer, handover, research, draftField, pe
 
     if (conversationChanged || turns.children.length > entries.length) turns.replaceChildren();
     for (const [index, entry] of entries.entries()) {
-      let item = turns.children[index];
+      let item = /** @type {HTMLElement} */ (turns.children[index]);
       if (!item) {
-        item = turnTemplate.content.firstElementChild.cloneNode(true);
+        item = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (turnTemplate.content.firstElementChild).cloneNode(true));
         turns.append(item);
       }
       handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
-      const draft = item.querySelector('.turn-draft');
+      const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
       if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
       item.dataset.status = entry.status ?? '';
       const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
         : turnPhases[entry.status] ?? 'Saved locally';
-      const metadata = item.querySelector('.turn-meta');
+      const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
       const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
       if (metadata.textContent !== label) metadata.textContent = label;
       renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
       renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
       if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
-      const error = item.querySelector('.turn-error');
+      const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
       error.hidden = !entry.error;
-      const restore = item.querySelector('.restore-draft');
+      const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
       restore.hidden = !isCodex || entry.status !== 'failed';
       restore.disabled = !!composer.draft.trim() || !!isPending();
       restore.onclick = restore.hidden ? null : () => {

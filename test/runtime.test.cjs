@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {tmpdir} = require('node:os');
-const {createReadStream,existsSync} = require('node:fs');
+const {existsSync} = require('node:fs');
 const managed = require('../src/managed-runtime.cjs');
 const {RuntimeResolver} = require('../src/runtime.cjs');
 
@@ -41,12 +41,12 @@ test('automatic discovery skips prereleases before probing and honours an explic
     const probes = [];
     const probe = ({executable}) => probes.push(executable);
     await resolver.resolve(root,'','',probe);
-    assert.deepEqual(probes,[candidates.at(-1)[1]]);
-    assert.equal(resolver.failures.length,3);
-    assert.equal(resolver.selected.source,'Official extension');
+    assert.deepEqual(probes,[candidates.at(-1)?.[1]]);
+    assert.equal(resolver.failures?.length,3);
+    assert.equal(resolver.selected?.source,'Official extension');
     await resolver.resolve(root,candidates[2][1],'',probe);
-    assert.equal(resolver.selected.source,'Override');
-    assert.equal(resolver.selected.version,'0.178.0-alpha.5');
+    assert.equal(resolver.selected?.source,'Override');
+    assert.equal(resolver.selected?.version,'0.178.0-alpha.5');
     await assert.rejects(resolver.resolve(root,path.join(root,'missing'),'',probe),/codexPath/);
     assert.equal(resolver.selected,undefined);
   });
@@ -61,7 +61,7 @@ test('declining a download never launches a damaged cached binary',{skip:!manage
   resolver.candidates = () => [];
   await assert.rejects(resolver.resolve(root,'','',assert.fail),/retry/);
   assert.equal(offers,1);
-  assert.match(resolver.failures[0],/integrity/);
+  assert.match(resolver.failures?.[0] ?? '',/integrity/);
 });
 
 test('interrupted or corrupt downloads leave no partial installation',{skip:!managed.supported()},async t => {
@@ -82,15 +82,15 @@ test('verified install from pinned archive and reuse by a second resolver withou
   {skip:!managed.supported() || !existsSync(archive)}, async t => {
     const root = await temporary(t);
     const offer = async () => {
-      await managed.install(root,new AbortController().signal,()=>{},async () => new Response(createReadStream(archive)));
+      await managed.install(root,new AbortController().signal,()=>{},async () => new Response(await require('node:fs').openAsBlob(archive)));
       return true;
     };
     for (const callback of [offer,assert.fail]) {
       const resolver = new RuntimeResolver(root,callback);
       resolver.candidates = () => [];
       await resolver.resolve(root,'','',({executable})=>fs.access(executable,fs.constants.X_OK));
-      assert.equal(resolver.selected.source,'Verified cache');
-      assert.equal(resolver.selected.version,managed.version);
+      assert.equal(resolver.selected?.source,'Verified cache');
+      assert.equal(resolver.selected?.version,managed.version);
     }
     assert.deepEqual(await fs.readdir(root),[managed.name]);
   });

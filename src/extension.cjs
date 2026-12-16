@@ -1,3 +1,4 @@
+const { asError } = require('./errors.cjs');
 const {createRuntime, locateCodex, localWorkspace} = require('./runtime-host.cjs');
 const {registerCommands} = require('./commands.cjs');
 const {createAssessments, assessmentModes, assessmentTriggers} = require('./assessment-host.cjs');
@@ -82,6 +83,7 @@ function activate(context) {
         const sub = token.onCancellationRequested(() => finish({cancel:true}));
         try {
           const login = await client.login();
+          if (!('loginId' in login && 'authUrl' in login)) throw Error('Missing ChatGPT login details.');
           loginId = login.loginId;
           const url = new URL(login.authUrl);
           if (token.isCancellationRequested || url.protocol !== 'https:' ||
@@ -100,7 +102,7 @@ function activate(context) {
           session.loginComplete = undefined;
         }
       });
-    } catch (error) { void vscode.window.showErrorMessage('Codex sign-in failed. ' + error.message); }
+    } catch (error) { void vscode.window.showErrorMessage('Codex sign-in failed. ' + asError(error).message); }
   }
   const auth = new ChatGptAuth({
     secrets: context.secrets,
@@ -331,7 +333,7 @@ function activate(context) {
           const switching = !!local !== !!next;
           cancelAssessment('provider changed');
           assessment.disable();
-          session.server?.close();
+          session.server?.close?.();
           local = next;
           session.ollama = local?.tag;
           session.error = '';
@@ -381,7 +383,7 @@ function activate(context) {
             if (!local || message.provider !== 'chatgpt') void handover.handle(message, assessment);
             break;
           case 'openReference': {
-            const root = chat.workspace();
+            const root = chat.workspace?.();
             if (root && Number.isSafeInteger(message.index) && typeof message.file === 'string' &&
                 chat.entries[message.index]?.references?.some(ref => ref.file === message.file && ref.line === message.line)) {
               void openWorkspaceFile(vscode, localWorkspace(), message.file, message.line);
@@ -555,7 +557,7 @@ function activate(context) {
       chat.stop();
       chat.resetAccess('workspace changed');
       chat.onChange();
-      session.server?.close(new Error('The VS Code workspace changed.'));
+      session.server?.close?.(new Error('The VS Code workspace changed.'));
     }),
     vscode.window.registerWebviewViewProvider('conatus.conversation', provider),
   );

@@ -2,7 +2,8 @@ const {activityCounts} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const key = 'usage.local.v1';
 const retention = 30 * 86400000;
-const count = n => Number.isSafeInteger(n) && n >= 0;
+/** @param {unknown} n @returns {n is number} */
+const count = n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 const efforts = new Set(['none','minimal','low','medium','high','xhigh','max']);
 const tokenFields = ['input','cached','output','reasoning','total'];
 
@@ -86,21 +87,28 @@ class Metrics {
     this.update();
   }
 
+  /**
+   * @param {string} kind
+   * @param {{start?:number, checkId?:number, model?:string, provider?:string, effort?:string,
+   *   recommendation?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
+   *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
+   *   failures?:number, applied?:boolean, changes?:number}} data
+   */
   record(kind, {start, checkId, model, provider, effort, recommendation, status, usage = [], origin, turn, task,
       correction, chars, commands, failures, applied, changes}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
       checkId:count(checkId) ? checkId : undefined,
-      provider, status, effort:efforts.has(effort) ? effort : undefined,
-      recommendation:efforts.has(recommendation) ? recommendation : undefined,
+      provider, status, effort:effort && efforts.has(effort) ? effort : undefined,
+      recommendation:recommendation && efforts.has(recommendation) ? recommendation : undefined,
       applied:applied === true && effort === recommendation, turn, task, correction:!!correction};
     row.workflow = (correction && this.rows.find(r => r.task === correction)?.workflow)
       ?? (origin && this.rows.find(r => r.turn === origin)?.workflow)
       ?? origin ?? turn ?? row.id;
     for (const [name,value] of Object.entries({chars,commands,failures,changes})) if (count(value)) row[name] = value;
     for (const field of tokenFields) {
-      if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+u[field],0);
+      if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+(u?.[field] ?? 0),0);
     }
     if (row.checkId !== undefined && kind !== 'check') {
       const check = this.rows.findLast(r => r.session === this.session && r.kind === 'check' && r.checkId === row.checkId);

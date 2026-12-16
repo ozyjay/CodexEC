@@ -1,11 +1,21 @@
+/** @typedef {import('./assessment.mjs').Advice} Advice */
+/** @typedef {{id?:string, defaultEffort:string, efforts:string[]}} Model */
+/** @typedef {{mode:string, model:Model, draft:string}} Draft */
+
 export class Composer {
   draft = '';
+  /** @type {Advice | null} */
   advice = null;
-  pendingAssessment = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  pendingAssessment;
   assessmentState = 'idle';
   revision = 0;
   effortRevision = 0;
 
+  /**
+   * @param {{mode:string, model:Model, delay?:number, trigger?:string, onChange:()=>void,
+   *   assess:(context:Draft, signal:AbortSignal)=>Advice | null | undefined | Promise<Advice | null>}} options
+   */
   constructor({ mode, model, assess, onChange, delay = 450, trigger = 'automatic' }) {
     this.mode = mode;
     this.model = model;
@@ -17,6 +27,7 @@ export class Composer {
     this.assessmentTrigger = trigger;
   }
 
+  /** @param {string} mode @param {Model} model */
   setContext(mode, model, effort = this.preferredEffort) {
     this.mode = mode;
     this.model = model;
@@ -26,18 +37,21 @@ export class Composer {
     this.scheduleAssessment();
   }
 
+  /** @param {string} draft */
   edit(draft) {
     this.draft = draft;
     this.revision++;
     this.scheduleAssessment();
   }
 
+  /** @param {string} trigger */
   configureAssessment(trigger, delay = this.delay) {
     this.assessmentTrigger = trigger;
     this.delay = delay;
     this.scheduleAssessment();
   }
 
+  /** @param {string} effort */
   select(effort) {
     if (!this.model.efforts.includes(effort)) return;
     this.applied = false;
@@ -46,6 +60,7 @@ export class Composer {
     this.onChange();
   }
 
+  /** @param {Advice | null} advice */
   apply(advice) {
     if (advice !== this.advice || !advice?.effort) return false;
     this.applied = true;
@@ -61,6 +76,7 @@ export class Composer {
     return { turn, revision: this.revision, effortRevision: this.effortRevision };
   }
 
+  /** @param {{revision:number, effortRevision:number}} submission */
   acceptSubmission({ revision, effortRevision }) {
     // Typing can start a new draft before the host accepts the previous one.
     if (effortRevision === this.effortRevision) this.effort = this.preferredEffort;
@@ -70,7 +86,7 @@ export class Composer {
 
   scheduleAssessment() {
     clearTimeout(this.pendingAssessment);
-    this.pendingAssessment = null;
+    this.pendingAssessment = undefined;
     this.assessmentController?.abort();
     this.assessmentController = null;
     this.applied = false;
@@ -85,7 +101,7 @@ export class Composer {
   async checkDraft() {
     if (!this.draft.trim() || this.assessmentState === 'checking' || this.advice) return;
     clearTimeout(this.pendingAssessment);
-    this.pendingAssessment = null;
+    this.pendingAssessment = undefined;
     const controller = new AbortController();
     this.assessmentController = controller;
     this.assessmentState = 'checking';
@@ -99,7 +115,7 @@ export class Composer {
     }
     if (controller.signal.aborted) return;
     this.assessmentController = null;
-    if (advice && (advice.question || this.model.efforts.includes(advice.effort))) this.advice = advice;
+    if (advice && (advice.question || (advice.effort !== undefined && this.model.efforts.includes(advice.effort)))) this.advice = advice;
     this.assessmentState = this.advice ? 'ready' : 'noAdvice';
     this.onChange();
   }

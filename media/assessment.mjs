@@ -8,11 +8,19 @@ export const effortLabels = {
   max: 'Max',
 };
 
+/**
+ * @typedef {{effort:string, purpose:string, work:string, reason:string, question?:never,
+ *   factors?:string[], interaction?:string}} Recommendation
+ * @typedef {Recommendation | {question:string, effort?:never, purpose?:never, work?:never, reason?:never}} Advice
+ */
+
+/** @param {string} effort @param {string} purpose @param {string} work @param {string} reason */
 function advice(effort, purpose, work, reason) {
   return { effort, purpose, work, reason };
 }
 
 // Keep a short subject in the explanation, without copying pasted material into the chip.
+/** @param {string} prompt @param {string} fallback */
 function subject(prompt, fallback) {
   const text = prompt.replace(/^[\w-]+\s+/, '').split(/[:?!]|\.\s|\s+(?:and then|then|so that|without|given|while)\s/i, 1)[0]
     .replace(/[.,;]+$/, '').trim();
@@ -26,6 +34,7 @@ const improvement = /^(?:improve|optimise|optimize|refactor|enhance|simplify|cle
 const outcome = /\b(?:so (?:that|it|we|users)|without|by|in order to|to (?:reduce|prevent|avoid|make|support|handle|allow|ensure|speed|fix|remove|stop)|faster|slower|latency|memory usage|load time|performance|readability|accessibility|reliability)\b|\d+\s*(?:%|ms\b)/i;
 const vagueTarget = /^(?:fix|change|update|build|implement|add|do|make|improve) (?:it|this|that|something|things|the issue|the problem|the bug)(?: better| work)?[.!?]*$/i;
 
+/** @param {string} prompt */
 function compare(prompt) {
   if (decision.test(prompt) && constraints.test(prompt)) {
     return advice('high', 'Choose an option that fits the stated priorities.',
@@ -38,6 +47,7 @@ function compare(prompt) {
     'The comparison calls for judgement about which differences matter.');
 }
 
+/** @param {string} prompt @returns {Advice | null} */
 function assessChat(prompt) {
   if (/^(?:draft|write|compose) (?:an? |the )?(?:email|message|letter|reply|outline|report|post)[.!?]?$/i.test(prompt)) {
     return { question: 'What should the draft accomplish, and who will read it?' };
@@ -113,6 +123,7 @@ const broad = /\b(?:across (?:all|multiple|every|the entire)|repo[- ]wide|codeba
 const migration = /\b(?:migrate|migration|migrating|backfill)\b/i;
 const performance = /\b(?:latency|slow|faster|performance|memory (?:usage|leak)|load times?|speed up|throughput|bottleneck)\b/i;
 
+/** @param {string} prompt @returns {Advice | null} */
 function assessCodex(prompt) {
   if (/^(?:implement|do) (?:it|this|that)[.!]?$/i.test(prompt)) return null;
   if (vagueTarget.test(prompt)) return { question: 'What behaviour do you expect, and what happens today?' };
@@ -241,6 +252,11 @@ function assessCodex(prompt) {
   return null;
 }
 
+/**
+ * @param {{draft:string, mode:string, model:{efforts:string[], defaultEffort?:string, id?:string}, access?:{web?:boolean,files?:boolean},
+ *   history?:{assistant:string}[], automatic?:boolean}} context
+ * @returns {Advice | null}
+ */
 export function assessDraft({ draft, mode, model, access, history, automatic }) {
   if (/^(?:please )?(?:go ahead|do (?:it|that)|implement (?:it|this|that))[.!]?$/i.test(draft.trim())) {
     const previous = history?.at(-1)?.assistant?.trim();
@@ -259,12 +275,12 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
   let result = null;
   for (const action of actions) {
     const candidate = assess(action);
-    if (candidate?.question) return candidate;
-    if (candidate && levels.indexOf(candidate.effort) > levels.indexOf(result?.effort)) result = candidate;
+    if (candidate && 'question' in candidate) return candidate;
+    if (candidate && levels.indexOf(candidate.effort) > levels.indexOf(result?.effort ?? '')) result = candidate;
   }
   if (mode === 'chat' && access?.files && /\b(repo|workspace|codebase|files?)\b/i.test(prompt)) {
     result ??= assessCodex(prompt);
-    if (result?.question) return result;
+    if (result && 'question' in result) return result;
     if (result) result = {...result, work:'Inspect relevant workspace excerpts and explain the findings.'};
   }
   if (result && mode === 'chat' && access?.web && /\b(web|sources?|search)\b/i.test(prompt)) {
@@ -272,7 +288,7 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
   }
   if (!result && mode === 'chat' && interactionFor(prompt) !== 'discuss') {
     const task = assessCodex(prompt);
-    if (task?.question) return task;
+    if (task && 'question' in task) return task;
     if (task) result = advice(task.effort,task.purpose,
       interactionFor(prompt) === 'execute' ? 'Prepare a proposal for review before execution.' :
         'Explain the approach within the current Chat permissions.', task.reason);
@@ -281,6 +297,7 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
 }
 
 // This describes a possible next action. Only the composer can select a destination.
+/** @param {string} draft */
 export function interactionFor(draft) {
   const text = draft.trim().replace(/^(?:(?:can|could|would) (?:you|we) |please |also,? )+/i, '');
   if (/^(?:implement|rename|change|apply|fix|refactor|build|run|edit|update|remove|replace|delete|install|migrate|add|create|write tests?)\b/i.test(text)) return 'execute';
@@ -288,6 +305,10 @@ export function interactionFor(draft) {
   return 'discuss';
 }
 
+/**
+ * @param {Advice | null} advice
+ * @param {{draft:string, model:{efforts:string[]}, correction?:boolean}} context
+ */
 export function explain(advice, {draft, model, correction}) {
   if (!advice?.effort || !model.efforts.includes(advice.effort)) return advice;
   const factors = advice.factors?.length ? [...advice.factors] : [advice.reason].filter(Boolean);

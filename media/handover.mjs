@@ -1,3 +1,4 @@
+import { byId } from './sidebar.mjs';
 import { effortLabels } from './assessment.mjs';
 
 const largeSelectionChars = 100_000;
@@ -12,19 +13,18 @@ function sizeLabel(length) {
 }
 
 export class HandoverView {
-  constructor({ post, switchMode, invalidate, preferences = {}, persist }) {
+  constructor({ post, switchMode, invalidate, preferences = /** @type {{provider?:string}} */ ({}), persist }) {
     this.post = post;
     this.switchMode = switchMode;
     this.invalidate = invalidate;
     this.links = {};
     this.sequence = 0;
-    const byId = id => document.getElementById(id);
     this.el = byId;
     this.panel = byId('handover');
     this.linked = byId('linked');
     this.format = byId('context-format');
     this.destination = byId('destination');
-    this.replace = byId('replace-link').querySelector('input');
+    this.replace = /** @type {HTMLInputElement} */ (byId('replace-link').querySelector('input'));
     this.brief = byId('brief');
     this.attach = byId('attach-context');
     this.generate = byId('generate-brief');
@@ -120,9 +120,9 @@ export class HandoverView {
   }
 
   setAccount({ modelOptions = [], chatModel, appleSupported, ollama }) {
-    this.provider.querySelector('[value="chatgpt"]').disabled = !!ollama;
+    /** @type {HTMLOptionElement} */ (this.provider.querySelector('[value="chatgpt"]')).disabled = !!ollama;
     if (ollama && this.provider.value === 'chatgpt') this.provider.value = 'ollama';
-    this.provider.querySelector('[value="apple"]').hidden = !appleSupported && this.provider.value !== 'apple';
+    /** @type {HTMLOptionElement} */ (this.provider.querySelector('[value="apple"]')).hidden = !appleSupported && this.provider.value !== 'apple';
     this.chatId = chatModel?.id;
     if (JSON.stringify(this.accountModels) === JSON.stringify(modelOptions)) return;
     this.accountModels = modelOptions;
@@ -179,7 +179,7 @@ export class HandoverView {
     const link = this.links[mode];
     this.linked.hidden = !link;
     if (link) {
-      this.linked.querySelector('summary').textContent = 'Linked to ' + name(other(mode)) +
+      /** @type {HTMLElement} */ (this.linked.querySelector('summary')).textContent = 'Linked to ' + name(other(mode)) +
         (link.updates ? ' · ' + link.updates + ' new' : '');
       this.el('linked-title').textContent = link.title;
       for (const button of this.linked.querySelectorAll('button')) {
@@ -319,7 +319,7 @@ export class HandoverView {
   }
 
   selection() {
-    const indices = Array.from(this.el('exchanges').querySelectorAll('input:checked'), input => Number(input.value));
+    const indices = Array.from(/** @type {NodeListOf<HTMLInputElement>} */ (this.el('exchanges').querySelectorAll('input:checked')), input => Number(input.value));
     return { token: this.preview.token, destination: this.destination.value, indices };
   }
 
@@ -365,7 +365,7 @@ export class HandoverView {
       info.textContent = '';
       warning.textContent = 'Select at least one exchange to share.';
     }
-    warning.dataset.invalid = !valid;
+    warning.dataset.invalid = String(!valid);
     this.el('generation').hidden = this.el('brief-field').hidden = !useBrief;
     const cloud = this.provider.value === 'chatgpt';
     const apple = this.provider.value === 'apple';

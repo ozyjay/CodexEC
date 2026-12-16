@@ -1,9 +1,9 @@
+import { byId as el } from './sidebar.mjs';
 import { Composer } from './composer.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
 import { effortLabels, interactionFor } from './assessment.mjs';
 
 export function createResearch(post, nextId, handover, preferences, getAssessment) {
-  const el = id => document.getElementById(id);
   const web = el('access-web'), files = el('access-files');
   const panel = el('task'), draft = el('task-draft'), effort = el('task-effort');
   const checks = new AssessmentController(post, nextId);
@@ -169,7 +169,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     sending = false;
     const {model, attachment} = data;
     el('task-error').textContent = '';
-    el('task-context').parentElement.open = false;
+    /** @type {HTMLDetailsElement} */ (el('task-context').closest('details')).open = false;
     el('task-target').textContent = [data.cwd,data.destination,data.threadId,model.name].filter(Boolean).join(' · ');
     el('task-share').checked = true;
     el('return-notice').hidden = false;

@@ -23,7 +23,7 @@ async function openWorkspaceFile(vscode, cwd, file, line) {
     const editor = await vscode.window.showTextDocument(vscode.Uri.file(destination));
     const { document } = editor;
     if (Number.isSafeInteger(line) && line > 0 && line <= document.lineCount) {
-      const last = Number.isSafeInteger(endLine) && endLine >= line ? Math.min(endLine, document.lineCount) : line;
+      const last = endLine !== undefined && Number.isSafeInteger(endLine) && endLine >= line ? Math.min(endLine, document.lineCount) : line;
       editor.selection = new vscode.Selection(document.lineAt(line - 1).range.start, document.lineAt(last - 1).range.end);
       editor.revealRange(editor.selection);
     }

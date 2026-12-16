@@ -1,3 +1,4 @@
+const { errorCode } = require('./errors.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createReadStream, createWriteStream } = require('node:fs');
@@ -18,6 +19,7 @@ const files = {
   'codex-package.json':'d51ef8bd452cecfc030913bb449fec196083fe44beefd590dd9e6dd9d8cb2cba',
 };
 
+/** @param {string} [platform] @param {string} [arch] */
 function supported(platform = process.platform, arch = process.arch) {
   return platform === 'darwin' && arch === 'arm64';
 }
@@ -70,7 +72,7 @@ async function install(root, signal, progress, request = fetch) {
     try {
       await fs.rename(staging,target);
     } catch (error) {
-      if (!['ENOTEMPTY','EEXIST'].includes(error.code)) throw error;
+      if (!['ENOTEMPTY','EEXIST'].includes(errorCode(error) ?? '')) throw error;
       // A second window may have completed the same download.
       try { await verify(target,signal); return; } catch { signal.throwIfAborted(); }
       const old = path.join(temp,'damaged');

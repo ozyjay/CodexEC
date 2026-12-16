@@ -49,6 +49,20 @@ function failureDetails(error) {
 }
 
 class ChatSession {
+  /** @type {(() => string | false | undefined) | undefined} */
+  workspace;
+  /** @type {(() => {web?:boolean, files?:boolean, root?:string}) | undefined} */
+  preferences;
+  /** @type {(() => object[]) | undefined} */
+  tasks;
+  /** @type {Pick<import('./metrics.cjs').Metrics, 'record'> | undefined} */
+  metrics;
+
+  /**
+   * @param {(record:{entries:object[]}, revision?:number) => void} [onSave]
+   * @param {(reason:string, attempt:number, details:object) => void} [onFailure]
+   * @param {(event:string, details:object) => void} [log]
+   */
   constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}) {
     this.connection = connection;
     this.onChange = onChange;
@@ -62,6 +76,7 @@ class ChatSession {
     this.conversationRevision = 0;
   }
 
+  /** @param {{web:boolean, files?:boolean, root?:string}} access */
   setAccess({web, files, root}) {
     if (this.active || typeof web !== 'boolean') return false;
     const folder = this.workspace?.();
@@ -77,7 +92,7 @@ class ChatSession {
     const folder = this.workspace?.();
     const saved = this.preferences?.();
     this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
-    this.access = {web:!this.connection.local && saved?.web !== false, files:!!this.chosenRoot && saved.files === true};
+    this.access = {web:!this.connection.local && saved?.web !== false, files:!!this.chosenRoot && saved?.files === true};
     this.log('Chat access reset', {reason, ...this.access});
   }
 
@@ -156,7 +171,7 @@ class ChatSession {
       const access = this.access;
       const root = this.workspace?.();
       const research = continuationRevision !== undefined ? undefined :
-        new Research(access, root, () => this.access === access && (!access.files || (!!root && root === this.chosenRoot && this.workspace() === root)), ref => {
+        new Research(access, root, () => this.access === access && (!access.files || (!!root && root === this.chosenRoot && this.workspace?.() === root)), ref => {
           if (signal.aborted) return;
           entry.references ??= [];
           if (!entry.references.some(r => JSON.stringify(r) === JSON.stringify(ref))) {

@@ -32,6 +32,7 @@ class ConversationStore {
     return [...this.records.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  /** @param {{entries:object[], threadId?:string, cwd?:string}} record */
   save({ entries, threadId, cwd }) {
     if (!entries.length) return;
     this.activeId ??= randomUUID();

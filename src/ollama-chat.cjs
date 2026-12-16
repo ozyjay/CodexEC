@@ -33,7 +33,8 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model:model.tag, messages, stream:true, tools, ...(effort && {think:effort})}),
     });
-    if (!response.ok) throw Error('Local reply unavailable.');
+    if (!response.ok || !response.body) throw Error('Local reply unavailable.');
+    /** @type {{role:string, content:string, tool_calls:{function:{name:string, arguments:unknown}}[]}} */
     const assistant = {role:'assistant',content:'',tool_calls:[]};
     let buffer = '', done = false;
     function receive(line) {
@@ -50,7 +51,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     }
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
       const lines = (buffer + chunk).split('\n');
-      buffer = lines.pop();
+      buffer = lines.pop() ?? '';
       for (const line of lines) receive(line);
     }
     receive(buffer);

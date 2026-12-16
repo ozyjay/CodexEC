@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const { recentAssessmentHistory } = require('../src/assessment-history.cjs');
 
 test('assessment history takes the latest four completed exchanges in order and bounds each message', () => {
+  /** @type {{status:string, draft:string, reply:string, activities?:string[]}[]} */
   const entries = Array.from({ length: 6 }, (_, index) => ({
     status: 'completed', draft: 'Prompt ' + index, reply: 'Reply ' + index, activities: ['tool output'],
   }));

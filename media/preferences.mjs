@@ -1,3 +1,4 @@
+import { byId } from './sidebar.mjs';
 export function createPreferences(saved, post) {
   const preferences = {};
   const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ollama: 'manual', apple: 'manual' };
@@ -39,7 +40,7 @@ export function createPreferences(saved, post) {
 export function renderRoute({modeInputs, automatic, correction, composer, chat, codex}) {
   const isCodex = composer.mode === 'codex';
   for (const input of modeInputs) input.checked = input.value === (automatic ? 'auto' : composer.mode);
-  document.getElementById('unlink-correction').hidden = !correction;
+  byId('unlink-correction').hidden = !correction;
   const interaction = composer.advice?.interaction;
   const guidedLabel = { discuss: 'Discussion suggested', inspect: 'Research suggested', execute: 'Codex task suggested' };
   const access = chat.access;
@@ -48,7 +49,7 @@ export function renderRoute({modeInputs, automatic, correction, composer, chat, 
     : ['Sends to Chat', !access?.web && !access?.files && 'Web and files off', access?.web && 'Web search',
       access?.files && 'Workspace files', automatic && (guidedLabel[interaction] ?? 'Suggests next steps')];
   if (chat.ollama) parts.splice(1, 0, 'Ollama · ' + chat.ollama);
-  const routeLabel = document.getElementById('route-label');
+  const routeLabel = byId('route-label');
   const route = parts.filter(Boolean).join(' · ');
   if (routeLabel.textContent !== route) routeLabel.textContent = route;
 }

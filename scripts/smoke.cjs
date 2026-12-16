@@ -17,7 +17,7 @@ delete process.env.CODEX_API_KEY;
 let pause = false;
 const provider = http.createServer((req,res) => {
   req.resume();
-  if (!req.url.endsWith('/responses')) return res.writeHead(404).end();
+  if (!req.url?.endsWith('/responses')) return res.writeHead(404).end();
   if (pause) return;
   const item = {type:'message',role:'assistant',id:'msg_1',content:[{type:'output_text',text:'Fixture reply'}]};
   res.writeHead(200, {'Content-Type':'text/event-stream'});
@@ -35,7 +35,7 @@ provider.listen(0,'127.0.0.1',async () => {
 model_provider = "fixture"
 [model_providers.fixture]
 name = "Fixture"
-base_url = "http://127.0.0.1:${provider.address().port}/v1"
+base_url = "http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (provider.address()).port}/v1"
 wire_api = "responses"
 `);
   const resolver = new RuntimeResolver(home);
@@ -64,7 +64,7 @@ wire_api = "responses"
       assert.equal(last.reply,'Fixture reply');
       const {thread} = await session.client.read(session.threadId);
       assert.equal(thread.turns.length,i+1);
-      assert.ok(thread.turns.at(-1).items.some(item=>item.clientId === id));
+      assert.ok(thread.turns.at(-1)?.items.some(item=>'clientId' in item && item.clientId === id));
     }
     pause = true;
     assert.ok(session.send('Wait for cancellation', ''));

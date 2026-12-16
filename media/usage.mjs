@@ -1,3 +1,4 @@
+import { byId as el } from './sidebar.mjs';
 const number = value => value?.toLocaleString('en-AU') ?? 'Unavailable';
 const duration = ms => ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(1) + ' s';
 const countBy = values => {
@@ -16,7 +17,6 @@ export function totals(rows) {
 }
 
 export function usagePanel(post) {
-  const el = id => document.getElementById(id);
   const panel = el('usage'), report = el('report'), retain = el('retain'), history = el('include-history');
   const content = el('measurements');
   const send = (action, fields) => post({type:'usage',action,...fields});

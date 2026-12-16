@@ -1,9 +1,12 @@
+const { asError, errorCode } = require('./errors.cjs');
 const { randomUUID } = require('node:crypto');
 const { localModels, generateBrief } = require('./brief.cjs');
 
+/** @typedef {{provider:string, models:Awaited<ReturnType<typeof localModels>>}} LocalCatalogue */
 const opposite = { chat: 'codex', codex: 'chat' };
 const key = 'conversationLinks';
 
+/** @param {unknown} condition @returns {asserts condition} */
 function requireValid(condition, message = 'Conversation changed. Review the context again.') {
   if (!condition) throw new Error(message);
 }
@@ -27,6 +30,11 @@ function turnText({ draft, attachment }) {
 }
 
 class Handover {
+  /** @type {((message:object) => void) | undefined} */
+  post;
+  /** @type {Pick<import('./metrics.cjs').Metrics, 'record'> | undefined} */
+  metrics;
+
   constructor(storage, stores, sessions, onError) {
     this.storage = storage;
     this.stores = stores;
@@ -181,9 +189,9 @@ class Handover {
     }
     this.clear();
     const token = randomUUID();
-    this.preview = { inline, index, token, source, sourceId, dest, items, options, revision: this.revision(),
+    this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
+    this.post?.({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {
@@ -202,11 +210,12 @@ class Handover {
   async listBriefModels({ token, provider, requestId }) {
     const preview = this.preview;
     requireValid(preview && preview.token === token && ['apple', 'ollama'].includes(provider));
+    /** @type {LocalCatalogue} */
     const local = { provider, models: [] };
     preview.local = local;
     local.models = await localModels(provider).catch(() => []);
     if (this.preview?.local === local) {
-      this.post({ type: 'handoverModels', token, provider, requestId, models: local.models });
+      this.post?.({ type: 'handoverModels', token, provider, requestId, models: local.models });
     }
   }
 
@@ -215,8 +224,7 @@ class Handover {
     const source = message.template || message.check
       ? items.map(item => '[' + (item.index + 1) + '] ' + item.text).join('\n\n') : text;
     this.generation?.abort();
-    const controller = new AbortController();
-    controller.provider = message.provider;
+    const controller = Object.assign(new AbortController(), {provider:message.provider});
     const start = Date.now(), usage = [];
     this.generation = controller;
     try {
@@ -224,10 +232,10 @@ class Handover {
       if (!controller.signal.aborted) this.metrics?.record(message.check ? 'fidelity' : 'brief', {
         start, provider:message.provider, model:message.modelId, effort:message.effort, chars:text.length, usage,
       });
-      if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId, ...(message.check ? {findings:brief} : {brief}) });
+      if (!controller.signal.aborted) this.post?.({ type: 'handoverBrief', token, requestId: message.requestId, ...(message.check ? {findings:brief} : {brief}) });
     } catch (error) {
-      if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId,
-        error: error.code === 'context' ? 'Select fewer exchanges to fit the Apple model’s context window.'
+      if (!controller.signal.aborted) this.post?.({ type: 'handoverBrief', token, requestId: message.requestId,
+        error: errorCode(error) === 'context' ? 'Select fewer exchanges to fit the Apple model’s context window.'
           : 'Could not generate a brief. Try again or use original messages.' });
     } finally {
       if (this.generation === controller) this.generation = undefined;
@@ -259,7 +267,7 @@ class Handover {
       indices: items.map(e => e.index), position: items.at(-1).index + 1,
     };
     this.sync();
-    this.post({ type: 'handoverAttached', mode: dest, draft, attachment: this.pending });
+    this.post?.({ type: 'handoverAttached', mode: dest, draft, attachment: this.pending });
   }
 
   attachment(mode, id, revision = this.revision()) {
@@ -292,7 +300,7 @@ class Handover {
         const a = this.attachment(mode, message.id);
         requireValid(a?.format === 'brief' && typeof message.brief === 'string' && message.brief.trim());
         this.pending = { ...a, id: randomUUID(), text: message.brief };
-        return this.post({ type: 'handoverAttached', mode, attachment: this.pending });
+        return this.post?.({ type: 'handoverAttached', mode, attachment: this.pending });
       }
       if (action === 'briefModels') return await this.listBriefModels(message);
       if (action === 'generate') return await this.generate(message, connection);
@@ -311,16 +319,16 @@ class Handover {
         requireValid(record);
         this.sessions[dest].restoreConversation(record);
         this.changed();
-        this.post({ type: 'handoverOpen', mode: dest });
+        this.post?.({ type: 'handoverOpen', mode: dest });
       } else if (action === 'shared') {
         const shared = ['chat', 'codex'].flatMap(dest =>
           this.stores[dest].records.get(link[dest]).entries
             .filter(e => e.status === 'completed' && e.attachment?.sourceId === link[opposite[dest]])
             .map(e => ({ source: e.attachment.source, text: e.attachment.text })));
-        this.post({ type: 'handoverShared', shared });
+        this.post?.({ type: 'handoverShared', shared });
       }
     } catch (error) {
-      this.post({ type: 'handoverError', error: error.message });
+      this.post?.({ type: 'handoverError', error: asError(error).message });
     }
   }
 }

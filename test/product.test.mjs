@@ -14,51 +14,55 @@ test('all ten benchmark categories compare three runs with independent fixed bas
   assert.equal(rows.length,210);
   assert.equal(rows.filter(r => r.provider === 'rules').length,90);
   for (const id of ['implementation-1','investigation-1','ambiguous-1','followup-1'])
-    assert.ok(rows.find(r => r.provider === 'rules' && r.id === id).agreement);
+    assert.ok(rows.find(r => r.provider === 'rules' && r.id === id)?.agreement);
 });
 
 test('interaction does not determine effort and linked corrections stay advisory', () => {
   const draft = 'Rename the Retry button to Try again in the failed-job dialog.';
   const original = assessDraft({draft,mode:'chat',model,automatic:true});
   const hint = explain(original,{draft,model,correction:true});
-  assert.equal(original.effort,'low');
+  assert.equal(original?.effort,'low');
+  assert.ok(hint?.effort && hint.factors);
   assert.equal(hint.interaction,'execute');
   assert.equal(hint.effort,'medium');
-  assert.match(hint.factors.at(-1),/unsuccessful/);
+  assert.match(hint.factors.at(-1) ?? '',/unsuccessful/);
   const ambiguous = {question:'Which goal?'};
   assert.equal(explain(ambiguous,{model,draft,correction:true}),ambiguous);
 });
 
 test('usage stays in memory unless enabled, omits text, expires and deletes', async () => {
+  /** @type {{rows:{end:number}[]} | undefined} */
   let disk;
   const storage = {get:()=>disk,update:async (k,v)=>{disk=v;}};
   const metrics = new Metrics(storage,()=>{},assert.fail);
   const start = Date.now()-100;
-  metrics.record('chat',{start, turn:'a',draft:'secret',reply:'secret',usage:[
+  metrics.record('chat',{start, turn:'a',...{draft:'secret',reply:'secret'},usage:[
     responseUsage({input_tokens:4,output_tokens:2,total_tokens:6}),responseUsage({input_tokens:5,output_tokens:3,total_tokens:8})]});
-  metrics.record('codex',{start,origin:'a',task:'t',turn:'b',error:'secret',usage:[undefined]});
+  metrics.record('codex',{start,origin:'a',task:'t',turn:'b',...{error:'secret'},usage:[undefined]});
   metrics.record('chat',{start,turn:'c',correction:'t'});
   assert.equal(new Set(metrics.rows.map(r=>r.workflow)).size,1);
   assert.equal(metrics.rows[0].total,14);
-  assert.equal(disk,undefined);
+  assert.equal(storage.get(),undefined);
   metrics.handle({action:'retain',enabled:true});
   await metrics.tail;
-  assert.doesNotMatch(JSON.stringify(disk),/secret/);
-  disk.rows[0].end = 0;
+  assert.doesNotMatch(JSON.stringify(storage.get()),/secret/);
+  const persisted = storage.get();
+  assert.ok(persisted);
+  persisted.rows[0].end = 0;
   const restored = new Metrics(storage,()=>{},assert.fail);
   assert.equal(restored.rows.length,2);
   await restored.clear();
-  assert.deepEqual(disk.rows,[]);
+  assert.deepEqual(storage.get()?.rows,[]);
   restored.handle({action:'retain',enabled:false});
   await restored.tail;
-  assert.equal(disk,undefined);
+  assert.equal(storage.get(),undefined);
 });
 
 test('overlapping work counts once and totals distinguish partial and missing coverage', () => {
   assert.deepEqual(totals([{start:10,end:120,total:14},{start:30,end:140}]),{elapsed:130,tokens:14,partial:true});
   assert.equal(totals([{start:10,end:100}]).tokens,undefined);
   const counts = n => ({inputTokens:n,cachedInputTokens:0,outputTokens:n,reasoningOutputTokens:0,totalTokens:n*2});
-  assert.equal(difference(counts(2),counts(4)).total,4);
+  assert.equal(difference(counts(2),counts(4))?.total,4);
   assert.equal(difference(undefined,counts(2)),undefined);
   assert.equal(difference(counts(4),counts(2)),undefined);
   assert.ok(validEvent('thread/tokenUsage/updated',{turnId:'turn',threadId:'thread',tokenUsage:{total:counts(2)}}));

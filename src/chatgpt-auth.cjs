@@ -1,3 +1,4 @@
+const { errorCode } = require('./errors.cjs');
 const { createHash, randomBytes, randomUUID } = require('node:crypto');
 const { createServer } = require('node:http');
 const { mkdir } = require('node:fs/promises');
@@ -35,7 +36,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
     signal.addEventListener('abort', cancel, { once: true });
     server.on('error', reject);
     server.on('request', (request, response) => {
-      const url = URL.canParse(request.url, 'http://127.0.0.1')
+      const url = request.url && URL.canParse(request.url, 'http://127.0.0.1')
         ? new URL(request.url, 'http://127.0.0.1') : null;
       if (request.method !== 'GET' || url?.pathname !== callbackPath ||
           request.headers.host !== new URL(redirectUri).host || url.searchParams.get('state') !== state || accepted) {
@@ -48,7 +49,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
       resolve(url.searchParams);
     });
     server.listen(0, '127.0.0.1', () => {
-      redirectUri = `http://127.0.0.1:${server.address().port}${callbackPath}`;
+      redirectUri = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}${callbackPath}`;
       const url = new URL(issuer + '/api/accounts/authorize');
       url.search = new URLSearchParams({
         client_id: profile?.clientId ?? dynamicClientId,
@@ -61,7 +62,7 @@ function browserSignIn({ profile, hostId, openExternal, signal }) {
         nonce,
         code_challenge_method: 'S256',
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      });
+      }).toString();
       if (!profile) url.searchParams.set('agent_name_hint', 'Conatus');
       if (profile?.idToken) url.searchParams.set('id_token_hint', profile.idToken);
       Promise.resolve().then(() => openExternal(url.toString())).then(opened => {
@@ -95,8 +96,7 @@ async function exchange(params, signal) {
   if (!response.ok) {
     const error = new Error('ChatGPT could not authorise this connection.');
     const result = await response.json().catch(() => ({}));
-    error.code = result.error;
-    throw error;
+    throw Object.assign(error, {code: result.error});
   }
   return response.json();
 }
@@ -142,6 +142,7 @@ async function revoke(profile) {
   if (!profile.refreshToken) return true;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await delay(400);
+    /** @type {RequestInit} */
     const options = { signal: AbortSignal.timeout(4000), redirect: 'error' };
     try {
       const discovery = await fetch(issuer + '/.well-known/openid-configuration', options);
@@ -168,6 +169,7 @@ async function revoke(profile) {
 }
 
 class ChatGptAuth {
+  /** @param {{secrets:Pick<import('vscode').SecretStorage,'get'|'store'|'onDidChange'>, storagePath:string, openExternal?:(url:string)=>PromiseLike<boolean>}} options */
   constructor({ secrets, storagePath, openExternal }) {
     this.secrets = secrets;
     this.storagePath = storagePath;
@@ -272,7 +274,7 @@ class ChatGptAuth {
           refresh_token: latest.refreshToken,
         }, AbortSignal.timeout(15000));
       } catch (error) {
-        if (error.code !== 'invalid_grant') throw error;
+        if (errorCode(error) !== 'invalid_grant') throw error;
         await this.secrets.store(sessionKey, JSON.stringify(registrationOnly(latest)));
         return undefined;
       }

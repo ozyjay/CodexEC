@@ -1,3 +1,4 @@
+const { asError } = require('./errors.cjs');
 const {researchReply} = require('./research.cjs');
 const { OpenAI } = require('openai');
 const { resource } = require('./chatgpt-auth.cjs');
@@ -40,6 +41,12 @@ async function requestText(client, params, signal, onDelta, onEvent, onUsage) {
   throw Object.assign(new Error('ChatGPT did not complete the response.'), {event:'stream.ended'});
 }
 
+/**
+ * @param {{responses:object}} client
+ * @param {string} model
+ * @param {{draft:string, mode:string, allowedEfforts:string[], history?:object[],
+ *   handover?:object, access?:object, onUsage?:(usage:object)=>void}} input
+ */
 async function requestAdvice(client, model, { draft, mode, allowedEfforts, history = [], handover, access, onUsage }, signal) {
   const { text, modelId } = await requestText(client, {
     model,
@@ -141,7 +148,7 @@ class ChatGptConnection {
       this.account = profile.email;
     } catch (error) {
       if (!connection.signal.aborted) {
-        this.error = signal.aborted ? 'ChatGPT sign-in timed out.' : error.message;
+        this.error = signal.aborted ? 'ChatGPT sign-in timed out.' : asError(error).message;
       }
     } finally {
       if (this.connection === connection) {
@@ -250,7 +257,7 @@ class ChatGptConnection {
       return await run(client, AbortSignal.any([signal, deadline]), refresh);
     } catch (error) {
       if (!signal.aborted) deadline.throwIfAborted();
-      if (error.status !== 401 || signal.aborted) throw error;
+      if (!(error && typeof error === 'object' && 'status' in error && error.status === 401) || signal.aborted) throw error;
       await this.auth.invalidate(profile);
       const message = 'Connect to ChatGPT again to continue.';
       if (this.models === catalogue) this.disconnect(message);

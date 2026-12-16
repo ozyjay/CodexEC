@@ -9,15 +9,15 @@ const diagnose = 'Find out why queue jobs sometimes run twice after a worker res
 const recommendHigh = assessDraft({ draft: diagnose, mode: 'codex', model });
 
 test('recognises the sample requests and respects available efforts', () => {
-  assert.equal(assessDraft({ draft: rename, mode: 'codex', model }).effort, 'low');
-  assert.equal(recommendHigh.effort, 'high');
-  assert.match(assessDraft({ draft: 'Improve the queue worker.', mode: 'codex', model }).question, /reliability/);
+  assert.equal(assessDraft({ draft: rename, mode: 'codex', model })?.effort, 'low');
+  assert.equal(recommendHigh?.effort, 'high');
+  assert.match(assessDraft({ draft: 'Improve the queue worker.', mode: 'codex', model })?.question ?? '', /reliability/);
   assert.equal(assessDraft({
     draft: 'Compare two ways to explain this concept to a beginner.',
     mode: 'chat',
     model,
-  }).effort, 'medium');
-  assert.match(assessDraft({ draft: rename, mode: 'chat', model }).work, /proposal for review/);
+  })?.effort, 'medium');
+  assert.match(assessDraft({ draft: rename, mode: 'chat', model })?.work ?? '', /proposal for review/);
   assert.equal(assessDraft({ draft: 'Find out', mode: 'codex', model }), null);
   assert.equal(assessDraft({
     draft: diagnose,
@@ -29,11 +29,11 @@ test('recognises the sample requests and respects available efforts', () => {
 test('Chat assesses starter drafts, focused questions and decisions using Chat effort options', () => {
   const draft = 'Help me draft a short project update that covers progress, blockers and next steps.';
   const decision = 'Compare these plans and recommend one given the deadline and budget.';
-  assert.equal(assessDraft({ draft, mode: 'chat', model }).effort, 'low');
+  assert.equal(assessDraft({ draft, mode: 'chat', model })?.effort, 'low');
   assert.equal(assessDraft({ draft, mode: 'codex', model }), null);
-  assert.equal(assessDraft({ draft: 'Define caching.', mode: 'chat', model }).effort, 'low');
-  assert.match(assessDraft({ draft: 'Help me write an email.', mode: 'chat', model }).question, /who will read it/);
-  assert.equal(assessDraft({ draft: decision, mode: 'chat', model }).effort, 'high');
+  assert.equal(assessDraft({ draft: 'Define caching.', mode: 'chat', model })?.effort, 'low');
+  assert.match(assessDraft({ draft: 'Help me write an email.', mode: 'chat', model })?.question ?? '', /who will read it/);
+  assert.equal(assessDraft({ draft: decision, mode: 'chat', model })?.effort, 'high');
   assert.equal(assessDraft({
     draft: decision,
     mode: 'chat',
@@ -43,6 +43,7 @@ test('Chat assesses starter drafts, focused questions and decisions using Chat e
 });
 
 test('local Codex checks explain the work behind different kinds of requests', () => {
+  /** @type {[string, string, RegExp][]} */
   const cases = [
     ['Could you please rename the Retry button to Try again?', 'low', /text/],
     ['Fix the typo in README.md.', 'low', /text/],
@@ -61,7 +62,7 @@ test('local Codex checks explain the work behind different kinds of requests', (
   for (const [draft, effort, work] of cases) {
     const result = assessDraft({ draft, mode: 'codex', model });
     assert.equal(result?.effort, effort, draft);
-    assert.match(result.work, work);
+    assert.match(result?.work ?? '', work);
     assert.ok(result.reason && result.purpose);
   }
 });
@@ -69,12 +70,13 @@ test('local Codex checks explain the work behind different kinds of requests', (
 test('local checks consider harder follow-on work before filtering by supported efforts', () => {
   const draft = 'Rename the button to Retry and investigate a flaky test.';
   const result = assessDraft({ draft, mode: 'codex', model });
+  assert.ok(result);
   assert.equal(result.effort, 'high');
-  assert.match(result.purpose, /intermittent/);
+  assert.match(result?.purpose ?? '', /intermittent/);
   assert.equal(assessDraft({ draft, mode: 'codex', model: { efforts: ['low', 'medium'] } }), null);
   assert.equal(assessDraft({ draft: 'Add a new', mode: 'codex', model }), null);
-  assert.match(assessDraft({ draft: 'Improve the sidebar.', mode: 'codex', model }).question, /layout/);
-  assert.match(assessDraft({ draft: 'And can we “beef up” the quality of local mode?', mode: 'codex', model }).question, /example/);
+  assert.match(assessDraft({ draft: 'Improve the sidebar.', mode: 'codex', model })?.question ?? '', /layout/);
+  assert.match(assessDraft({ draft: 'And can we “beef up” the quality of local mode?', mode: 'codex', model })?.question ?? '', /example/);
 });
 
 test('local Chat distinguishes editing, brainstorming, planning and synthesis', () => {
@@ -140,6 +142,7 @@ test('submits the selected effort while advice is pending and applies only curre
   composer.select('low');
   t.mock.timers.tick(450);
   const first = composer.prepareSubmission();
+  assert.ok(first);
   composer.acceptSubmission(first);
   assert.deepEqual(first.turn, { mode: 'codex', draft: diagnose, effort: 'low' });
   pending.shift().resolve(recommendHigh);
@@ -155,6 +158,7 @@ test('submits the selected effort while advice is pending and applies only curre
   assert.equal(composer.apply(composer.advice), true);
   assert.equal(composer.effort, 'high');
   const second = composer.prepareSubmission();
+  assert.ok(second);
   composer.acceptSubmission(second);
   assert.equal(second.turn.effort, 'high');
   assert.equal(composer.effort, 'low');
@@ -176,7 +180,8 @@ test('on-demand assessment waits for a check and cancels on edits or trigger cha
   assert.equal(first.signal.aborted, true);
   first.resolve(recommendHigh);
   await check;
-  assert.equal(composer.advice, null);
+  const currentAdvice = () => composer.advice;
+  assert.equal(currentAdvice(), null);
   assert.equal(composer.assessmentState, 'idle');
   t.mock.timers.tick(1000);
   assert.equal(pending.length, 0);
@@ -192,7 +197,7 @@ test('on-demand assessment waits for a check and cancels on edits or trigger cha
   t.mock.timers.tick(450);
   pending.shift().resolve(assessDraft({ draft: rename, mode: 'codex', model }));
   await Promise.resolve();
-  assert.equal(composer.advice.effort, 'low');
+  assert.equal(currentAdvice()?.effort, 'low');
   assert.equal(composer.effort, 'medium');
 });
 
@@ -203,6 +208,7 @@ test('a late acceptance preserves a suggestion applied to the next draft', async
   composer.edit(diagnose);
   await composer.checkDraft();
   composer.apply(composer.advice);
+  assert.ok(first);
   composer.acceptSubmission(first);
   assert.equal(composer.draft, diagnose);
   assert.equal(composer.effort, 'high');
@@ -215,11 +221,11 @@ test('local checks use a single attached task for a short follow-up without send
   const checks = new AssessmentController(message => sent.push(message));
   const assess = (draft, text, format = 'brief') => checks.assess({ draft, mode: 'codex', model },
     new AbortController().signal, 'manual', false, { format, text, source: 'chat' });
-  assert.equal(assess('Go ahead', rename).effort, 'low');
+  assert.equal((await assess('Go ahead', rename)).effort, 'low');
   assert.equal(checks.result.contextSource, 'chat');
-  assert.equal(assess('Implement it.', diagnose).effort, 'high');
+  assert.equal((await assess('Implement it.', diagnose)).effort, 'high');
   assert.equal(assess('Go ahead', rename + '\n' + diagnose), null);
   assert.equal(assess('Go ahead', rename, 'original'), null);
-  assert.equal(assess(diagnose, rename).effort, 'high');
+  assert.equal((await assess(diagnose, rename)).effort, 'high');
   assert.ok(sent.every(m => m.type === 'assessmentLocal' && !m.text && !m.draft));
 });

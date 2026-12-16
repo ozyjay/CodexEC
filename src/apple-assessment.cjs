@@ -28,6 +28,7 @@ function runHelper(input, signal, briefInstructions) {
       if (error) reject(error);
       else resolve(stdout.trim());
     });
+    if (!child.stdin) return reject(Error('Could not open helper input.'));
     child.stdin.on('error', reject);
     child.stdin.end(input ? (briefInstructions ?? instructions) + '\n' + JSON.stringify(input) + '\n' : '');
   });

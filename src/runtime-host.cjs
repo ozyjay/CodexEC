@@ -1,3 +1,4 @@
+const { asError } = require('./errors.cjs');
 const vscode = require('vscode');
 const managed = require('./managed-runtime.cjs');
 const { RuntimeResolver } = require('./runtime.cjs');
@@ -42,7 +43,7 @@ async function offerRuntime(root, cwd, lifetime) {
       return available();
     } catch (error) {
       if (controller.signal.aborted || lifetime.aborted) return false;
-      throw Error('Could not install Codex. ' + (timeout.aborted ? 'Download timed out.' : error.message));
+      throw Error('Could not install Codex. ' + (timeout.aborted ? 'Download timed out.' : asError(error).message));
     } finally { cancel.dispose(); }
   });
 }

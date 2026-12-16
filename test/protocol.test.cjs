@@ -36,13 +36,15 @@ test('resolver respects explicit override and skips incompatible discovered runt
   resolver.candidates = () => [['Official extension',file],['Standalone',file]];
   let probes = 0;
   await resolver.resolve(dir,'','',()=>{ if (!probes++) throw Error('incompatible'); });
-  assert.equal(resolver.selected.source,'Standalone');
-  assert.match(resolver.failures[0],/incompatible/);
+  assert.equal(resolver.selected?.source,'Standalone');
+  assert.match(resolver.failures?.[0] ?? '',/incompatible/);
 });
 
 for (const method of ['bad','quit']) test('stdio closes pending requests once on ' + method, async t => {
   const {file,dir} = await fixture(t);
-  let closes=0, error;
+  let closes=0;
+  /** @type {{code:number} | undefined} */
+  let error;
   const server = new AppServer(file,dir,{
     onRequest:()=>undefined, onNotification:(method,p)=>{error=p;}, onClose:()=>closes++,
   });
@@ -51,6 +53,7 @@ for (const method of ['bad','quit']) test('stdio closes pending requests once on
   assert.equal((await new CodexClient(server).account()).requiresOpenaiAuth,true);
   const pending = server.request('unknown',{});
   for(let n=0;!error && n<100;n++) await new Promise(r=>setTimeout(r,5));
+  assert.ok(error);
   assert.equal(error.code,-32601);
   await Promise.all([assert.rejects(pending),assert.rejects(server.request(method,{}))]);
   assert.equal(server.pending.size,0);
@@ -61,19 +64,23 @@ test('typed client also validates responses and notifications at runtime', async
   const client = new CodexClient({async request(){return {turn:{status:'completed'}};}});
   await assert.rejects(client.turn('thread','model','draft','low'),/Invalid/);
   assert.equal(validEvent('item/started',{item:{id:'1',type:'fileChange',changes:[null]}}),false);
+  // @ts-expect-error Exercise an unknown method from a newer server.
   assert.equal(validEvent('future/notification',{}),false);
 });
 
 test('request coordinator serialises, ignores duplicates and cancels late decisions', async () => {
   const requests = new RequestCoordinator();
   const method = 'item/commandExecution/requestApproval';
-  let calls=0, release;
+  let calls=0;
+  /** @type {((response:object)=>void) | undefined} */
+  let release;
   const prompt = () => {calls++; return new Promise(resolve=>{release=resolve;});};
   const run = id => requests.handle(id,method,()=>true,prompt);
   const first=run(1), second=run(2);
   assert.deepEqual(await run(1),{decision:'cancel'});
   assert.equal(calls,1);
   requests.clear();
+  assert.ok(release);
   release({decision:'accept'});
   assert.deepEqual(await first,{decision:'cancel'});
   assert.deepEqual(await second,{decision:'cancel'});
@@ -92,13 +99,17 @@ test('MCP form answers preserve primitive types and require submit', async () =>
     mode:'form',message:'Confirm',serverName:'fixture',requestedSchema:{
       properties:{count:{type:'integer'},enabled:{type:'boolean'}},required:['count','enabled']},
   },null,new AbortController().signal);
+  assert.ok(result);
   assert.equal(result.action,'accept');
   assert.deepEqual({...result.content},{count:3,enabled:true});
 });
 
 test('stopping an active turn dismisses its prompt and rejects a late approval', async () => {
   const {CodexSession} = require('../src/codex-session.cjs');
-  let finish, signal;
+  /** @type {((response:object)=>void) | undefined} */
+  let finish;
+  /** @type {AbortSignal | undefined} */
+  let signal;
   const session = new CodexSession({
     onChange(){}, canUseWorkspace:()=>true,
     approve(method,params,item,s) {
@@ -108,13 +119,18 @@ test('stopping an active turn dismisses its prompt and rejects a late approval',
   });
   session.threadId='t';
   session.server={request:async method=>{assert.equal(method,'turn/interrupt');return {};}};
-  session.active={turnId:'turn',entry:{activities:[]},approvalItems:new Map()};
+  const entry = {id:require('node:crypto').randomUUID(), draft:'test', effort:'low', reply:'', status:'inProgress',
+    activities:[], error:'', taskId:undefined, attachment:undefined, ollama:undefined};
+  session.active = {turnId:'turn', entry, approvalItems:new Map(), task:undefined, options:{}, model:session.model,
+    parts:new Map(), started:Date.now(), taskStatus:''};
   const method = 'item/commandExecution/requestApproval';
   const params = {threadId:'t',turnId:'turn',itemId:'item',command:'echo test'};
   const decision = session.serverRequest(method,params,1);
   await new Promise(resolve=>setImmediate(resolve));
   await session.stop();
+  assert.ok(signal);
   assert.ok(signal.aborted);
+  assert.ok(finish);
   finish({decision:'accept'});
   assert.deepEqual(await decision,{decision:'cancel'});
   assert.deepEqual(await session.serverRequest(method,params,2),{decision:'cancel'});
@@ -134,6 +150,7 @@ test('denied permissions grant nothing and tool questions honour selected answer
   const answer = await promptRequest(vscode,'item/tool/requestUserInput',{
     questions:[{id:'q',header:'Choose',question:'Which?',options:[{label:'First'}]}],
   },null,signal);
+  assert.ok(answer);
   assert.deepEqual(answer.answers.q.answers,['First']);
 });
 
@@ -142,7 +159,7 @@ test('automatic discovery checks standalone installations before the official ex
   if (['darwin','linux','win32'].includes(process.platform) && ['arm64','x64'].includes(process.arch)) {
     const candidates = resolver.candidates('', '/official');
     assert.equal(candidates[0][0], 'Standalone');
-    assert.equal(candidates.at(-1)[0], 'Official extension');
+    assert.equal(candidates.at(-1)?.[0], 'Official extension');
   }
   if (process.platform === 'darwin' && process.arch === 'arm64') {
     assert.ok(resolver.candidates('', '').every(([source]) => source === 'Standalone'));

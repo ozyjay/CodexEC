@@ -1,3 +1,4 @@
+const { asError, errorCode } = require('./errors.cjs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const path = require('node:path');
@@ -41,8 +42,8 @@ class RuntimeResolver {
         this.selected = {source, executable, version, compatible:true, external:true};
         return;
       } catch (error) {
-        if (error.code !== 'ENOENT') this.failures.push(source + ' · ' + error.message);
-        if (configured) throw Error('Check conatus.codexPath. ' + error.message);
+        if (errorCode(error) !== 'ENOENT') this.failures.push(source + ' · ' + asError(error).message);
+        if (configured) throw Error('Check conatus.codexPath. ' + asError(error).message);
       }
     }
     if (this.cacheRoot && managed.supported()) {
@@ -50,7 +51,7 @@ class RuntimeResolver {
       try {
         await managed.verify(directory);
       } catch (error) {
-        if (error.code !== 'ENOENT') this.failures.push('Cache · ' + error.message);
+        if (errorCode(error) !== 'ENOENT') this.failures.push('Cache · ' + asError(error).message);
         if (!await this.offerDownload?.(this.cacheRoot, cwd)) {
           throw Error('Install a stable Codex CLI, set Conatus: Codex Path or retry to download Codex.');
         }

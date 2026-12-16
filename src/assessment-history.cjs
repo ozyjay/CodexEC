@@ -2,6 +2,7 @@ const maxTurns = 4;
 const maxMessageLength = 1000;
 const omission = '\n…\n';
 
+/** @param {string} message */
 function excerpt(message) {
   const text = message.trim();
   if (text.length <= maxMessageLength) return text;
@@ -10,6 +11,7 @@ function excerpt(message) {
   return text.slice(0, head) + omission + text.slice(-(available - head));
 }
 
+/** @param {{draft:string, reply:string, status:string}[]} entries */
 function recentAssessmentHistory(entries) {
   const recent = [];
   for (let index = entries.length - 1; index >= 0 && recent.length < maxTurns; index--) {

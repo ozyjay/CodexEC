@@ -44,6 +44,7 @@ test('Ollama uses approved context and filters unsupported efforts', async t => 
     return Response.json({ done: true, message: { content } });
   });
   const result = await assessWithOllama('small', input, signal);
+  assert.ok(result.advice && 'effort' in result.advice);
   assert.equal(result.advice.effort, 'low');
   assert.equal(result.contextSource, 'chat');
   assert.equal(result.contextTurns, 1);

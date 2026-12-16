@@ -1,3 +1,4 @@
+import { byId as element } from '../media/sidebar.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -31,7 +32,6 @@ async function openSidebar(t, preferences = {}, saved = {}) {
     automaticModel: mini.name, modelPreference: astra.id, modelId: astra.id, model: astra.name, chatModel: astra,
   };
   const receive = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
-  const element = id => document.getElementById(id);
   const change = (node, value) => {
     node.value = value;
     node.dispatchEvent(new window.Event('change'));
@@ -53,13 +53,13 @@ test('profile settings override older sidebar state and keep Codex model prefere
   const effort = element('effort');
   assert.equal(effort.hidden, false);
   assert.equal(effort.value, 'high');
-  assert.equal(document.querySelector('[name="assessment-trigger"]:checked').value, 'automatic');
+  assert.equal(/** @type {HTMLInputElement} */ (document.querySelector('[name="assessment-trigger"]:checked')).value, 'automatic');
   assert.deepEqual(messages.filter(m => m.type === 'composerPreference'), [
     { type: 'composerPreference', key: 'chatgptTrigger', value: 'automatic' },
   ]);
   receive({ ...state, enabled: false });
-  assert.equal(document.querySelector('[name="assessment-trigger"]:checked').value, 'manual');
-  document.querySelector('input[name="mode"][value="codex"]').click();
+  assert.equal(/** @type {HTMLInputElement} */ (document.querySelector('[name="assessment-trigger"]:checked')).value, 'manual');
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   const switchModel = model => receive({ type: 'codexState', model, entries: [], busy: false });
   switchModel(sol);
   assert.equal(effort.value, 'low');
@@ -189,7 +189,7 @@ test('Ollama starts on demand and discards pending advice when the local model c
 test('automatic rules can assess drafts over the model check size limit', async t => {
   const { messages, element, edit, receive, state } = await openSidebar(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  document.querySelector('input[name="assessment-trigger"][value="automatic"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="assessment-trigger"][value="automatic"]')).click();
   edit('Compare the implementation options ' + 'x'.repeat(32001));
   t.mock.timers.tick(1000);
   await Promise.resolve();
@@ -270,7 +270,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
   assert.equal(chip.textContent, 'Check draft');
 
-  document.querySelector('input[name="mode"][value="codex"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   receive({ type: 'codexState', model: sol, entries: [], loading: false, error: '', busy: false });
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-6.2 Sol');
   change(checker, astra.id);
@@ -323,7 +323,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(element('codex-notice').textContent, 'Codex task model · GPT-5.4 mini (gpt-6.2-sol unavailable)');
   assert.deepEqual([...element('effort').options].map(option => option.value), ['low']);
   assert.equal(chip.textContent, 'Check draft');
-  const restore = document.querySelector('.restore-draft');
+  const restore = /** @type {HTMLButtonElement} */ (document.querySelector('.restore-draft'));
   assert.equal(restore.hidden, false);
   assert.equal(restore.disabled, true);
   draft.value = '';
@@ -345,7 +345,7 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   const { messages, element, edit, receive, change, astra, sol, mini } = await openSidebar(t);
   const picker = element('codex-model');
   assert.equal(element('codex-status').hidden, true);
-  document.querySelector('input[name="mode"][value="codex"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   const state = {
     type: 'codexState', model: sol, automaticModel: sol.name, modelPreference: '',
     modelOptions: [sol, mini], entries: [], busy: false, historyRevision: 0,
@@ -398,7 +398,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   const { messages, receive, element, edit, astra, sol } = await openSidebar(t);
   const panel = element('handover');
   panel.showModal = () => { panel.open = true; };
-  panel.close = () => { panel.open = false; panel.onclose(); };
+  panel.close = () => { panel.open = false; panel.dispatchEvent(new window.Event('close')); };
   receive({ type: 'chatState', entries: [{ status: 'completed', draft: 'Design', reply: 'A ledger' }] });
   receive({ type: 'codexState', model: sol, entries: [], busy: false });
   edit('Implement it');
@@ -409,7 +409,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
     options: [{ label: 'Here', value: 'current', position: 1 }],
     items: Array.from({ length: 11 }, (_, index) => ({ index, text: 'User\nDraft ' + index })),
   };
-  preview.items.at(-1).text += '\n' + 'x'.repeat(300_000);
+  preview.items[preview.items.length - 1].text += '\n' + 'x'.repeat(300_000);
   receive(preview);
   const count = element('selection-count');
   const warning = element('selection-warning');
@@ -430,7 +430,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(element('attach-context').disabled, false);
   assert.equal(options.open, false);
   options.open = true;
-  const boxes = document.querySelectorAll('#exchanges input:checked');
+  const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#exchanges input:checked'));
   for (const box of boxes) box.click();
   assert.match(warning.textContent, /Select at least one/);
   assert.equal(element('attach-context').disabled, true);
@@ -438,9 +438,9 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(count.textContent, '1 selected · 12 characters · roughly 3 tokens');
   for (const box of Array.from(boxes).slice(1)) box.click();
   format.value = 'brief';
-  format.onchange();
+  format.dispatchEvent(new window.Event('change'));
   assert.equal(element('generate-brief').disabled, false);
-  assert.equal(document.querySelectorAll('#exchanges input:checked').length, 8);
+  assert.equal(/** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('#exchanges input:checked')).length, 8);
   assert.equal(element('attach-context').disabled, true);
   assert.equal(messages.at(-1).action, 'attach');
   element('generate-brief').click();
@@ -449,7 +449,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.deepEqual(generate.indices, [3, 4, 5, 6, 7, 8, 9, 10]);
   receive({ type: 'handoverBrief', token: 'token', requestId: generate.requestId, brief: 'Generated' });
   element('brief').value = 'a'.repeat(8000);
-  element('brief').oninput();
+  element('brief').dispatchEvent(new window.Event('input'));
   assert.match(element('brief-count').textContent, /8,000 characters · roughly 2,000 tokens/);
   assert.equal(element('attach-context').disabled, false);
   element('brief').value = 'Edited';
@@ -617,12 +617,12 @@ test('Chat reviews the Codex effort independently and can run during an on-deman
   const {messages,receive,element,sol,change} = await openSidebar(t, {chat:'high', ['codex.' + 'gpt-6.2-sol']:'low'});
   const panel = element('task');
   panel.showModal = () => {panel.open = true;};
-  panel.close = () => {panel.open = false; panel.onclose();};
+  panel.close = () => {panel.open = false; panel.dispatchEvent(new window.Event('close'));};
   element('handover').close = () => {};
   receive({type:'codexState',model:sol,entries:[],historyRevision:0,busy:false});
   receive({type:'chatState',entries:[{draft:'Fix it',reply:'Add tests',proposal:true,status:'completed'}],
     access:{web:true,files:false},workspaceAvailable:true,historyRevision:1,busy:false});
-  document.querySelector('.research-result button').click();
+  /** @type {HTMLButtonElement} */ (document.querySelector('.research-result button')).click();
   assert.equal(messages.at(-1).action,'review');
   receive({type:'taskPreview',id:'task',attachment:{id:'a',text:'Selected'},model:sol,draft:'Add tests',cwd:'/repo',destination:'New'});
   assert.equal(element('task-effort').value,'low');
@@ -639,7 +639,7 @@ test('Chat reviews the Codex effort independently and can run during an on-deman
 test('Appearance restores profile choices and saves changes immediately', async t => {
   const {element, change, messages} = await openSidebar(t, {palette:'ocean', font:'system', fontSize:'16'});
   const root = document.documentElement.dataset;
-  for (const [key, initial, value] of [['spacing','compact','comfortable'], ['palette','ocean','plum'], ['font','system','mono'], ['fontSize','16','18']]) {
+  for (const [key, initial, value] of /** @type {const} */ ([['spacing','compact','comfortable'], ['palette','ocean','plum'], ['font','system','mono'], ['fontSize','16','18']])) {
     assert.equal(root[key], initial);
     assert.equal(element(key).value, initial);
     change(element(key), value);
@@ -661,7 +661,7 @@ test('Settings open from the header and preserve the draft and effort', async t 
   };
   const length = element('response-length');
   assert.equal(panel.open, false);
-  for (const id of ['access-web', 'access-files', 'chat-model', 'codex-model', 'assessment-source', 'usage']) {
+  for (const id of /** @type {const} */ (['access-web', 'access-files', 'chat-model', 'codex-model', 'assessment-source', 'usage'])) {
     assert.ok(panel.contains(element(id)));
   }
   assert.equal(element('reply-settings').hidden, false);
@@ -679,7 +679,7 @@ test('Settings open from the header and preserve the draft and effort', async t 
   assert.equal(document.activeElement, open);
   assert.equal(element('effort').value, effort);
   assert.equal(element('draft').value, 'Explain this');
-  document.querySelector('input[value="codex"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[value="codex"]')).click();
   assert.equal(element('reply-settings').hidden, true);
 });
 
@@ -687,7 +687,7 @@ test('Guided keeps Chat routing during a check and leaves permissions unchanged'
   const {messages,receive,element,edit,state} = await openSidebar(t,{localTrigger:'manual'});
   receive({...state,enabled:false});
   receive({type:'chatState',entries:[],busy:false,access:{web:true,files:false},historyRevision:1});
-  document.querySelector('input[name="mode"][value="auto"]').click();
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="auto"]')).click();
   assert.equal(element('route-label').textContent, 'Sends to Chat · Web search · Suggests next steps');
   edit('Rename the Retry button to Try again in the failed-job dialog.');
   element('effort-check').click();
@@ -731,7 +731,7 @@ test('editing during brief generation discards late content and fidelity leaves 
   const request = messages.at(-1);
   assert.equal(request.template,'review');
   element('brief').value='My edits';
-  element('brief').oninput();
+  element('brief').dispatchEvent(new window.Event('input'));
   receive({type:'handoverBrief',token:'p',requestId:request.requestId,brief:'Too late'});
   assert.equal(element('brief').value,'My edits');
   element('check-brief').click();
@@ -762,10 +762,10 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   assert.equal(document.activeElement,chip);
   const entries = [{draft:'Question',reply:'Reply',status:'completed',effort:'medium'}];
   receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
-  assert.match(document.querySelector('.turn-meta').textContent,/Cona · ChatGPT/);
-  document.querySelector('input[name="mode"][value="codex"]').click();
+  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · ChatGPT/);
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   receive({type:'codexState',model:astra,entries,busy:false});
-  assert.match(document.querySelector('.turn-meta').textContent,/Cona · Codex/);
+  assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · Codex/);
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
   assert.equal(element('send').getAttribute('aria-label'),'Send to Codex');
 });

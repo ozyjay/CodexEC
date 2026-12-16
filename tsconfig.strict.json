@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noImplicitAny": true },
+  "include": [
+    "protocol/**/*.d.ts",
+    "src/codex-client.cjs",
+    "src/assessment-history.cjs",
+    "src/errors.cjs",
+    "src/model-efforts.cjs",
+    "src/diagram-instructions.cjs",
+    "media/assessment.mjs",
+    "media/composer.mjs",
+    "media/sidebar.d.ts",
+    "media/sidebar.mjs"
+  ]
+}

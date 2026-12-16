@@ -1,3 +1,4 @@
+const { asError } = require('./errors.cjs');
 const {activityCounts} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const { difference } = require('./metrics.cjs');
@@ -67,6 +68,22 @@ function turnErrorMessage(message) {
 }
 
 class CodexSession {
+  /** @type {string | undefined} */
+  ollama;
+  /** @type {(() => void) | undefined} */
+  onConnected;
+  /** @type {((result:{loginId?:string, success?:boolean, error?:string}) => void) | undefined} */
+  loginComplete;
+  /** @type {Pick<import('./metrics.cjs').Metrics, 'record'> | undefined} */
+  metrics;
+  /** @type {Pick<AppServer, 'request'> & Partial<Pick<AppServer, 'close' | 'closed'>> | undefined} */
+  server;
+
+  /**
+   * @param {{locate?:Function, canUseWorkspace?:(cwd:string)=>boolean, version?:string,
+   *   onChange:()=>void, approve?:Function, modelPreference?:string,
+   *   onSave?:(record:{entries:object[], threadId?:string, cwd?:string})=>void}} options
+   */
   constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {} }) {
     this.modelPreference = modelPreference;
     this.models = new Map();
@@ -79,6 +96,7 @@ class CodexSession {
     this.requests = new RequestCoordinator();
     this.onSave = onSave;
     this.entries = [];
+    this.tools = [];
     this.historyRevision = 0;
     this.conversationRevision = 0;
     this.threadLoaded = false;
@@ -113,9 +131,10 @@ class CodexSession {
     this.loading = true;
     this.onChange();
     try {
+      if (!this.locate) throw Error('Codex runtime unavailable.');
       await this.locate(async ({executable, cwd}) => {
         const physicalCwd = await realpath(cwd);
-        if (this.disposed || !this.canUseWorkspace(cwd)) throw Error('Workspace unavailable.');
+        if (this.disposed || !this.canUseWorkspace?.(cwd)) throw Error('Workspace unavailable.');
         const server = new AppServer(executable, cwd, {
           ollama:this.ollama,
           onNotification: (method, params) => {
@@ -135,30 +154,38 @@ class CodexSession {
           await this.refresh();
           this.error = '';
         } catch (error) {
-          server.close(error);
+          server.close(asError(error));
           throw error;
         }
       });
       this.onConnected?.();
     } catch (error) {
-      this.server?.close(error);
-      this.error = error.message;
+      const failure = asError(error);
+      this.server?.close?.(failure);
+      this.error = failure.message;
     } finally {
       this.loading = false;
       if (!this.disposed) this.onChange();
     }
   }
 
-  get client() { return new CodexClient(this.server); }
+  get client() {
+    return new CodexClient(this.server ?? {
+      async request() { throw Error('Codex is disconnected.'); },
+    });
+  }
 
   async refresh() {
     const client = this.client;
     const { config } = await client.config(this.cwd);
     this.developerInstructions = [config.developer_instructions, diagramInstructions].filter(Boolean).join('\n\n');
     if (this.ollama) {
-      const provider = config.model_providers?.conatus_ollama;
+      const providers = config.model_providers;
+      const provider = providers && typeof providers === 'object' && !Array.isArray(providers)
+        ? providers.conatus_ollama : undefined;
       if (config.model_provider !== 'conatus_ollama' || config.model !== this.ollama ||
-          provider?.base_url !== 'http://127.0.0.1:11434/v1' || provider.requires_openai_auth) {
+          !provider || typeof provider !== 'object' || Array.isArray(provider) ||
+          provider.base_url !== 'http://127.0.0.1:11434/v1' || provider.requires_openai_auth) {
         throw Error('Codex did not confirm the local Ollama endpoint.');
       }
       this.configureModels(config, []);
@@ -195,7 +222,7 @@ class CodexSession {
     do {
       seen.add(cursor);
       const page = await client.tools(cursor);
-      if (client.transport !== this.server || this.server.closed) return;
+      if (!this.server || client.transport !== this.server || this.server.closed) return;
       this.tools.push(...page.data.map(s => ({name:s.name, auth:s.authStatus, tools:Object.keys(s.tools)})));
       cursor = page.nextCursor;
     } while (cursor && !seen.has(cursor));
@@ -227,6 +254,7 @@ class CodexSession {
   }
 
   updateCatalogue(models) {
+    if (!this.catalogue) return;
     const {config, accountType} = this.catalogue;
     if (!models.some(item => item.model && !item.hidden && !this.rejectedModels.has(item.model))) {
       this.models.clear();
@@ -239,7 +267,7 @@ class CodexSession {
   }
 
   send(draft, effort, attachment, task, options = {}) {
-    if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace(this.cwd)) return false;
+    if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace?.(this.cwd)) return false;
     if (!supportsEffort(this.model, effort)) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
       this.error = 'Open the original workspace folder to continue this Codex conversation.';
@@ -326,7 +354,8 @@ class CodexSession {
         this.finishTurn(active, turn);
       }
     } catch (error) {
-      this.finish(active, active.task && active.dispatched && !error.rejected ? 'unknown' : 'failed', error.message);
+      const rejected = error instanceof Error && 'rejected' in error && error.rejected;
+      this.finish(active, active.task && active.dispatched && !rejected ? 'unknown' : 'failed', asError(error).message);
     }
   }
 
@@ -348,7 +377,7 @@ class CodexSession {
       if (this.active !== active) return;
       active.cancelled = false;
       active.interrupting = false;
-      this.error = error.message;
+      this.error = asError(error).message;
       this.onChange();
     }
   }
@@ -514,7 +543,7 @@ class CodexSession {
       this.onChange();
       return;
     }
-    const valid = () => !!active && this.active === active && !active.cancelled && this.canUseWorkspace(this.cwd)
+    const valid = () => !!active && this.active === active && !active.cancelled && this.canUseWorkspace?.(this.cwd)
       && params?.threadId === this.threadId && !!active.turnId && active.turnId === params.turnId
       && (!method.startsWith('item/') || typeof params.itemId === 'string')
       && (!method.startsWith('item/fileChange') || active.approvalItems.has(params.itemId))
@@ -522,6 +551,7 @@ class CodexSession {
     return this.requests.handle(id, method, valid, async signal => {
       this.setTaskStatus(active, 'Waiting for your input…');
       try {
+        if (!active || !this.approve) return;
         return await this.approve(method, params, active.approvalItems.get(params.itemId), signal);
       } catch {
         if (!signal.aborted) {
@@ -575,7 +605,7 @@ class CodexSession {
 
   dispose() {
     this.disposed = true;
-    this.server?.close();
+    this.server?.close?.();
   }
 }
 

@@ -28,7 +28,7 @@ async function generate() {
   const staging = fs.mkdtempSync('out/runtime-');
   try {
     const archive = 'out/' + managed.name + '.tgz';
-    const cached = fs.existsSync(archive) ? async () => new Response(fs.createReadStream(archive)) : undefined;
+    const cached = fs.existsSync(archive) ? async () => new Response(await require('node:fs').openAsBlob(archive)) : undefined;
     await managed.install(staging, AbortSignal.timeout(600000), () => {}, cached);
     const cli = path.join(staging,managed.name,'bin/codex');
     const dir = path.join(staging,'types');

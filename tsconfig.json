@@ -1,7 +1,16 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "Node16", "allowJs": true,
-    "checkJs": true, "noEmit": true, "strict": true, "skipLibCheck": false
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "module": "Node16",
+    "types": ["node", "vscode-webview"],
+    "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": false
   },
-  "files": ["protocol/codex.d.ts", "src/codex-client.cjs"]
+  "include": ["protocol/**/*.d.ts", "src/**/*", "media/**/*", "test/**/*", "scripts/**/*", "native/**/*"],
+  "exclude": ["media/generated"]
 }

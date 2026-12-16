@@ -26,6 +26,10 @@ const web = {type:'namespace', name:'web', description:'Public web lookup', tool
 ]};
 
 class Research {
+  /** @type {string[] | undefined} */
+  emptyOutput;
+
+  /** @param {(name:string, outcome:string) => void} [logTool] */
   constructor(access, root, authorised, report, logTool = () => {}) {
     this.access = access;
     this.root = root;

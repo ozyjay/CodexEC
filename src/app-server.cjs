@@ -2,6 +2,11 @@ const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 
 class AppServer {
+  /**
+   * @param {string} executable
+   * @param {string} cwd
+   * @param {{onNotification:Function, onRequest:Function, onClose:Function, ollama?:string}} handlers
+   */
   constructor(executable, cwd, { onNotification, onRequest, onClose, ollama }) {
     this.incoming = new Set();
     this.pending = new Map();

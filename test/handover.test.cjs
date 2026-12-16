@@ -129,7 +129,7 @@ test('Chat → Codex → Chat restores links, separates positions and excludes p
   assert.equal(f.service.links[0].chatPosition, 3);
   assert.equal(f.service.links[0].codexPosition, 0);
   const g = fixture(f.values);
-  assert.equal(g.service.state('chat').updates, 1);
+  assert.equal(g.service.state('chat')?.updates, 1);
   const reverse = g.select('chat', 'updates');
   assert.doesNotMatch(JSON.stringify(g.messages.at(-1)), /SQLite/);
   g.service.attach({ ...reverse, format: 'brief', brief: 'Schema built.' });
@@ -138,7 +138,7 @@ test('Chat → Codex → Chat restores links, separates positions and excludes p
   assert.match(g.calls[0].at(-1).content, /Schema built/);
   assert.equal(g.service.links[0].chatPosition, 3);
   assert.equal(g.service.links[0].codexPosition, 1);
-  assert.equal(g.service.state('codex').updates, 1);
+  assert.equal(g.service.state('codex')?.updates, 1);
   const h = fixture(g.values);
   h.send('chat', 'What next?');
   await finish();
@@ -157,6 +157,7 @@ test('replacement requires approval and failed handovers are recoverable without
   const selection = { ...f.select('chat'), destination: 'new' };
   assert.throws(() => f.service.attach(selection), /replacement/);
   f.service.attach({ ...selection, replace: true });
+  assert.ok(f.codex.server);
   f.codex.server.request = async () => { throw new Error('Offline'); };
   f.send('codex', 'Retry this');
   await finish();
@@ -209,7 +210,10 @@ test('invalid selections, obsolete previews and stale or removed attachment IDs 
 
 test('generation is explicit, selected only and ignores a late result after cancellation', async () => {
   const f = fixture();
-  let resolve, signal;
+  /** @type {((value:string)=>void) | undefined} */
+  let resolve;
+  /** @type {AbortSignal | undefined} */
+  let signal;
   const connection = { models: [{ id: 'selected', efforts: [] }], brief(text, abortSignal) {
     assert.match(text, /SQLite/);
     assert.doesNotMatch(text, /ledger/);
@@ -217,10 +221,12 @@ test('generation is explicit, selected only and ignores a late result after canc
     return new Promise(done => { resolve = done; });
   } };
   const selection = f.select('chat');
-  assert.equal(signal, undefined);
+  assert.equal(typeof signal, 'undefined');
   const generating = f.service.generate({ ...selection, indices: [2], provider: 'chatgpt', modelId: 'selected', effort: '' }, connection);
   f.service.clear();
+  assert.ok(signal);
   assert.equal(signal.aborted, true);
+  assert.ok(resolve);
   resolve('Stale');
   await generating;
   assert.equal(f.messages.length, 1);
@@ -339,12 +345,16 @@ function proposal() {
   tasks.review(2);
   const {token, options} = f.messages.at(-1);
   tasks.prepare({token, destination:options[0].value, indices:[2], format:'original'});
+  assert.ok(tasks.preview);
   return {...f, tasks, request:{id:tasks.preview.id, draft:'Use SQLite', effort:'low'}};
 }
 
 test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Chat available', async () => {
   const {chat, codex, tasks, request, values, service} = proposal();
-  let turns = 0, resolve;
+  let turns = 0;
+  /** @type {((response:object)=>void) | undefined} */
+  let resolve;
+  assert.ok(codex.server);
   codex.server.request = async (method, params) => {
     if (method === 'thread/start') return {thread:{id:'t'}};
     turns++;
@@ -359,6 +369,7 @@ test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Ch
   assert.equal(chat.send('What else?', 'low'),true);
   await finish();
   assert.ok(codex.active);
+  assert.ok(resolve);
   resolve({turn:{id:'turn',status:'completed',items:[{type:'agentMessage',id:'r',text:'Tests passed'}]}});
   await finish();
   assert.equal(tasks.visible()[0].state,'completed');
@@ -384,6 +395,7 @@ test('Chat rejects stale proposals and does not start a turn on journal write fa
 test('a lost response reconciles by client message ID without replaying the turn', async () => {
   const {tasks, codex, request} = proposal();
   const methods = [];
+  assert.ok(codex.server);
   codex.server.request = async method => {
     methods.push(method);
     if (method === 'thread/start') return {thread:{id:'t'}};
@@ -430,8 +442,10 @@ test('task return policy survives reopening and excludes raw Codex messages', as
 
 test('a late task updates its originating conversation only, including after a history switch', async () => {
   const f = proposal();
+  /** @type {((response:object)=>void) | undefined} */
   let done;
-  f.codex.server.request = method => method === 'thread/start' ? {thread:{id:'late'}} :
+  assert.ok(f.codex.server);
+  f.codex.server.request = async method => method === 'thread/start' ? {thread:{id:'late'}} :
     new Promise(resolve => {done = resolve;});
   await f.tasks.run(f.request);
   await finish();
@@ -439,6 +453,7 @@ test('a late task updates its originating conversation only, including after a h
   const original = store.activeId;
   store.startNew();
   f.chat.newConversation();
+  assert.ok(done);
   done({turn:{id:'late-turn',status:'completed',items:[
     {id:'cmd',type:'commandExecution',command:'private test command',status:'completed',exitCode:0},
     {id:'answer',type:'agentMessage',text:'private output'},
@@ -488,6 +503,7 @@ test('restart releases only proposals interrupted before the durable thread chec
 
 async function lostTask(turn) {
   const f = proposal();
+  assert.ok(f.codex.server);
   f.codex.server.request = async method => {
     if (method === 'thread/start') return {thread:{id:'t'}};
     if (method === 'thread/read') return {thread:{id:'t',turns:[{id:'turn',status:'completed',...turn}]}};
