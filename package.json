@@ -107,7 +107,7 @@
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
     "benchmark": "node scripts/benchmark.mjs",
-    "package": "npm run check && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
+    "package": "npm run check && node scripts/package.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
     "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",
     "protocol:generate": "node scripts/runtime.cjs",
@@ -126,7 +126,8 @@
     "@vscode/vsce": "4.1.1",
     "esbuild": "0.28.2",
     "jsdom": "26.1.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "yauzl": "3.4.0"
   },
   "overrides": {
     "@vscode/vsce": {

@@ -29,16 +29,17 @@ Use the **preview** for everyday testing. Choose a **diagnostic build** when inv
 
 | Build | VSIX filename | When to use it |
 | --- | --- | --- |
-| Preview | `conatus-darwin-arm64-<version>.vsix` | Try the features in a versioned preview. |
-| Diagnostic | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging. The current diagnostic package traces Chat access and research tools. |
+| Portable preview | `conatus-<version>.vsix` | Install on desktop VS Code for Windows, Linux or macOS. |
+| Apple silicon preview | `conatus-darwin-arm64-<version>.vsix` | Use the bundled Apple Foundation Models helper on compatible Macs. |
+| Apple silicon diagnostics | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging for Chat access and research tools. |
 
-Both packages use the same extension ID and appear as pre-releases in VS Code. They can also share a version number, as the two 1.1.3 packages do. Installing one replaces the other. Keep the preview VSIX so you can switch back.
+All packages use the same extension ID and appear as pre-releases in VS Code. Installing one can replace another with the same version. Keep the preview VSIX so you can switch back.
 
 After switching builds, run **Developer: Reload Window** from the Command Palette and reopen Conatus. To verify that Chat diagnostics are active, open **View → Output**, select **Conatus** and change **Chat access**. Look for a new **Chat access selected** entry before reproducing the issue. To return to the preview, reinstall its VSIX and reload the window again.
 
 ## Preview compatibility
 
-The preview targets desktop VS Code 1.90 or later on macOS with Apple silicon. We tested the sidebar and model discovery in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. Windows, Linux and Intel Macs are unverified. Codex mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Chat is available independently of workspace trust.
+The portable preview targets desktop VS Code 1.90 or later on Windows, Linux and macOS. We tested the sidebar and model discovery on Apple silicon in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. The Windows, Linux and Intel Mac desktop flows still need live validation. Codex mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Chat is available independently of workspace trust.
 
 Conatus handles command and file approvals, turn-scoped permissions, tool questions and MCP forms or HTTPS requests tied to the active turn. Press Escape to cancel a prompt. Review the entire request before approving. Model availability depends on your CLI, provider and account.
 
@@ -46,7 +47,7 @@ Conatus handles command and file approvals, turn-scoped permissions, tool questi
 
 ### Apple Foundation Models
 
-On an Apple silicon Mac with macOS 26 or later, enable Apple Intelligence and let the system model finish downloading. In **Settings**, open **Effort Check** and select **Use Apple Foundation Models**. Type a draft and choose **Check draft**. Checks run on this Mac using the bundled helper. Apple Intelligence availability depends on your device, region and language.
+Install the Apple silicon preview on a Mac with macOS 26 or later, enable Apple Intelligence and let the system model finish downloading. In **Settings**, open **Effort Check** and select **Use Apple Foundation Models**. Type a draft and choose **Check draft**. Checks run on this Mac using the bundled helper. Apple Intelligence availability depends on your device, region and language.
 
 Checks start on demand. **Automatically** checks drafts after a pause and saves that timing separately. Choose **Use local rules** to switch back or choose another provider. Long drafts and attachments can exceed the system model’s context window. You can shorten the input or send with the current effort.
 
@@ -64,7 +65,7 @@ Local Effort Check uses rules on your device. It recognises tasks such as findin
 
 Use the **…** menu on the Conatus view or search the Command Palette for **Conatus** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
-The slim VSIX reuses the CLI from the official Codex extension first. Conatus starts its own App Server process with that executable. If the extension is unavailable or incompatible, Conatus tries standalone installations and then its local cache. An explicit path overrides automatic discovery.
+Conatus tries the CLI from the official Codex extension first, then standalone installations. It starts its own App Server process with that executable. An explicit path overrides automatic discovery. Apple silicon Macs can also use the verified local runtime cache.
 
 If no compatible CLI is available on an Apple silicon Mac, choose **Download Codex** to install a verified copy of Codex 0.137.0 from npm (about 83 MiB). The cache is shared across workspaces and extension updates for the same runtime version. Cancel to keep using Chat independently. Choose **Retry connection** to try again.
 
@@ -119,15 +120,15 @@ Unsent context is temporary. Switching modes independently or starting another c
 
 ## Development
 
-Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build the preview VSIX.
+Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Extension Development Host. Run `npm run package` to build and verify the portable preview and, on Apple silicon, the native preview. Use `npm run package -- --portable` to build only the portable preview without Xcode.
 
 The [diagnostic build](#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
 
 Run `node scripts/smoke.cjs /path/to/installed/openai.chatgpt-extension` to exercise the official extension CLI with an isolated local provider. Omit the argument to test standalone discovery.
 
-For Apple support, build on macOS with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. Packaging on macOS runs this step automatically. Builds on other platforms omit Apple support.
+For Apple Foundation Models support, build on Apple silicon with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. The Apple silicon preview build compiles it automatically.
 
-For a new test release, update the changelog and run `npm run package:next`. It runs the tests, increments the patch version in both npm manifests and builds the VSIX without creating a Git commit or tag. If packaging fails after the bump, retry with `npm run package` to reuse that version.
+For a new test release, update the changelog and run `npm run package:next`. It runs the tests, increments the patch version in both npm manifests and builds the preview packages without creating a Git commit or tag. If packaging fails after the bump, retry with `npm run package` to reuse that version.
 
 See the [Effort Check UX](docs/effort-check.md) and [architecture notes](docs/architecture.md).
 

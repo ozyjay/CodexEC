@@ -8,6 +8,7 @@
 - Added structured handover templates, source comparisons and optional fidelity checks.
 - Expanded Effort Check explanations and linked corrections. Added a 30-case synthetic provider benchmark.
 - Added local usage and quality reporting with optional 30-day workspace retention.
+- Added a portable desktop VSIX for Windows, Linux and macOS alongside the Apple silicon build with Apple Foundation Models.
 
 The slim Apple silicon package reuses the official Codex extension’s CLI, then standalone installations and the verified runtime cache. If none work, Conatus offers a download of Codex 0.137.0. The preview includes runtime diagnostics, interactive requests, opt-in Chat research and reviewed inline Codex tasks.
 
