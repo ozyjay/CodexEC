@@ -151,23 +151,42 @@ button:disabled { opacity: 0.55; cursor: default; }
 .codex-status[data-state="error"] p { color: var(--vscode-errorForeground, var(--text)); }
 #codex-retry, #chat-connect { margin-top: 5px; }
 
-.assessment-settings {
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   margin: 6px var(--gutter) 0;
   color: var(--muted);
   font-size: 0.92em;
 }
 
-.assessment-settings summary { width: fit-content; max-width: 100%; cursor: pointer; overflow-wrap: anywhere; }
-.assessment-settings[open] { padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; }
-.assessment-settings p { margin-top: 5px; overflow-wrap: anywhere; }
-.assessment-settings p:empty { display: none; }
+.settings-row details { flex: 1 1 0; min-width: 0; }
+.settings-row summary {
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.settings-row summary:hover { color: var(--text); }
+.settings-row details[open] {
+  flex-basis: 100%;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 4px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.settings-row details[open] summary { white-space: normal; overflow-wrap: anywhere; }
+.settings-row p { margin-top: 5px; overflow-wrap: anywhere; }
+.settings-row p:empty { display: none; }
 .assessment-trigger { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 9px 0 0; padding: 0; border: 0; }
 .assessment-trigger legend { margin-bottom: 3px; padding: 0; font-weight: 600; }
 .assessment-trigger label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .assessment-trigger input { margin: 0; accent-color: var(--accent); }
 .model-field { display: grid; gap: 3px; margin-top: 8px; font-weight: 600; }
 .model-field select { width: 100%; max-width: 100%; }
-.assessment-settings button { margin-top: 7px; }
+.settings-row button { margin-top: 7px; }
 
 main {
   display: flex;
@@ -588,3 +607,15 @@ select {
 #task-draft { border: 1px solid var(--line); resize: vertical; }
 #task-draft:focus-visible { outline: 1px solid var(--accent); }
 #task .model-field { grid-template-columns: minmax(0, 1fr); }
+
+#research > .model-field, #codex-model-field {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  font-size: 0.92em;
+}
+.settings-row select, .codex-status select { min-width: 0; }
+@media (max-width: 380px) {
+  .settings-row details:not([open]) summary span { display: none; }
+}

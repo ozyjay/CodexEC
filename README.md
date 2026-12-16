@@ -64,6 +64,8 @@ In **Chat**, connect your ChatGPT account to send messages and receive streamed 
 
 ### Choose Chat access
 
+Open **Reply** beside **Effort Check** to change the Chat model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
+
 **Chat only** is the default when opening a conversation. **Read** and **Act** each let you enable web search and workspace files separately. Both permissions start off. With both permissions enabled, Chat can make one separate web lookup per reply using a model-generated query. Search depends on the account and model. Files require one trusted local folder. Read can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
 
 To troubleshoot Read, open **View → Output** and select **Conatus**. Check **Chat access reset** for changes back to Chat only. **Chat reply started** shows the effective access mode and available tools. Match the `attempt` number to **Chat research tool** and **Chat reply finished**. An empty `tools` list means the request had no tools. A completed reply with `workspace` available and `toolCalls: 0` means the model answered without using tools.

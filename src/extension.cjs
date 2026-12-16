@@ -27,6 +27,7 @@ function composerPreferences(storage) {
 }
 
 function validPreference(key, value) {
+  if (key === 'responseLength') return ['concise', 'balanced', 'detailed'].includes(value);
   if (key === 'selection') return ['manual', 'recommendations'].includes(value);
   if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);
   return typeof key === 'string' && (key === 'chat' || /^codex\..{1,256}$/.test(key)) &&
@@ -149,6 +150,7 @@ function activate(context) {
   const assessment = new ChatGptConnection(auth, publishAssessment, {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
+    responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
   });
   const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
@@ -391,6 +393,7 @@ function activate(context) {
             break;
           case 'composerPreference':
             if (validPreference(message.key, message.value)) {
+              if (message.key === 'responseLength') assessment.responseLength = message.value;
               void context.globalState.update(preferencePrefix + message.key, message.value)
                 .then(undefined, () => log.warn('Could not save the composer preference.'));
             }

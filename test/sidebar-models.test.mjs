@@ -623,3 +623,24 @@ test('Act reviews the Codex effort independently and can run during an on-demand
   receive({type:'taskAccepted'});
   assert.equal(element('effort').value,'high');
 });
+
+test('Reply settings restore length, leave effort alone and close on Escape', async t => {
+  const {element, change, messages, edit} = await openSidebar(t, {responseLength:'detailed'});
+  const panel = element('reply-settings');
+  const length = element('response-length');
+  assert.equal(panel.hidden, false);
+  assert.equal(element('chat-model-field').hidden, false);
+  assert.equal(length.value, 'detailed');
+  edit('Explain this');
+  const effort = element('effort').value;
+  panel.open = true;
+  change(length, 'concise');
+  assert.deepEqual(messages.at(-1), {type:'composerPreference', key:'responseLength', value:'concise'});
+  length.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Escape',bubbles:true}));
+  assert.equal(panel.open, false);
+  assert.equal(document.activeElement, element('reply-summary'));
+  assert.equal(element('effort').value, effort);
+  assert.equal(element('draft').value, 'Explain this');
+  document.querySelector('input[value="codex"]').click();
+  assert.equal(panel.hidden, true);
+});

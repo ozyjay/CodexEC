@@ -55,6 +55,7 @@ function savePreference(key, value) {
 
 function restorePreferences(profile) {
   Object.assign(preferences, profile);
+  responseLength.value = profile.responseLength ?? 'balanced';
   // Import settings from earlier sidebar sessions once, giving profile choices priority.
   const legacyPreferences = {
     selection: saved.effortSelection,
@@ -106,7 +107,17 @@ const retry = document.querySelector('#codex-retry');
 const chatStatus = document.querySelector('#chat-status');
 const chatNotice = document.querySelector('#chat-notice');
 const chatConnect = document.querySelector('#chat-connect');
-const chatModelField = document.querySelector('#chat-model-field');
+const replySettings = document.querySelector('#reply-settings');
+const replySummary = document.querySelector('#reply-summary');
+const responseLength = document.querySelector('#response-length');
+responseLength.addEventListener('change', () => savePreference('responseLength', responseLength.value));
+document.querySelector('.settings-row').addEventListener('keydown', event => {
+  const panel = event.target.closest('details[open]');
+  if (event.key !== 'Escape' || !panel) return;
+  event.stopPropagation();
+  panel.open = false;
+  panel.querySelector('summary').focus();
+});
 const chatModelSelect = document.querySelector('#chat-model');
 const assessmentSource = document.querySelector('#assessment-source');
 const assessmentStatus = document.querySelector('#assessment-status');
@@ -253,7 +264,11 @@ function render() {
   if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
   chatConnect.hidden = !!assessment.chatModel;
   document.querySelector('#chat-usage').hidden = !assessment.chatModel;
-  chatModelField.hidden = !assessment.chatModel;
+  chatNotice.hidden = !!assessment.chatModel && !assessment.error;
+  replySettings.hidden = isCodex || !assessment.chatModel;
+  if (replySettings.hidden) replySettings.open = false;
+  settingsLabel(replySummary, 'Reply', assessment.chatModel?.name ?? 'ChatGPT');
+  responseLength.disabled = chat.busy || !!pendingSubmission;
   chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   renderAssessmentSource();
@@ -261,13 +276,21 @@ function render() {
   renderAdvice();
 }
 
+function settingsLabel(summary, label, model) {
+  const suffix = ' · ' + model;
+  if (summary.textContent === label + suffix && summary.lastElementChild) return;
+  const detail = document.createElement('span');
+  detail.textContent = suffix;
+  summary.replaceChildren(label, detail);
+  summary.title = label + suffix;
+}
+
 function renderAssessmentSource() {
   const { enabled, connecting, model, account, error } = assessment;
   const { localProvider } = assessment;
   const source = localProvider === 'ollama' ? 'Ollama · ' + model
     : enabled ? model || 'ChatGPT' : connecting ? 'Connecting…' : 'Local';
-  const label = 'Effort Check · ' + source;
-  if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
+  settingsLabel(assessmentSource, 'Effort Check', source);
   const button = enabled ? 'Reset' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');

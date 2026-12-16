@@ -338,3 +338,18 @@ test('Chat stays active beyond two minutes and times out after two silent minute
   t.mock.timers.tick(1);
   await assert.rejects(reply, { name: 'TimeoutError' });
 });
+
+test('Chat response length guides prose independently of reasoning effort', async () => {
+  const service = new ChatGptConnection({}, () => {});
+  let body;
+  service.withClient = (signal, timeout, run) => run({responses:{async *create(params) {
+    body = params;
+    yield {type:'response.completed',response:{output:[]}};
+  }}}, signal);
+  for (const [style, expected] of [[undefined,/concise by default/],['concise',/shortest useful/],['detailed',/in depth/]]) {
+    if (style) service.responseLength = style;
+    await service.reply({id:'fixture'}, [], 'high', new AbortController().signal);
+    assert.match(body.instructions, expected);
+    assert.equal(body.reasoning.effort, 'high');
+  }
+});
