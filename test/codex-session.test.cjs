@@ -3,6 +3,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { CodexSession, resolveModel } = require('../src/codex-session.cjs');
 
+const developerInstructions = require('../src/diagram-instructions.cjs');
 const catalogue = [{
   id: 'listed',
   model: 'listed',
@@ -39,7 +40,7 @@ test('an unlisted configured model keeps its identity and sends with Codex defau
   assert.equal(session.send('Draft', ''), true);
   await completed;
   assert.deepEqual(calls, [
-    { method: 'thread/start', params: { cwd: process.cwd(), model: 'custom' } },
+    { method: 'thread/start', params: { cwd: process.cwd(), model: 'custom', developerInstructions } },
     {
       method: 'turn/start',
       params: { threadId: 'thread', model: 'custom', input: [{ type: 'text', text: 'Draft', text_elements: [] }] },
@@ -101,7 +102,7 @@ test('ChatGPT uses the visible Codex catalogue and can submit on a thread saved 
   assert.equal(session.send(session.entries[0].draft, 'high'), true);
   await completed;
   assert.deepEqual(calls, [
-    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed' } },
+    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed', developerInstructions } },
     { method: 'turn/start', params: { threadId: 'saved-thread', model: 'listed', effort: 'high',
       input: [{ type: 'text', text: 'Build the first milestone.', text_elements: [] }] } },
   ]);
@@ -199,7 +200,7 @@ test('a restored Codex conversation resumes its original thread before sending',
   assert.equal(session.send('Follow up.', 'low'), true);
   await completed;
   assert.deepEqual(calls, [
-    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed' } },
+    { method: 'thread/resume', params: { threadId: 'saved-thread', cwd, model: 'listed', developerInstructions } },
     { method: 'turn/start', params: { threadId: 'saved-thread', model: 'listed',
       input: [{ type: 'text', text: 'Follow up.', text_elements: [] }], effort: 'low' } },
   ]);

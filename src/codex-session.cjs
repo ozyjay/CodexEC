@@ -1,3 +1,4 @@
+const diagramInstructions = require('./diagram-instructions.cjs');
 const { turnText } = require('./handover.cjs');
 const { AppServer } = require('./app-server.cjs');
 const { CodexClient, validEvent } = require('./codex-client.cjs');
@@ -149,6 +150,7 @@ class CodexSession {
   async refresh() {
     const client = this.client;
     const { config } = await client.config(this.cwd);
+    this.developerInstructions = [config.developer_instructions, diagramInstructions].filter(Boolean).join('\n\n');
     const account = usesOpenaiProvider(config) ? await client.account() : {};
     const models = await this.listModels(client, !!config.model);
     this.needsLogin = !!account.requiresOpenaiAuth && !account.account;
@@ -263,14 +265,14 @@ class CodexSession {
         }
       }
       if (!this.threadId) {
-        const { thread } = await client.start(this.cwd, active.model.id);
+        const { thread } = await client.start(this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
         if (this.active !== active) return;
         this.threadId = thread.id;
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
       } else if (!this.threadLoaded) {
-        await client.resume(this.threadId, this.cwd, active.model.id);
+        await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
         if (this.active !== active) return;
         this.threadLoaded = true;
       }

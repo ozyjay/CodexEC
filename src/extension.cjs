@@ -1,8 +1,8 @@
 const vscode = require('vscode');
-const { readFile, realpath } = require('node:fs/promises');
+const { openWorkspaceFile } = require('./workspace-file.cjs');
+const { readFile } = require('node:fs/promises');
 const { RuntimeResolver } = require('./runtime.cjs');
 const { promptRequest } = require('./requests.cjs');
-const path = require('node:path');
 const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
@@ -48,25 +48,6 @@ async function locateCodex(resolver, probe) {
   if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Codex mode.');
   const configured = vscode.workspace.getConfiguration('conatus').get('codexPath');
   return resolver.resolve(cwd, configured, vscode.extensions.getExtension('openai.chatgpt')?.extensionPath, probe);
-}
-
-async function openWorkspaceFile(file, line) {
-  const cwd = localWorkspace();
-  if (!cwd || typeof file !== 'string' || !path.isAbsolute(file) || file.includes('\0')) return;
-  try {
-    const root = await realpath(cwd);
-    const destination = await realpath(decodeURIComponent(file));
-    const relative = path.relative(root, destination);
-    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return;
-    const editor = await vscode.window.showTextDocument(vscode.Uri.file(destination));
-    if (Number.isSafeInteger(line) && line > 0 && line <= editor.document.lineCount) {
-      const range = editor.document.lineAt(line - 1).range;
-      editor.selection = new vscode.Selection(range.start, range.end);
-      editor.revealRange(range);
-    }
-  } catch {
-    void vscode.window.showWarningMessage('Could not open this workspace file.');
-  }
 }
 
 function activate(context) {
@@ -408,12 +389,12 @@ function activate(context) {
             const root = chat.workspace();
             if (root && Number.isSafeInteger(message.index) && typeof message.file === 'string' &&
                 chat.entries[message.index]?.references?.some(ref => ref.file === message.file && ref.line === message.line)) {
-              void openWorkspaceFile(path.resolve(root, message.file), message.line);
+              void openWorkspaceFile(vscode, localWorkspace(), message.file, message.line);
             }
             break;
           }
           case 'openWorkspaceFile':
-            void openWorkspaceFile(message.path);
+            void openWorkspaceFile(vscode, localWorkspace(), message.path);
             break;
           case 'codexSignIn':
             void signInCodex();

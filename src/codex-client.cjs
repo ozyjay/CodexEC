@@ -66,10 +66,10 @@ class CodexClient {
   cancelLogin(loginId) { return this.call('account/login/cancel', {loginId}); }
   /** @param {string|null} cursor @returns {Promise<import('../protocol/v2/ListMcpServerStatusResponse').ListMcpServerStatusResponse>} */
   tools(cursor) { return this.call('mcpServerStatus/list', {cursor}, r => Array.isArray(r.data)); }
-  /** @param {string} cwd @param {string} model @returns {Promise<import('../protocol/v2/ThreadStartResponse').ThreadStartResponse>} */
-  start(cwd, model) { return this.call('thread/start', {cwd, model}, r => typeof r.thread?.id === 'string'); }
-  /** @param {string} threadId @param {string} cwd @param {string} model @returns {Promise<import('../protocol/v2/ThreadResumeResponse').ThreadResumeResponse>} */
-  resume(threadId, cwd, model) { return this.call('thread/resume', {threadId, cwd, model}, r => r.thread?.id === threadId); }
+  /** @param {string} cwd @param {string} model @param {string} developerInstructions @returns {Promise<import('../protocol/v2/ThreadStartResponse').ThreadStartResponse>} */
+  start(cwd, model, developerInstructions) { return this.call('thread/start', {cwd, model, developerInstructions}, r => typeof r.thread?.id === 'string'); }
+  /** @param {string} threadId @param {string} cwd @param {string} model @param {string} developerInstructions @returns {Promise<import('../protocol/v2/ThreadResumeResponse').ThreadResumeResponse>} */
+  resume(threadId, cwd, model, developerInstructions) { return this.call('thread/resume', {threadId, cwd, model, developerInstructions}, r => r.thread?.id === threadId); }
   /** @param {string} threadId @returns {Promise<import('../protocol/v2/ThreadReadResponse').ThreadReadResponse>} */
   read(threadId) { return this.call('thread/read', {threadId, includeTurns:true}, r =>
     r.thread?.id === threadId && Array.isArray(r.thread.turns) && r.thread.turns.every(validTurn)); }

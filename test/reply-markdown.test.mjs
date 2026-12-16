@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { openWorkspaceFile } from '../src/workspace-file.cjs';
 import { JSDOM } from 'jsdom';
 import { renderReply } from '../media/reply-markdown.mjs';
 
@@ -8,11 +10,12 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
   const { document } = window;
+  const messages = [];
   Object.assign(globalThis, {
     window,
     document,
     Option: window.Option,
-    acquireVsCodeApi: () => ({ getState: () => ({ mode: 'chat' }), setState() {}, postMessage() {} }),
+    acquireVsCodeApi: () => ({ getState: () => ({ mode: 'chat' }), setState() {}, postMessage: message => messages.push(message) }),
   });
   t.after(() => {
     window.close();
@@ -39,6 +42,10 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   chatState(finalReply);
   assert.equal(rendered.querySelector('pre'), previousCode);
 
+  chatState('According to your [refactor notes](docs/app-server-refactor.md#L5-L11), see below.');
+  rendered.querySelector('a').click();
+  assert.deepEqual(messages.at(-1), { type: 'openWorkspaceFile', path: 'docs/app-server-refactor.md#L5-L11' });
+
   document.querySelector('input[name="mode"][value="codex"]').click();
   receive({ type: 'codexState', entries: [{ ...entry, reply: '| Option | Count |\n| --- | ---: |\n| A | 4 |' }] });
   const table = document.querySelector('.turn-reply .reply-table');
@@ -64,6 +71,7 @@ test('Markdown renders web links and text without activating embedded HTML, imag
     '',
     '[Command](command:workbench.action.reloadWindow) [Script](javascript&#x3a;alert%281%29)',
     '[File](file:///tmp/example) [Relative](../example)',
+    '[Network](//example.test) [Encoded](%2e%2e/example) [Scheme](data:text/plain,hello)',
   ].join('\n'));
   assert.equal(reply.querySelector('blockquote em').textContent, 'emphasis');
   assert.deepEqual([...reply.querySelectorAll('a')].map(link => link.href), [
@@ -96,4 +104,74 @@ test('browser status directives render as text and absolute workspace links rema
   assert.equal(reply.querySelector('a').getAttribute('href'), '#');
   assert.match(reply.querySelector('code').textContent, /^::browser-complete/);
   assert.match(reply.querySelector('pre code').textContent, /^::browser-complete/);
+});
+
+test('workspace links select inclusive lines and stay inside the workspace', async () => {
+  const root = fileURLToPath(new URL('../docs/', import.meta.url));
+  const opened = [];
+  const editor = {
+    document: {
+      lineCount: 20,
+      lineAt: index => ({ range: { start: [index, 0], end: [index, 10] } }),
+    },
+    revealRange(range) { this.visible = range; },
+  };
+  const vscode = {
+    Uri: { file: file => file },
+    window: { showTextDocument(file) { opened.push(file); return editor; } },
+    Selection: class {
+      constructor(start, end) { Object.assign(this, { start, end }); }
+    },
+  };
+  await openWorkspaceFile(vscode, root, './app-server-refactor.md#L5-L11');
+  assert.equal(opened[0], root + 'app-server-refactor.md');
+  assert.deepEqual(editor.selection.start, [4, 0]);
+  assert.deepEqual(editor.selection.end, [10, 10]);
+  assert.equal(editor.visible, editor.selection);
+  await openWorkspaceFile(vscode, root, root + 'architecture.md#L3');
+  assert.deepEqual(editor.selection.start, [2, 0]);
+  assert.deepEqual(editor.selection.end, [2, 10]);
+  await openWorkspaceFile(vscode, root, '%2e%2e/README.md');
+  assert.equal(opened.length, 2);
+});
+
+test('completed Mermaid blocks render isolated diagrams with zoom and source controls', async t => {
+  const { window } = new JSDOM('<div id="reply"></div>');
+  t.after(() => window.close());
+  const reply = window.document.getElementById('reply');
+  // jsdom does not decode SVG images.
+  const prototype = window.HTMLImageElement.prototype;
+  const src = Object.getOwnPropertyDescriptor(prototype, 'src');
+  Object.defineProperty(prototype, 'src', {
+    ...src, set(value) { src.set.call(this, value); this.onload(); },
+  });
+  const source = '~~~mermaid\nflowchart TD\nA[Draft] --> B[Review]\n~~~';
+  await renderReply(reply, source, true);
+  assert.equal(reply.querySelector('img'), null);
+  await renderReply(reply, source, false);
+  const image = reply.querySelector('img');
+  assert.match(image.src, /^data:image\/svg\+xml/);
+  const svg = decodeURIComponent(image.src.split(',')[1]);
+  assert.match(svg, /Draft/);
+  assert.match(svg, /Review/);
+  assert.doesNotMatch(svg, /@import/);
+  assert.equal(reply.querySelector('svg'), null);
+  Object.defineProperty(image, 'naturalWidth', {value: 500});
+  Object.defineProperty(image.parentElement, 'clientWidth', {value: 300});
+  const [minus, fit, plus, toggle] = reply.querySelectorAll('button');
+  plus.click();
+  assert.equal(image.width, 600);
+  minus.click();
+  assert.equal(image.hasAttribute('width'), false);
+  plus.click();
+  fit.click();
+  assert.equal(image.hasAttribute('width'), false);
+  toggle.click();
+  assert.equal(reply.querySelector('pre').hidden, false);
+  assert.equal(image.parentElement.hidden, true);
+  toggle.click();
+  assert.equal(image.parentElement.hidden, false);
+  await renderReply(reply, '~~~mermaid\nunsupported diagram\n~~~\n\n~~~text\nA --> B\n~~~');
+  assert.equal(reply.querySelectorAll('pre').length, 2);
+  assert.equal(reply.querySelector('img'), null);
 });

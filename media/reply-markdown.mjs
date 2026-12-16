@@ -4,11 +4,22 @@ const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
 const renderedSources = new WeakMap();
 
 // Local files are opened through the extension host.
-markdown.validateLink = url => (/^https?:\/\//i.test(url) && URL.canParse(url)) || /^\/(?!\/)/.test(url);
+const isWebLink = url => /^https?:\/\//i.test(url) && URL.canParse(url);
+function isWorkspaceLink(url) {
+  const file = url.split('#', 1)[0];
+  try {
+    const decoded = decodeURIComponent(file);
+    return Boolean(decoded) && !/^(?:\/\/|[a-z][\w+.-]*:)/i.test(decoded) &&
+      !/[\\?\0]/.test(decoded) && !decoded.split('/').includes('..');
+  } catch {
+    return false;
+  }
+}
+markdown.validateLink = url => isWebLink(url) || isWorkspaceLink(url);
 markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
   const token = tokens[index];
   const href = token.attrGet('href');
-  if (/^\/(?!\/)/.test(href)) {
+  if (!isWebLink(href)) {
     token.attrSet('data-workspace-file', href);
     token.attrSet('href', '#');
   }
@@ -51,11 +62,23 @@ for (const rule of ['th_open', 'td_open']) {
   };
 }
 
-export function renderReply(element, source = '') {
-  if (renderedSources.get(element) === source) return;
+export async function renderReply(element, source = '', streaming = false) {
+  const previous = renderedSources.get(element);
+  if (previous?.source === source && previous.streaming === streaming) return;
   // The parser escapes Markdown text and never passes through raw HTML.
   element.innerHTML = markdown.render(source);
   for (const block of element.querySelectorAll('pre')) block.tabIndex = 0;
   element.hidden = !source;
-  renderedSources.set(element, source);
+  const current = { source, streaming };
+  renderedSources.set(element, current);
+  if (streaming) return;
+  const diagrams = element.querySelectorAll('pre > code.language-mermaid');
+  if (!diagrams.length) return;
+  try {
+    const { showDiagram } = await import('./diagram.mjs');
+    for (const code of diagrams) {
+      if (renderedSources.get(element) !== current) return;
+      try { showDiagram(code); } catch { /* Keep the original code on parse errors. */ }
+    }
+  } catch { /* Source remains readable if the renderer cannot load. */ }
 }

@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{cspSource}}; style-src {{cspSource}};">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{cspSource}}; style-src {{cspSource}}; img-src data:;">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <base href="{{media}}/">
   <link rel="stylesheet" href="style.css">
@@ -216,6 +216,6 @@
       <button id="attach-context" class="primary">Continue</button>
     </div>
   </dialog>
-  <script type="module" src="view.mjs"></script>
+  <script type="module" src="generated/view.js"></script>
 </body>
 </html>

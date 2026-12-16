@@ -619,3 +619,25 @@ select {
 @media (max-width: 380px) {
   .settings-row details:not([open]) summary span { display: none; }
 }
+
+.reply-diagram {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+:is(.vscode-dark, .vscode-high-contrast) .reply-diagram { background: #1d2027; }
+.reply-diagram > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.reply-diagram button { font-size: 12px; padding: 3px 8px; }
+.reply-diagram button:last-child { margin-left: auto; }
+.diagram-viewport { overflow: auto; max-height: 70vh; }
+.diagram-viewport img { display: block; margin: auto; }
+.diagram-viewport img:not([width]) { max-width: 100%; height: auto; }
+.reply-diagram pre { margin: 0; border: 0; background: var(--surface); }

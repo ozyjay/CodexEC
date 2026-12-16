@@ -6,7 +6,7 @@ try {
   const list = run('unzip', ['-Z1', file]).toString();
   if (/^extension\/(protocol|scripts|src|test)\//m.test(list)) throw Error('Unexpected development sources');
   run('unzip', ['-q', file, '-d', dir]);
-  for (const relative of ['dist/extension.cjs','notices/Codex-LICENSE','notices/Codex-NOTICE','runtime/codex-package.json','node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs']) {
+  for (const relative of ['dist/extension.cjs','media/generated/view.js','media/generated/chunk.js','media/generated/diagram.js','notices/Codex-LICENSE','notices/Codex-NOTICE','runtime/codex-package.json','node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs']) {
     fs.accessSync(dir + '/extension/' + relative);
   }
   for (const relative of ['bin/codex','codex-path/rg','codex-resources/zsh/bin/zsh']) {

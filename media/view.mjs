@@ -492,7 +492,7 @@ function renderConversation() {
     const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
     if (metadata.textContent !== label) metadata.textContent = label;
     renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-    renderReply(item.querySelector('.turn-reply'), entry.reply ?? '');
+    renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
     if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
     const error = item.querySelector('.turn-error');
     if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';

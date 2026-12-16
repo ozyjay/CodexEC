@@ -1,0 +1,1 @@
+module.exports = 'When illustrating a reply with a diagram, use a fenced mermaid block instead of ASCII art unless the user requests another format. Prefer compact top-down flowcharts (flowchart TD) with short labels for the narrow sidebar. Sequence, state, class and ER diagrams are also supported.';

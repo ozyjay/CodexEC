@@ -350,6 +350,7 @@ test('Chat response length guides prose independently of reasoning effort', asyn
     if (style) service.responseLength = style;
     await service.reply({id:'fixture'}, [], 'high', new AbortController().signal);
     assert.match(body.instructions, expected);
+    assert.match(body.instructions, /fenced mermaid block/);
     assert.equal(body.reasoning.effort, 'high');
   }
 });
