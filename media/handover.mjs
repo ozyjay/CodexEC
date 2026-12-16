@@ -77,7 +77,8 @@ export class HandoverView {
     this.destination.onchange = () => this.selectDestination();
     this.format.onchange = () => {
       if (this.generating) this.stopGeneration();
-      this.update();
+      if (this.format.value === 'original') this.update();
+      else this.loadModels();
     };
     this.replace.onchange = () => this.update();
     this.template = byId('brief-template');
@@ -123,7 +124,7 @@ export class HandoverView {
     this.chatId = chatModel?.id;
     if (JSON.stringify(this.accountModels) === JSON.stringify(modelOptions)) return;
     this.accountModels = modelOptions;
-    if (this.preview && this.provider.value === 'chatgpt') this.loadModels();
+    if (this.preview && this.format.value !== 'original' && this.provider.value === 'chatgpt') this.loadModels();
   }
 
   loadModels() {
@@ -231,10 +232,11 @@ export class HandoverView {
     this.el('handover-title').textContent = title;
     this.el('handover-error').textContent = '';
     this.el('handover-selection').hidden = !selecting;
+    this.el(selecting ? 'handover-options' : 'handover-edit').append(this.el('handover-brief-editor'));
     this.el('brief-field').hidden = !editable;
     this.el('context-disclosure').textContent = this.preview?.inline
       ? 'Run in Codex starts the task after review. Automatic model checks can share the selected context during review.'
-      : 'Only Send submits your message. Model checks include attached context and may run automatically before you send.';
+      : 'You’ll review your draft before sending. Automatic model checks may include the attached context.';
     this.el('context-disclosure').hidden = this.attach.hidden = !editable && !selecting;
     this.el('cancel-handover').textContent = this.attach.hidden ? 'Close' : 'Cancel';
     this.el('context-preview').replaceChildren();
@@ -264,11 +266,12 @@ export class HandoverView {
   start(data) {
     this.preview = data;
     this.destination.replaceChildren(...data.options.map(o => new Option(o.label, o.value)));
-    this.format.value = data.inline ? 'original' : data.retry?.format ?? 'brief';
-    this.attach.textContent = data.inline ? 'Review task' : 'Continue';
+    this.format.value = data.retry?.format ?? 'original';
+    this.el('handover-options').open = !!(data.inline || data.retry);
+    this.attach.textContent = data.inline ? 'Review task' : 'Attach and continue';
     this.show(data.inline ? 'Choose task context' : 'Continue in ' + name(data.dest), true, true);
     this.selectDestination();
-    this.loadModels();
+    if (this.format.value !== 'original') this.loadModels();
     this.brief.value = data.retry?.format === 'brief' ? data.retry.text : '';
     this.update();
   }
@@ -329,6 +332,11 @@ export class HandoverView {
     const indices = new Set(this.selection().indices);
     const valid = indices.size > 0;
     const info = this.el('selection-count');
+    const context = useBrief ? 'Share an editable brief based on' : 'Share original messages from';
+    const exchanges = indices.size === 1 ? 'exchange' : 'exchanges';
+    this.el('transfer-summary').textContent = valid ? context + ' ' + indices.size + ' ' + exchanges + '.' : '';
+    const warning = this.el('selection-warning');
+    warning.textContent = '';
     if (valid) {
       // Include the two newlines between exchanges without rebuilding the transcript on every edit.
       let length = 2 * (indices.size - 1);
@@ -347,14 +355,15 @@ export class HandoverView {
           ? 'Send selection and brief to ChatGPT for fidelity check' : 'Check fidelity locally';
       }
       if (length >= largeSelectionChars) {
-        info.textContent += useBrief
-          ? '. This selection may exceed the model’s context window when generating a brief. You can write your own brief.'
-          : '. This selection may exceed the model’s context window. Consider sharing a brief instead.';
+        warning.textContent = useBrief
+          ? 'This selection may exceed the model’s context window when generating a brief. You can write your own brief.'
+          : 'This selection may exceed the model’s context window. Select fewer exchanges or share a brief.';
       }
     } else {
-      info.textContent = 'Select at least one exchange to share.';
+      info.textContent = '';
+      warning.textContent = 'Select at least one exchange to share.';
     }
-    info.dataset.invalid = !valid;
+    warning.dataset.invalid = !valid;
     this.el('generation').hidden = this.el('brief-field').hidden = !useBrief;
     const cloud = this.provider.value === 'chatgpt';
     const apple = this.provider.value === 'apple';

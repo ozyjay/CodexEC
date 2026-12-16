@@ -573,6 +573,8 @@ select {
 #handover h3 { font-size: 1em; margin: 14px 0 6px; }
 #handover p, #linked p { margin: 7px 0; }
 #handover p:empty { display: none; }
+#handover-options { margin: 12px 0; }
+#handover-options > summary { color: var(--accent); cursor: pointer; }
 #exchanges { max-height: 28vh; overflow: auto; border-block: 1px solid var(--line); }
 .exchange { display: flex; align-items: baseline; gap: 5px; padding: 6px 0; }
 .exchange input { margin: 0; accent-color: var(--accent); }
@@ -582,7 +584,7 @@ select {
 .turn-context p { max-height: 32vh; overflow: auto; }
 #brief { border: 1px solid var(--line); background: var(--input); font-weight: 400; }
 #brief:focus { border-color: var(--focus); }
-#selection-count, #brief-count, #context-disclosure, #generation-info {
+#selection-count, #selection-warning, #brief-count, #context-disclosure, #generation-info {
   color: var(--muted); font-size: 0.93em; font-weight: 400;
 }
 #replace-link { display: block; margin-top: 8px; }

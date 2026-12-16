@@ -209,50 +209,58 @@
     <section id="handover-selection">
       <label class="model-field">Destination<select id="destination"></select></label>
       <label id="replace-link" hidden><input type="checkbox"> Replace existing links after a successful reply</label>
-      <h3>Choose exchanges</h3>
-      <div id="exchanges"></div>
-      <p id="selection-count" role="status"></p>
-      <label class="model-field">Transfer as
-        <select id="context-format">
-          <option value="brief">Editable brief</option>
-          <option value="structured">Structured brief</option>
-          <option value="original">Original messages</option>
-        </select>
-      </label>
-      <label class="model-field" hidden id="template-field">Template
-        <select id="brief-template"><option value="implementation">Implementation</option><option value="investigation">Investigation</option><option value="review">Review</option></select>
-      </label>
-      <div id="generation">
-        <label class="model-field">Brief provider
-          <select id="brief-provider">
-            <option value="chatgpt">ChatGPT</option>
-            <option value="ollama">Ollama (local)</option>
-            <option value="apple">Apple Foundation Models (local)</option>
+      <p id="transfer-summary" role="status"></p>
+      <p id="selection-warning" role="status"></p>
+      <details id="handover-options">
+        <summary>Customise what to share</summary>
+        <h3>Choose exchanges</h3>
+        <div id="exchanges"></div>
+        <p id="selection-count"></p>
+        <label class="model-field">Share as
+          <select id="context-format">
+            <option value="original">Original messages</option>
+            <option value="brief">Editable brief</option>
+            <option value="structured">Structured brief</option>
           </select>
         </label>
-        <label class="model-field" id="brief-model-field">Brief model<select id="brief-model"></select></label>
-        <label class="model-field" id="brief-effort-field">Brief effort<select id="brief-effort"></select></label>
-        <p id="generation-info" role="status"></p>
-        <button id="connect-brief" hidden>Connect to ChatGPT</button>
-        <button id="refresh-brief" hidden>Refresh local models</button>
-        <button id="generate-brief">Generate brief</button>
-      </div>
+        <label class="model-field" hidden id="template-field">Template
+          <select id="brief-template"><option value="implementation">Implementation</option><option value="investigation">Investigation</option><option value="review">Review</option></select>
+        </label>
+        <div id="generation">
+          <label class="model-field">Brief provider
+            <select id="brief-provider">
+              <option value="chatgpt">ChatGPT</option>
+              <option value="ollama">Ollama (local)</option>
+              <option value="apple">Apple Foundation Models (local)</option>
+            </select>
+          </label>
+          <label class="model-field" id="brief-model-field">Brief model<select id="brief-model"></select></label>
+          <label class="model-field" id="brief-effort-field">Brief effort<select id="brief-effort"></select></label>
+          <p id="generation-info" role="status"></p>
+          <button id="connect-brief" hidden>Connect to ChatGPT</button>
+          <button id="refresh-brief" hidden>Refresh local models</button>
+          <button id="generate-brief">Generate brief</button>
+        </div>
+        <div id="handover-brief-editor">
+          <label id="brief-field" class="model-field">Project brief
+            <textarea id="brief" rows="8" placeholder="Write your own brief or generate one above."></textarea>
+            <span id="brief-count"></span>
+          </label>
+          <section id="fidelity" hidden>
+            <details><summary>Compare selected sources</summary><p id="comparison"></p></details>
+            <button id="check-brief">Check fidelity</button>
+            <p id="fidelity-result" role="status"></p>
+          </section>
+        </div>
+      </details>
     </section>
-    <label id="brief-field" class="model-field">Project brief
-      <textarea id="brief" rows="8" placeholder="Write your own brief or generate one above."></textarea>
-      <span id="brief-count"></span>
-    </label>
-    <section id="fidelity" hidden>
-      <details><summary>Compare selected sources</summary><p id="comparison"></p></details>
-      <button id="check-brief">Check fidelity</button>
-      <p id="fidelity-result" role="status"></p>
-    </section>
+    <div id="handover-edit"></div>
     <div id="context-preview"></div>
     <p id="context-disclosure">Only Send submits your message. Model checks include attached context and may run automatically before you send.</p>
     <p id="handover-error" role="alert"></p>
     <div class="handover-actions">
       <button id="cancel-handover">Cancel</button>
-      <button id="attach-context" class="primary">Continue</button>
+      <button id="attach-context" class="primary">Attach and continue</button>
     </div>
   </dialog>
   <script type="module" src="generated/view.js"></script>

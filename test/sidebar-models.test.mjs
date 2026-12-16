@@ -412,15 +412,27 @@ test('handover preview, generation, editing, removal and switching invalidate st
   preview.items.at(-1).text += '\n' + 'x'.repeat(300_000);
   receive(preview);
   const count = element('selection-count');
+  const warning = element('selection-warning');
+  const options = element('handover-options');
+  assert.equal(options.open, false);
+  assert.equal(element('transfer-summary').textContent, 'Share original messages from 8 exchanges.');
+  assert.equal(element('attach-context').textContent, 'Attach and continue');
   assert.match(count.textContent, /300,112 characters · roughly 75,028 tokens/);
-  assert.match(count.textContent, /context window/);
+  assert.match(warning.textContent, /context window/);
   const format = element('context-format');
-  format.value = 'original';
-  format.onchange();
+  assert.equal(format.value, 'original');
   assert.equal(element('attach-context').disabled, false);
+  element('attach-context').click();
+  assert.equal(messages.at(-1).action, 'attach');
+  assert.equal(messages.at(-1).format, 'original');
+  assert.deepEqual(messages.at(-1).indices, [3, 4, 5, 6, 7, 8, 9, 10]);
+  receive({ type: 'handoverError', error: 'Try again' });
+  assert.equal(element('attach-context').disabled, false);
+  assert.equal(options.open, false);
+  options.open = true;
   const boxes = document.querySelectorAll('#exchanges input:checked');
   for (const box of boxes) box.click();
-  assert.match(count.textContent, /Select at least one/);
+  assert.match(warning.textContent, /Select at least one/);
   assert.equal(element('attach-context').disabled, true);
   boxes[0].click();
   assert.equal(count.textContent, '1 selected · 12 characters · roughly 3 tokens');
@@ -430,7 +442,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   assert.equal(element('generate-brief').disabled, false);
   assert.equal(document.querySelectorAll('#exchanges input:checked').length, 8);
   assert.equal(element('attach-context').disabled, true);
-  assert.equal(messages.at(-1).action, 'continue');
+  assert.equal(messages.at(-1).action, 'attach');
   element('generate-brief').click();
   const generate = messages.at(-1);
   assert.equal(generate.modelId, astra.id);
@@ -556,6 +568,8 @@ test('brief settings stay separate from replies and discard stale generation and
   receive({ type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'preview',
     options: [{ label: 'Here', value: 'current', position: 0 }],
     items: [{ index: 0, text: 'User\nDesign' }] });
+  element('handover-options').open = true;
+  change(element('context-format'), 'brief');
   const model = element('brief-model');
   const effort = element('brief-effort');
   const provider = element('brief-provider');
