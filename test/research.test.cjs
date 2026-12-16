@@ -8,6 +8,10 @@ const {ChatSession} = require('../src/chat-session.cjs');
 
 const signal = new AbortController().signal;
 const read = file => ({type:'function_call',namespace:'workspace',name:'read',call_id:'id', arguments:JSON.stringify({path:file,line:1})});
+function readCall(file) {
+  const {namespace, ...call} = read(file);
+  return {...call, name:'workspace_read'};
+}
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(tmpdir(),'conatus-read-'));
   t.after(() => fs.rm(root,{recursive:true,force:true}));
@@ -38,8 +42,9 @@ test('read results are bounded and stateless continuation retains reasoning only
   const history = [{role:'user',content:'Explain'}];
   let rounds = 0;
   const reply = await researchReply(async params => {
-    assert.equal(params.tools[0].type,'namespace');
-    if (!rounds++) return {text:'',output:[{type:'reasoning', encrypted_content:'opaque'},read('main.js')]};
+    assert.equal(params.tools[0].type,'function');
+    if (!rounds++) return {text:'',output:[{type:'reasoning', encrypted_content:'opaque'},readCall('main.js')]};
+    assert.deepEqual(params.input[2], readCall('main.js'));
     assert.equal(params.input[1].encrypted_content,'opaque');
     assert.equal(params.input.at(-1).output,'source text');
     return {text:'OK',output:[]};
@@ -78,7 +83,7 @@ test('web citations are visible and tools stop after eight rounds', async () => 
   const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
   await researchReply(async params => {
     rounds++;
-    if (rounds <= 8) return {text:'', output:[read('unavailable')]};
+    if (rounds <= 8) return {text:'', output:[readCall('unavailable')]};
     assert.deepEqual(params.tools,[]);
     return {text:'Web result',output:[{type:'message',content:[{annotations:[cite]}]}]};
   },{input:[]},r,signal,()=>{},()=>{});
@@ -130,7 +135,7 @@ test('combined research isolates a single web lookup from workspace context and 
   const refs = [];
   const research = new Research({web:true, files:true}, root, () => true, ref => refs.push(ref));
   const history = [{role:'user', content:'private draft'}];
-  const lookup = {type:'function_call',namespace:'web',name:'lookup_web',call_id:'web',arguments:'{"query":"public topic"}'};
+  const lookup = {type:'function_call',name:'lookup_web',call_id:'web',arguments:'{"query":"public topic"}'};
   const delta = () => {};
   let round = 0;
   const reply = await researchReply(async (params, signal, onDelta, event) => {
@@ -145,9 +150,9 @@ test('combined research isolates a single web lookup from workspace context and 
       const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
       return {text:'public result',output:[{type:'message',content:[{annotations:[cite]}]}]};
     }
-    assert.deepEqual(params.tools.map(t => t.name), round < 2 ? ['conatus_clock','workspace','web'] : ['conatus_clock','workspace']);
+    assert.deepEqual(params.tools.map(t => t.name), ['local_time','workspace_list','workspace_search','workspace_read', ...(round < 2 ? ['lookup_web'] : [])]);
     assert.equal(onDelta, delta);
-    if (round++ === 0) return {text:'',output:[read('main.js')]};
+    if (round++ === 0) return {text:'',output:[readCall('main.js')]};
     if (round === 2) {
       assert.equal(params.input.at(-1).output, 'source text');
       return {text:'',output:[lookup,{...lookup,call_id:'duplicate'}]};
@@ -210,13 +215,13 @@ test('Chat reads the local clock only when called and keeps the reading out of s
   connection.chatModel = {id:'fixture', efforts:[]};
   const chat = new ChatSession(connection, () => {});
   const requestBodies = [];
-  const call = {type:'function_call',namespace:'conatus_clock',name:'local_time',call_id:'clock',arguments:'{}'};
+  const call = {type:'function_call',name:'local_time',call_id:'clock',arguments:'{}'};
   const fixedTime = new Date('2026-12-16T14:30:00Z');
   t.mock.timers.enable({apis:['Date'],now:fixedTime});
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     requestBodies.push(JSON.parse(options.body));
     const output = requestBodies.length === 1 ? [
-      call, {...call, call_id:'invalid', arguments:'{"timeZone":"UTC"}'}, read('main.js'),
+      call, {...call, call_id:'invalid', arguments:'{"timeZone":"UTC"}'}, readCall('main.js'),
     ] : [{type:'message',content:[{type:'output_text',text:'Here is the local time.'}]}];
     return new Response('data: ' + JSON.stringify({type:'response.completed',response:{output}}) + '\n\n',
       {headers:{'Content-Type':'text/event-stream'}});
@@ -225,7 +230,7 @@ test('Chat reads the local clock only when called and keeps the reading out of s
   while (chat.active) await new Promise(resolve => setImmediate(resolve));
   assert.equal(chat.entries[0].status, 'completed');
   assert.equal(requestBodies.length, 2);
-  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['conatus_clock','web']);
+  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['local_time','lookup_web']);
   assert.doesNotMatch(JSON.stringify(requestBodies[0]), /2026-12-16/);
   const [clock, invalid, file] = requestBodies[1].input.slice(-3);
   assert.equal(clock.type, 'function_call_output');
@@ -246,9 +251,9 @@ test('initial tools rejection retries once without the clock and retains selecte
     let requests = 0;
     const result = await researchReply(async params => {
       if (++requests === 1) throw Object.assign(Error(), {status:400, param:'tools'});
-      assert.deepEqual(params.tools.map(tool => tool.name), files ? ['workspace','web'] : []);
-      assert.doesNotMatch(params.instructions, /conatus_clock/);
-      if (files && requests === 2) return {text:'', output:[read('main.js')]};
+      assert.deepEqual(params.tools.map(tool => tool.name), files ? ['workspace_list','workspace_search','workspace_read','lookup_web'] : []);
+      assert.doesNotMatch(params.instructions, /local_time/);
+      if (files && requests === 2) return {text:'', output:[readCall('main.js')]};
       if (files) assert.equal(params.input.at(-1).output, 'source text');
       return {text:'OK', output:[]};
     }, {input:[]}, research, signal);
@@ -280,4 +285,32 @@ test('file consent applies only to the chosen trusted folder and survives web ch
   chat.resetAccess('workspace changed');
   assert.equal(chat.snapshot().askFiles, false);
   assert.equal(chat.setAccess({web:false,files:true}), false);
+});
+
+test('persistent HTTP tools rejection stops with actionable advice', async t => {
+  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  connection.chatModel = {id:'fixture', efforts:[]};
+  const chat = new ChatSession(connection, () => {});
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++;
+    return Response.json({error:{param:'tools'}}, {status:400});
+  });
+  assert.ok(chat.send('review', ''));
+  while (chat.active) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 2);
+  assert.match(chat.entries[0].error, /rejected the research tools/);
+});
+
+test('tools rejection after streaming begins never replays the request', async () => {
+  const research = new Research({web:true}, undefined, () => true, () => {});
+  let requests = 0;
+  const error = Object.assign(Error(), {status:400, param:'tools'});
+  await assert.rejects(researchReply(async (params, signal, delta, event) => {
+    requests++;
+    event({type:'response.created'});
+    throw error;
+  }, {input:[]}, research, signal, undefined, () => {}), error);
+  assert.equal(requests, 1);
 });

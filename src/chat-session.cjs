@@ -193,6 +193,9 @@ class ChatSession {
             /^(tools|input\[0\]\.tools)/.test(details.param)) {
           entry.error = 'ChatGPT rejected a tool. Try turning off web search and sending again.';
         }
+        if (!entry.ollama && reason === 'response' && details.status === 400 && details.param === 'tools') {
+          entry.error = 'ChatGPT rejected the research tools. Try another Chat model or use Codex to review workspace files.';
+        }
         this.onFailure(reason, attempt, details);
       }
     } finally {

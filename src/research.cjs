@@ -168,7 +168,18 @@ async function researchReply(request, params, research, signal, onDelta, refresh
   const input = [...params.input];
   let reply = '';
   let webUsed = false;
+  // ChatGPT rejects namespace tools on some models. Expose only the enabled
+  // functions and keep their local routing out of the wire transcript.
+  const functions = new Map();
+  for (const group of research.tools) {
+    for (const fn of group.tools) {
+      const name = group === workspace ? 'workspace_' + fn.name : fn.name;
+      functions.set(name, {group, name:fn.name, tool:{...fn, name}});
+    }
+  }
+  let started = false;
   const onEvent = event => {
+    started = true;
     refresh();
     if (event.type === 'response.web_search_call.in_progress') {
       research.logTool('web_search', 'started');
@@ -201,19 +212,21 @@ async function researchReply(request, params, research, signal, onDelta, refresh
   for (let round = 0; round <= 8; round++) {
     research.check(signal);
     const send = () => {
-      const tools = round === 8 ? [] : research.tools.filter(tool => !webUsed || tool !== web);
-      const clockAdvice = research.tools.includes(clock)
-        ? 'Use conatus_clock.local_time when the user needs the current local date or time. Use the reading only for this reply.'
+      const tools = round === 8 ? [] : [...functions.values()]
+        .filter(entry => !webUsed || entry.group !== web).map(entry => entry.tool);
+      const clockAdvice = functions.has('local_time') && round < 8
+        ? 'Use local_time when the user needs the current local date or time. Use the reading only for this reply.'
         : 'Local clock access is unavailable for this reply.';
       return request({...params, input:[...input], tools,
         instructions:[params.instructions, clockAdvice, 'Never guess the local time or reuse a past reading.'].join(' '),
         include:['reasoning.encrypted_content']}, signal, onDelta, onEvent);
     };
-    // Only retry a rejected initial request, before any tool calls or streamed reply.
+    // Only retry an initial HTTP rejection before the stream starts.
+    const rejectedTools = error => round === 0 && !started && error.status === 400 && error.param === 'tools';
     const {text, output} = await send().catch(error => {
-      if (round !== 0 || error.status !== 400 || error.param !== 'tools') throw error;
+      if (!rejectedTools(error)) throw error;
       research.check(signal);
-      research.tools = research.tools.filter(tool => tool !== clock);
+      functions.delete('local_time');
       research.logTool('local_time', 'unavailable');
       return send();
     });
@@ -230,8 +243,10 @@ async function researchReply(request, params, research, signal, onDelta, refresh
     }
     if (round === 8 || calls.length > 32) throw Error('Research call limit reached.');
     input.push(...output);
-    for (const call of calls) {
-      const isWebLookup = research.access.web && call.namespace === 'web' && call.name === 'lookup_web';
+    for (const item of calls) {
+      const fn = functions.get(item.name);
+      const call = {...item, namespace:fn?.group.name, name:fn?.name ?? 'unknown'};
+      const isWebLookup = fn?.group === web;
       const result = isWebLookup ? await lookupWeb(call) : await research.execute(call, signal);
       input.push({type:'function_call_output', call_id:call.call_id, output:result});
     }
