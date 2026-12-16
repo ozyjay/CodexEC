@@ -20,9 +20,9 @@ async function offerRuntime(root, cwd, lifetime) {
   const available = () => !lifetime.aborted && localWorkspace() === cwd && vscode.workspace.isTrusted &&
     !vscode.workspace.getConfiguration('conatus').get('codexPath');
   if (!available()) return false;
-  const answer = await vscode.window.showInformationMessage('No compatible Codex CLI was found.', {
+  const answer = await vscode.window.showInformationMessage('No compatible stable Codex CLI was found.', {
     modal:true,
-    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install the official Codex extension. Chat works without Codex.',
+    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install a stable standalone CLI. Chat works without Codex.',
   }, 'Download Codex');
   if (answer !== 'Download Codex' || !available()) return false;
   return vscode.window.withProgress({location:vscode.ProgressLocation.Notification,

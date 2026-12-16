@@ -14,23 +14,42 @@ async function temporary(t) {
 }
 
 test('only macOS arm64 has a pinned download matching the checked-in protocol',async () => {
+  assert.match(managed.version,/^\d+\.\d+\.\d+$/);
   assert.equal(managed.supported('darwin','arm64'),true);
   for (const [os,arch] of [['linux','arm64'],['darwin','x64'],['win32','arm64']])
     assert.equal(managed.supported(os,arch),false);
   assert.equal((await fs.readFile('protocol/VERSION','utf8')).trim(),managed.version);
 });
 
-test('automatic resolution uses the official extension before standalone or cache',async t => {
-  const root = await temporary(t);
-  const resolver = new RuntimeResolver(root,assert.fail);
-  const official = resolver.candidates('',root)[0];
-  if (official?.[0] !== 'Official extension' || process.platform === 'win32') return t.skip();
-  await fs.mkdir(path.dirname(official[1]),{recursive:true});
-  await fs.writeFile(official[1],'#!/bin/sh\necho codex-cli 0.178.0-alpha.5\n',{mode:0o755});
-  await resolver.resolve(root,'',root,({executable})=>assert.equal(executable,official[1]));
-  assert.equal(resolver.selected.source,'Official extension');
-  await assert.rejects(resolver.resolve(root,path.join(root,'missing'),root,assert.fail),/codexPath/);
-});
+test('automatic discovery skips prereleases before probing and honours an explicit override',
+  {skip:process.platform === 'win32'}, async t => {
+    const root = await temporary(t);
+    const resolver = new RuntimeResolver(root,assert.fail);
+    const candidates = [];
+    for (const [source,version] of [
+      ['Standalone','0.178.0-beta.1'],
+      ['Standalone','0.178.0-rc.1+build'],
+      ['Official extension','0.178.0-alpha.5'],
+      ['Official extension','0.137.0+build.1'],
+    ]) {
+      const file = path.join(root,version);
+      await fs.writeFile(file,'#!/bin/sh\necho codex-cli ' + version + '\n',{mode:0o755});
+      candidates.push([source,file]);
+    }
+    const original = resolver.candidates.bind(resolver);
+    resolver.candidates = configured => configured ? original(configured) : candidates;
+    const probes = [];
+    const probe = ({executable}) => probes.push(executable);
+    await resolver.resolve(root,'','',probe);
+    assert.deepEqual(probes,[candidates.at(-1)[1]]);
+    assert.equal(resolver.failures.length,3);
+    assert.equal(resolver.selected.source,'Official extension');
+    await resolver.resolve(root,candidates[2][1],'',probe);
+    assert.equal(resolver.selected.source,'Override');
+    assert.equal(resolver.selected.version,'0.178.0-alpha.5');
+    await assert.rejects(resolver.resolve(root,path.join(root,'missing'),'',probe),/codexPath/);
+    assert.equal(resolver.selected,undefined);
+  });
 
 test('declining a download never launches a damaged cached binary',{skip:!managed.supported()},async t => {
   const root = await temporary(t);

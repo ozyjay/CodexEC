@@ -30,7 +30,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute Codex executable override. Otherwise try the official Codex extension, standalone installations, then a verified local cache."
+          "description": "Absolute Codex executable override, including prereleases. Automatic discovery uses stable releases only, trying standalone installations, the official Codex extension and then the verified cache."
         }
       }
     },

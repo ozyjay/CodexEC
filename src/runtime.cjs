@@ -19,10 +19,10 @@ class RuntimeResolver {
     const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
     const platform = { darwin:'macos', linux:'linux', win32:'windows' }[process.platform];
     const arch = {arm64:'aarch64', x64:'x86_64'}[process.arch];
-    if (official && platform && arch) candidates.push(['Official extension', path.join(official, 'bin', platform + '-' + arch, name)]);
     const dirs = [...(process.env.PATH ?? '').split(path.delimiter), path.join(homedir(), '.local/bin')];
     if (platform === 'macos') dirs.push('/opt/homebrew/bin', '/usr/local/bin');
     for (const dir of new Set(dirs.filter(path.isAbsolute))) candidates.push(['Standalone', path.join(dir, name)]);
+    if (official && platform && arch) candidates.push(['Official extension', path.join(official, 'bin', platform + '-' + arch, name)]);
     return candidates;
   }
 
@@ -32,8 +32,11 @@ class RuntimeResolver {
     for (const [source, executable] of this.candidates(configured, official)) {
       try {
         const {stdout} = await promisify(execFile)(executable, ['--version'], {cwd, timeout:5000});
-        const version = /^codex-cli (\d+\.\d+\.\d+\S*)/m.exec(stdout)?.[1];
+        const version = /^codex-cli (\d+\.\d+\.\d+\S*)[ \t]*$/m.exec(stdout)?.[1];
         if (!version) throw Error('Unrecognised Codex version');
+        if (!configured && !/^\d+\.\d+\.\d+(?:\+[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/.test(version)) {
+          throw Error('Skipped non-stable Codex version ' + version);
+        }
         await probe({executable, cwd});
         this.selected = {source, executable, version, compatible:true, external:true};
         return;
@@ -49,7 +52,7 @@ class RuntimeResolver {
       } catch (error) {
         if (error.code !== 'ENOENT') this.failures.push('Cache · ' + error.message);
         if (!await this.offerDownload?.(this.cacheRoot, cwd)) {
-          throw Error('Install the official Codex extension, set Conatus: Codex Path or retry to download Codex.');
+          throw Error('Install a stable Codex CLI, set Conatus: Codex Path or retry to download Codex.');
         }
         await managed.verify(directory);
       }
@@ -58,7 +61,7 @@ class RuntimeResolver {
       this.selected = {source:'Verified cache', executable, version:managed.version, compatible:true, external:false};
       return;
     }
-    throw Error(this.failures[0] ?? 'Install the official Codex extension or set Conatus: Codex Path.');
+    throw Error(this.failures[0] ?? 'Install a stable Codex CLI or set Conatus: Codex Path.');
   }
 }
 module.exports = { RuntimeResolver };

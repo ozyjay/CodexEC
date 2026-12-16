@@ -39,6 +39,10 @@ base_url = "http://127.0.0.1:${provider.address().port}/v1"
 wire_api = "responses"
 `);
   const resolver = new RuntimeResolver(home);
+  if (official) {
+    const candidates = resolver.candidates('',official).filter(([source]) => source === 'Official extension');
+    resolver.candidates = () => candidates;
+  }
   const session = new CodexSession({
     locate: probe => resolver.resolve(workspace, '', official, probe), canUseWorkspace:cwd => cwd === workspace,
     onChange(){}, version:require('../package.json').version,

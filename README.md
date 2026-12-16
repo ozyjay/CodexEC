@@ -88,7 +88,7 @@ Local Effort Check uses rules on your device. It recognises tasks such as findin
 
 Use the **…** menu on the Conatus view or search the Command Palette for **Conatus** to open the privacy notice, sign out of ChatGPT or clear this workspace’s local conversations. The CLI manages its own sign-in and threads.
 
-Conatus tries the CLI from the official Codex extension first, then standalone installations. It starts its own App Server process with that executable. An explicit path overrides automatic discovery. Apple silicon Macs can also use the verified local runtime cache.
+Conatus automatically selects stable releases only. It checks standalone installations first, then the CLI from the official Codex extension. It starts its own App Server process with that executable. An explicit `conatus.codexPath` overrides discovery and allows prereleases. Apple silicon Macs can also use the verified local runtime cache.
 
 If no compatible CLI is available on an Apple silicon Mac, choose **Download Codex** to install a verified copy of Codex 0.137.0 from npm (about 83 MiB). The cache is shared across workspaces and extension updates for the same runtime version. Cancel to keep using Chat independently. Choose **Retry connection** to try again.
 
@@ -149,7 +149,7 @@ Use Node.js 24 and run `npm ci`, then `npm test`. Press **F5** to open the Exten
 
 The [diagnostic build](#preview-and-diagnostic-builds) is a separately named snapshot of the working tree. Both packages include the logging present in the source when built. To package a diagnostic snapshot without overwriting the preview, run `npm run check`, then `npx vsce package --target darwin-arm64 --pre-release --out out/conatus-diagnostics.vsix`.
 
-Run `node scripts/smoke.cjs /path/to/installed/openai.chatgpt-extension` to exercise the official extension CLI with an isolated local provider. Omit the argument to test standalone discovery.
+Run `node scripts/smoke.cjs /path/to/installed/openai.chatgpt-extension` to exercise a stable official extension CLI with an isolated local provider. Omit the argument to test standalone discovery.
 
 For Apple Foundation Models support, build on Apple silicon with Xcode 27. Run `npm run vscode:prepublish` before F5 to compile the Swift helper. The Apple silicon preview build compiles it automatically.
 

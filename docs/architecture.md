@@ -13,7 +13,7 @@ Codex mode uses a direct JSON-RPC connection from the Node extension host to the
 
 ### Runtime and protocol
 
-The slim package excludes the Codex runtime. RuntimeResolver honours an explicit machine override exclusively. Automatic selection checks the official Codex extension, standalone installations and the verified cache in order. Each candidate must report a version and complete initialisation, configuration and catalogue discovery. The runtime manages account login. AppServer owns stdio, CodexClient constructs checked requests, CodexSession owns the only execution slot, and RequestCoordinator serialises cancellable interactions. The extension does not switch processes during a task.
+The slim package excludes the Codex runtime. RuntimeResolver honours an explicit machine override exclusively. Only an explicit override allows prereleases. Automatic selection checks stable standalone installations, the stable CLI from the official Codex extension and the verified cache in order. Each candidate must report a version and complete initialisation, configuration and catalogue discovery. The runtime manages account login. AppServer owns stdio, CodexClient constructs checked requests, CodexSession owns the only execution slot, and RequestCoordinator serialises cancellable interactions. The extension does not switch processes during a task.
 
 The official extension supplies an executable. Conatus still owns its App Server connection. The generated types check request construction during development. CodexClient validates the response and event fields it consumes at runtime.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prefer stable standalone Codex installations and skip prereleases unless explicitly selected with `conatus.codexPath`.
+
 - Introduced Cona as the assistant’s nickname in the sidebar, Effort Check and Codex task review.
 
 - Added advisory Auto, a Chat timeline with dismissible Codex proposals, a per-task return choice and reviewed sharing of additional context.
