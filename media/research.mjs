@@ -32,11 +32,15 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
 
   function result(container, entry, index, chat, codex) {
     const record = chat.tasks?.find(t => t.index === index);
-    const canReview = entry.proposal && entry.status === 'completed' && chat.access?.mode === 'act';
-    const signature = JSON.stringify([record, entry.references, canReview, chat.busy, codex.busy,
-      codex.needsLogin, !!codex.model, record?.live && codex.taskStatus, !!handover.attachment]);
+    const canReview = entry.proposal && entry.status === 'completed';
+    const authorised = chat.access?.mode === 'act';
+    const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
+    const signature = JSON.stringify([record, entry.dismissed, activity.length, activity.at(-1)?.status,
+      entry.references, canReview, authorised, chat.busy, codex.busy, codex.needsLogin, codex.model?.id,
+      codex.cwd, record?.live && codex.taskStatus, !!handover.attachment]);
     if (container.renderKey === signature) return;
     container.renderKey = signature;
+    const expanded = container.querySelector('.task-activity')?.open;
     container.replaceChildren();
     container.hidden = !record && !canReview && !entry.references?.length;
     if (container.hidden) return;
@@ -61,20 +65,58 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         } else add('p',ref.action === 'web' ? 'Web search' : ref.action + ' · ' + ref.directory, details);
       }
     }
-    container.classList.toggle('task-card', !!record);
+    container.classList.toggle('task-card', !!record || canReview);
     if (record) {
       add('strong','Codex · ' + (record.live ? codex.taskStatus || 'Starting…' : record.state));
-      if (record.summary) add('p','Included in future Chat replies\n' + record.summary);
-      if (record.state === 'unknown') add('p','Outcome unknown. Review the task before starting more work.');
+      if (record.model) add('small', [record.destination, record.model, effortLabels[record.effort]].filter(Boolean).join(' · '));
+      if (record.summary) {
+        add('p', (record.share === false ? 'Codex only' : 'Included in Chat') + '\n' + record.summary);
+        const link = add('button','Link next correction');
+        link.title = 'Mark this result unsuccessful and link the next Chat request. No Codex text is shared.';
+        link.onclick = () => document.dispatchEvent(new window.CustomEvent('linkCorrection',{detail:record.id}));
+        if (record.canShare) {
+          const share = add('button','Share additional context');
+          share.disabled = chat.busy || codex.busy || !!handover.attachment;
+          share.onclick = () => task('share',{id:record.id});
+        }
+      }
+      if (record.live) {
+        if (activity.length) {
+          const details = add('details','');
+          details.className = 'task-activity';
+          details.open = !!expanded;
+          add('summary', 'Codex only · ' + activity.length + ' activities', details);
+          for (const item of activity.slice(-6)) add('p',item.kind + ' · ' + item.status,details);
+        }
+      }
+      if (record.state === 'unknown') add('p','Outcome unknown. Refresh the result before starting more work.');
       add('button','Open in Codex').onclick = () => task('open',{id:record.id});
-      if (record.live) add('button','Stop task').onclick = () => task('stop',{id:record.id});
+      if (record.live) {
+        const stop = add('button',codex.stopping ? 'Stopping…' : 'Stop task');
+        stop.disabled = !!codex.stopping;
+        stop.onclick = () => task('stop',{id:record.id});
+      }
       else if (!record.summary) add('button','Refresh result').onclick = () => task('refresh',{id:record.id});
     } else if (canReview) {
+      const dismissed = entry.dismissed;
+      add('strong', dismissed ? 'Codex task · Dismissed' : 'Codex task · Awaiting review');
+      if (dismissed) {
+        add('button','Restore proposal').onclick = () => task('dismiss',{index, dismissed:false});
+        return;
+      }
+      add('p',[codex.cwd, codex.model?.name, 'Returns a summary unless excluded'].filter(Boolean).join(' · '));
+      if (!authorised) {
+        const choose = add('button','Choose Act to review');
+        choose.disabled = chat.busy;
+        choose.onclick = () => post({type:'chatAccess',mode:'act',web:!!chat.access?.web,files:!!chat.access?.files});
+        return;
+      }
       const button = add('button',codex.busy ? 'Codex busy · Review later' : 'Review Codex task');
       button.disabled = chat.busy || codex.busy || !codex.model || !!codex.needsLogin || !!handover.attachment;
       if (button.disabled) button.title = handover.attachment ? 'Remove attached context first.' :
         chat.busy || codex.busy ? 'Wait for the current task or reply to finish.' : 'Connect to Codex and sign in first.';
       button.onclick = () => task('review',{index});
+      add('button','Dismiss').onclick = () => task('dismiss',{index, dismissed:true});
     }
   }
 
@@ -84,7 +126,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-check').hidden = editor.assessmentTrigger !== 'manual' || !!advice;
     el('task-check').disabled = editor.assessmentState === 'checking';
     el('task-advice').textContent = advice?.question || (advice ?
-      [advice.purpose,advice.work,advice.reason].filter(Boolean).join(' ') :
+      [advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') :
       editor.assessmentState === 'checking' ? 'Checking…' : editor.assessmentState === 'noAdvice' ? 'No suggestion available.' : '');
     el('task-apply').hidden = !advice?.effort;
     if (advice?.effort) el('task-apply').textContent = 'Apply ' + effortLabels[advice.effort];
@@ -97,6 +139,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   el('task-apply').onclick = () => editor.apply(editor.advice);
   el('task-cancel').onclick = () => panel.close();
   panel.onclose = () => {
+    if (panel.open) return;
     if (!sending) task('cancel');
     editor?.edit('');
     editor = preview = undefined;
@@ -104,7 +147,9 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   el('task-run').onclick = () => {
     if (sending || !preview) return;
     sending = true;
-    task('run',{id:preview.id, draft:editor.draft, effort:editor.effort});
+    task('run',{id:preview.id, draft:editor.draft, effort:editor.effort,
+      ...(!el('task-share').checked && {share:false}),
+      ...(editor.advice?.effort && {recommendation:editor.advice.effort, applied:editor.applied, checkId:checks.checkId})});
     update();
   };
 
@@ -112,7 +157,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     if (data.type === 'assessmentResult') return checks.receive(data);
     if (data.type === 'taskAccepted') { panel.close(); return true; }
     if (data.type === 'taskError') {
-      if (panel.open) el('task-error').textContent = data.error;
+      if (panel.open) { sending = false; update(); el('task-error').textContent = data.error; }
       else handover.receive({type:'handoverError', error:data.error});
       return true;
     }
@@ -124,7 +169,15 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     const {model, attachment} = data;
     el('task-error').textContent = '';
     el('task-context').parentElement.open = false;
-    el('task-target').textContent = [data.cwd,data.destination,model.name].join(' · ');
+    el('task-target').textContent = [data.cwd,data.destination,data.threadId,model.name].filter(Boolean).join(' · ');
+    el('task-share').checked = true;
+    el('return-notice').hidden = false;
+    const disclosure = 'Future Chat requests may send status, changed filenames and verification results. Commands, logs and diffs stay in Codex.';
+    el('return-notice').textContent = disclosure;
+    el('task-share').onchange = () => {
+      el('return-notice').textContent = el('task-share').checked ? disclosure :
+        'Codex only. The result stays visible on this device and is excluded from future Chat requests.';
+    };
     el('task-context').textContent = attachment.text;
     effort.replaceChildren(...(model.efforts.length ? model.efforts : ['']).map(e => new Option(effortLabels[e] || 'Default',e)));
     draft.value = data.draft;

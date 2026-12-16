@@ -175,7 +175,7 @@ function assessCodex(prompt) {
       'Measure a baseline, isolate the expensive path and compare results under the same workload.',
       'Several causes can produce the same symptom, so the change needs measurements.');
   }
-  if (broad.test(prompt) && (editing || reviewing || debugging)) {
+  if (broad.test(prompt) && (editing || reviewing || debugging || /\btests?\b/i.test(prompt))) {
     return advice('high', 'Keep behaviour consistent across the affected parts of the project.',
       'Map dependencies, check each affected path and verify interactions with integration tests.',
       'A change that works in one component can still break another.');
@@ -241,7 +241,12 @@ function assessCodex(prompt) {
   return null;
 }
 
-export function assessDraft({ draft, mode, model, access }) {
+export function assessDraft({ draft, mode, model, access, history, automatic }) {
+  if (/^(?:please )?(?:go ahead|do (?:it|that)|implement (?:it|this|that))[.!]?$/i.test(draft.trim())) {
+    const previous = history?.at(-1)?.assistant?.trim();
+    if (previous && /^[^\n.!?]{1,300}[.!?]?$/.test(previous))
+      return assessDraft({draft:previous,mode,model,access,automatic});
+  }
   const prompt = draft.trim().replace(/\s+/g, ' ')
     .replace(/^(?:and |also |(?:can|could|would|will) (?:you|we) |please |help me |i(?: would like| want| need) (?:you )?to )+/i, '')
     .replace(/^["“]([^"”]{1,24})["”] /, '$1 ');
@@ -265,5 +270,33 @@ export function assessDraft({ draft, mode, model, access }) {
   if (result && mode === 'chat' && access?.web && /\b(web|sources?|search)\b/i.test(prompt)) {
     result = {...result, work:'Check relevant web sources and cite the findings.'};
   }
+  if (!result && mode === 'chat' && (automatic || access?.mode === 'act') && interactionFor(prompt) !== 'discuss') {
+    const task = assessCodex(prompt);
+    if (task?.question) return task;
+    if (task) result = advice(task.effort,task.purpose,
+      access?.mode === 'act' ? 'Prepare a proposal for review before execution.' :
+        'Explain the approach within the current Chat permissions.', task.reason);
+  }
   return result && model.efforts.includes(result.effort) ? result : null;
+}
+
+// This describes a possible next action. Only the composer can select a destination.
+export function interactionFor(draft) {
+  const text = draft.trim().replace(/^(?:(?:can|could|would) (?:you|we) |please |also,? )+/i, '');
+  if (/^(?:implement|rename|change|apply|fix|refactor|build|run|edit|update|remove|replace|delete|install|migrate|add|create|write tests?)\b/i.test(text)) return 'execute';
+  if (/^(?:find|investigate|check|review|inspect|trace|search|diagnose|debug|locate|verify|audit)\b/i.test(text)) return 'inspect';
+  return 'discuss';
+}
+
+export function explain(advice, {draft, model, correction}) {
+  if (!advice?.effort || !model.efforts.includes(advice.effort)) return advice;
+  const factors = advice.factors?.length ? [...advice.factors] : [advice.reason].filter(Boolean);
+  let effort = advice.effort;
+  if (correction) {
+    const levels = Object.keys(effortLabels).filter(e => model.efforts.includes(e));
+    const index = levels.indexOf(effort);
+    if (index >= 0 && index < levels.indexOf('high')) effort = levels[index + 1];
+    factors.push('You linked this correction to an unsuccessful result. Recheck the earlier approach and verify the fix.');
+  }
+  return {...advice, interaction:advice.interaction ?? interactionFor(draft), factors, effort};
 }

@@ -1,3 +1,4 @@
+import { usagePanel } from './usage.mjs';
 import { createResearch } from './research.mjs';
 import { HandoverView } from './handover.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
@@ -6,6 +7,7 @@ import { Composer } from './composer.mjs';
 import { renderReply } from './reply-markdown.mjs';
 
 const vscode = acquireVsCodeApi();
+const usage = usagePanel(message => vscode.postMessage(message));
 const disconnectedModel = { efforts: [], defaultEffort: '' };
 const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
 const activityStatuses = {
@@ -38,7 +40,9 @@ const starterDrafts = {
   ],
 };
 const saved = vscode.getState() ?? {};
-const mode = saved.mode === 'chat' ? 'chat' : 'codex';
+const mode = saved.mode === 'codex' ? 'codex' : 'chat';
+let automatic = saved.mode === 'auto';
+let correction;
 const preferences = {};
 let effortSelection = 'recommendations';
 const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ollama: 'manual', apple: 'manual' };
@@ -170,7 +174,7 @@ const handover = new HandoverView({
       draftField.value = draft;
       composer.edit(draft);
     }
-    if (nextMode === composer.mode) composer.scheduleAssessment();
+    if (nextMode === composer.mode && !automatic) composer.scheduleAssessment();
     else switchMode(nextMode);
     persist();
     draftField.focus();
@@ -185,7 +189,9 @@ const composer = new Composer({
   model: disconnectedModel,
   assess: (context, signal) => {
     if (context.mode === 'chat' && changingChatModel) return;
-    return checks.assess({...context, access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
+    const previous = (context.mode === 'chat' ? chat : codex).entries?.findLast(e => e.status === 'completed');
+    return checks.assess({...context, automatic, correction:!!correction,
+      history:previous && !handover.attachment ? [{assistant:previous.reply}] : [], access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
       assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
   },
   onChange: render,
@@ -201,7 +207,21 @@ function render() {
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
-  for (const input of modeInputs) input.checked = input.value === composer.mode;
+  for (const input of modeInputs) input.checked = input.value === (automatic ? 'auto' : composer.mode);
+  document.getElementById('unlink-correction').hidden = !correction;
+  document.getElementById('route').hidden = !automatic && !isCodex;
+  const interaction = composer.advice?.interaction;
+  const hint = document.getElementById('suggest-access');
+  const suggested = interaction === 'execute' ? 'act' : interaction === 'inspect' ? 'read' : '';
+  document.getElementById('route-label').textContent = isCodex
+    ? [codex.cwd, codex.threadId || 'New thread'].filter(Boolean).join(' · ')
+    : 'Sends to Chat' + (interaction ? ' · Suggested action: ' + interaction : '');
+  hint.hidden = !automatic || !suggested || chat.access?.mode === suggested || chat.busy;
+  hint.textContent = suggested === 'act' ? 'Choose Act for review' : 'Choose Read';
+  hint.onclick = () => {
+    if (!automatic || !suggested || chat.busy) return;
+    vscode.postMessage({type:'chatAccess', mode:suggested, files:!!chat.access?.files, web:!!chat.access?.web});
+  };
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -323,7 +343,7 @@ function checkedModelLabel() {
 
 function persist() {
   vscode.setState({
-    mode: composer.mode,
+    mode: automatic ? 'auto' : composer.mode,
     draft: composer.draft,
     briefSettings: handover.preferences,
     conversations: { chat: legacyChatEntries },
@@ -386,9 +406,11 @@ function openDetails() {
     : 'Edit your draft to check it again.';
   if (openAdvice.effort) {
     for (const [name, value] of [
+      ['Current effort', effortLabels[composer.effort] ?? 'Default'],
       ['Purpose', openAdvice.purpose],
+      ['Suggested action', openAdvice.interaction],
       ['Work', openAdvice.work],
-      ['Why ' + effortLabels[openAdvice.effort], openAdvice.reason],
+      ['Why ' + effortLabels[openAdvice.effort], openAdvice.factors?.join(' • ') || openAdvice.reason],
     ]) {
       const term = document.createElement('dt');
       const description = document.createElement('dd');
@@ -540,6 +562,7 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data?.type === 'usageState') return usage(data);
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
     restorePreferences(data.preferences);
@@ -597,13 +620,14 @@ window.addEventListener('message', ({ data }) => {
     if (modelChanged || historyChanged) research.invalidate();
     if (composer.mode !== 'codex') { render(); renderConversation(); return; }
     if (modelChanged) useMode('codex');
-    else if (assessment.enabled && historyChanged) composer.scheduleAssessment();
+    else if (historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
   } else if (data?.type === 'chatState') {
     const historyChanged = chat.historyRevision !== data.historyRevision;
     const accessChanged = JSON.stringify(chat.access) !== JSON.stringify(data.access);
     if (accessChanged || historyChanged) research.invalidate();
+    if (chat.conversationRevision !== data.conversationRevision || !data.tasks?.some(t => t.id === correction)) correction = undefined;
     chat = data;
     if (composer.mode !== 'chat') return render();
     if (accessChanged || historyChanged) composer.scheduleAssessment();
@@ -613,6 +637,7 @@ window.addEventListener('message', ({ data }) => {
     const submission = pendingSubmission;
     pendingSubmission = undefined;
     if (data.accepted) {
+      correction = undefined;
       if (submission.attachmentId && handover.attachment?.id === submission.attachmentId) {
         handover.attachment = undefined;
         composer.scheduleAssessment();
@@ -628,6 +653,10 @@ window.addEventListener('message', ({ data }) => {
 });
 
 function switchMode(nextMode) {
+  automatic = nextMode === 'auto';
+  if (automatic) nextMode = 'chat';
+  correction = undefined;
+  research.invalidate();
   useMode(nextMode);
   persist();
   if (nextMode === 'codex') connect();
@@ -684,6 +713,16 @@ apply.addEventListener('click', () => {
     status.textContent = effortLabels[composer.effort] + ' effort selected.';
   }
 });
+document.getElementById('unlink-correction').onclick = () => {
+  correction = undefined;
+  composer.scheduleAssessment();
+};
+document.addEventListener('linkCorrection', event => {
+  if (composer.mode !== 'chat' || !chat.tasks?.some(t => t.id === event.detail)) return;
+  correction = event.detail;
+  composer.scheduleAssessment();
+  draftField.focus();
+});
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
   if (send.disabled || send.hidden) return;
@@ -694,6 +733,8 @@ composerForm.addEventListener('submit', event => {
     ...(pendingSubmission.attachmentId && { attachmentId: pendingSubmission.attachmentId }),
     modelId: composer.model.id,
     requestId,
+    ...(correction && {correction}),
+    ...(composer.advice?.effort && {recommendation:composer.advice.effort, applied:composer.applied, checkId:checks.checkId}),
     draft: turn.draft,
     effort: turn.effort,
   });

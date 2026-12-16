@@ -3,17 +3,29 @@ const {randomUUID} = require('node:crypto');
 const key = 'codex.taskJournal';
 const unresolved = new Set(['dispatching', 'running', 'unknown']);
 
+// Only return facts derived from recorded activity. Never copy free-form agent output.
 function summary(entry) {
-  const files = entry.activities.filter(a => a.kind === 'files').flatMap(a => a.lines);
-  const commands = entry.activities.filter(a => a.kind === 'command');
-  const failed = commands.filter(a => a.exitCode || a.status === 'failed').length;
-  const tests = commands.filter(a => a.lines.some(line => /\b(?:test|pytest|jest|vitest|unittest|xcodebuild)\b/.test(line)));
-  const outcomes = tests.map(a => a.exitCode === 0 && a.status === 'completed' ? 'passed' :
-    a.status === 'failed' || a.exitCode ? 'failed' : 'unconfirmed');
-  return [entry.status, entry.reply.trim().slice(0, 900),
-    tests.length && 'Test commands · ' + outcomes.slice(0,10).join(', '),
-    files.length && 'File activity · ' + files.slice(0, 10).join(', ').slice(0, 400),
-    commands.length && 'Commands · ' + commands.length + ' recorded, ' + failed + ' failed',
+  const activities = entry.activities ?? [];
+  const changes = activities.filter(a => a.kind === 'files' && a.status === 'completed');
+  const files = new Map();
+  for (const item of changes) {
+    item.lines.forEach((file,i) => files.set(file,item.operations?.[i] ?? 'Changed'));
+  }
+  const commands = activities.filter(a => a.kind === 'command');
+  const succeeded = commands.filter(a => a.status === 'completed' && a.exitCode === 0).length;
+  const failed = commands.filter(a => a.status === 'failed' || (Number.isInteger(a.exitCode) && a.exitCode !== 0)).length;
+  const report = entry.status === 'completed' && /^(?:[ \t]*[-*] )?Tests (passed|failed)\.?[ \t]*$/im.exec(entry.reply ?? '');
+  return [
+    'Codex task · ' + entry.status,
+    files.size ? 'Recorded changes · ' + files.size + (files.size === 1 ? ' file' : ' files') +
+      [...files].slice(0, 10).map(([file,operation]) =>
+        '\n' + operation + ' ' + file.replace(/[\r\n]/g, ' ').slice(0, 100)).join('') +
+      (files.size > 10 ? '\nAdditional files in Codex.' : '') : 'No completed file changes recorded.',
+    'Commands · ' + succeeded + ' succeeded, ' + failed + ' failed, ' +
+      (commands.length - succeeded - failed) + ' unconfirmed.',
+    report && 'Codex reported · Tests ' + report[1].toLowerCase(),
+    'Verification · Test coverage and acceptance criteria unconfirmed.',
+    (failed || entry.status !== 'completed') && 'Outstanding · Review incomplete work or failures in Codex.',
   ].filter(Boolean).join('\n');
 }
 
@@ -33,8 +45,11 @@ class TaskCoordinator {
 
   visible() {
     const id = this.handover.stores.chat.activeId;
-    return this.tasks.filter(t => t.chat === id).map(t => ({
-      id:t.id, index:t.index, state:t.state, summary:t.summary,
+    const positions = new Map(this.chat.entries.map((entry, index) => [entry.id, index]));
+    return this.tasks.filter(t => t.chat === id && (!t.origin || positions.has(t.origin))).map(t => ({
+      id:t.id, index:t.origin ? positions.get(t.origin) : t.index, state:t.state, summary:t.summary,
+      share:t.share !== false, model:t.model, effort:t.effort, destination:t.destination,
+      canShare:t.state === 'completed' && !this.codex.active,
       live:this.codex.active?.task?.id === t.id,
     }));
   }
@@ -75,8 +90,8 @@ class TaskCoordinator {
       throw Error('This proposal is no longer available.');
     if (!model || !this.codex.canUseWorkspace(cwd)) throw Error('Codex is unavailable.');
     h.clear();
-    this.preview = {id:randomUUID(), index, revision:h.revision(), attachment, model, cwd, access:this.chat.access};
-    h.post({type:'taskPreview', id:this.preview.id, attachment, model, cwd, destination:option.label,
+    this.preview = {id:randomUUID(), index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
+    h.post({type:'taskPreview', id:this.preview.id, attachment, model, cwd, destination:option.label, threadId:this.preview.threadId,
       draft:this.chat.entries[index].reply});
   }
 
@@ -86,20 +101,22 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  async run({id, draft, effort}) {
+  async run({id, draft, effort, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
-    if (!this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
+    if (typeof share !== 'boolean' || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
     this.preview = undefined;
     const {sourceId:chat, destinationId:codex} = p.attachment;
-    const record = {id, chat, codex, index:p.index, state:'dispatching', cwd:p.cwd};
+    const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
+      share, model:p.model.id, effort, destination:p.destination};
     const store = this.handover.stores.codex;
     const target = store.records.get(codex);
+    if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
     if (target?.cwd && target.cwd !== p.cwd) throw Error('Open the original workspace first.');
     this.tasks.push(record);
     const task = {
-      id,
+      id, origin:record.origin, recommendation, applied, checkId,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;
@@ -130,19 +147,32 @@ class TaskCoordinator {
   }
 
   complete(record, entry, turnId) {
+    if (!this.tasks.includes(record) || (record.summary && !unresolved.has(record.state))) return;
+    if (record.state === 'unknown' && entry.status !== 'unknown')
+      this.codex.metrics?.resolveTask(record.id,entry);
     record.state = entry.status;
     record.turnId = turnId ?? record.turnId;
     if (record.state !== 'unknown') {
-      try { record.summary = summary(entry); } catch { this.warn('Task finished. Refresh its summary in Chat.'); }
+      try {
+        record.summary = summary(entry);
+        record.resultRevision = 1;
+        record.included = record.share !== false;
+      } catch { this.warn('Task finished. Refresh its summary in Chat.'); }
     }
     void this.save();
     if (record.chat === this.handover.stores.chat.activeId) {
-      this.chat.historyRevision++;
+      if (record.included) this.chat.historyRevision++;
       this.chat.onChange();
     }
   }
 
   async reconcile() {
+    if (this.reconciling) return this.reconciling;
+    this.reconciling = this.recover().finally(() => { this.reconciling = undefined; });
+    return this.reconciling;
+  }
+
+  async recover() {
     const client = this.codex.client;
     for (const record of this.tasks) {
       if (record.state !== 'unknown' || !record.threadId || record.cwd !== this.codex.cwd) continue;
@@ -164,7 +194,7 @@ class TaskCoordinator {
           if (['commandExecution','fileChange'].includes(item.type)) this.codex.recordActivity({entry}, item);
         }
         await store.flush();
-        if (!this.tasks.includes(record)) continue;
+        if (!this.tasks.includes(record) || record.state !== 'unknown') continue;
         const linked = this.handover.link('chat',record.chat);
         if (!linked || linked.codex === record.codex) this.handover.linkCompleted('codex', record.codex, entry);
         this.handover.sync();
@@ -177,6 +207,15 @@ class TaskCoordinator {
   async handle(message) {
     const h = this.handover;
     try {
+      if (message.action === 'dismiss') {
+        const entry = this.chat.entries[message.index];
+        if (Number.isSafeInteger(message.index) && entry?.proposal && entry.status === 'completed') {
+          entry.dismissed = message.dismissed === true;
+          h.stores.chat.save({entries:this.chat.entries});
+          this.chat.onChange();
+        }
+        return;
+      }
       if (message.action === 'review') return this.review(message.index);
       if (message.action === 'prepare') return this.prepare(message);
       if (message.action === 'cancel') { this.preview = undefined; return; }
@@ -196,6 +235,11 @@ class TaskCoordinator {
           const entry = h.stores.codex.records.get(record.codex)?.entries.find(e => e.taskId === record.id);
           if (entry) this.complete(record, entry);
         }
+      }
+      if (message.action === 'share' && record.state === 'completed') {
+        const index = h.stores.codex.records.get(record.codex)?.entries.findIndex(e => e.taskId === record.id);
+        if (!(index >= 0)) throw Error('Task exchange unavailable.');
+        return h.review('chat', 'taskReturn', index, record.codex);
       }
       if (message.action === 'open') {
         if (h.stores.codex.activeId !== record.codex) {

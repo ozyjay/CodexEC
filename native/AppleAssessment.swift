@@ -5,6 +5,10 @@ import FoundationModels
 struct Assessment: Codable {
     @Guide(description: "Choose recommend for a clear task, clarify for an important missing decision, or none for incomplete text.", .anyOf(["recommend", "clarify", "none"]))
     var kind: String
+    @Guide(description: "What would help the user next, independent of effort.", .anyOf(["discuss", "inspect", "execute"]))
+    var interaction: String
+    @Guide(description: "Up to three short observable task characteristics.")
+    var factors: [String]
     @Guide(description: "The intended outcome in one short sentence.")
     var purpose: String
     @Guide(description: "The work required in one short sentence.")

@@ -68,3 +68,21 @@ Pass the active target model's supported levels to assessment and validate the r
 The preview targets desktop VS Code 1.90 onwards on Apple silicon macOS. The tested CLI baseline is 0.137.0. The client supports command and file approvals, permission requests, tool questions and turn-correlated MCP forms and HTTPS URLs. Unknown server methods receive a method unavailable error.
 
 Conatus asks users to review data sharing before connecting to ChatGPT, including when upgrading from a build with an existing session. Sign-out stops active ChatGPT requests and revokes the refresh token under the same lock used for renewal. The account registration and installation ID are retained. Clearing local history removes both workspace archives, their links and pending context independently of sign-out and CLI thread storage.
+
+## Unified timeline and routing
+
+Auto is a webview preference whose execution mode is Chat. The access controls remain authoritative. The suggestion button requests an explicit change of access and preserves existing tool choices. The only submission destinations are Chat and Codex. A task preview operates on its own composer and validated model and effort.
+
+The Chat timeline projects saved turns and task journal records, joined by the originating conversation and turn ID. New turns have UUIDs. Older entries acquire stable IDs from the conversation and original position on restore. Existing journal entries fall back to their stored index. Each approved proposal has one task ID, also used as its client message ID. The task journal owns the return policy and result. No additional transcript is stored for the timeline.
+
+Task recovery reads the recorded thread and accepts a unique match only. Concurrent refreshes share a reconciliation pass. Terminal results are idempotent. Chat builds history from completed exchanges and includes at most one disclosed summary per task. A result excluded before launch remains local unless the user explicitly reviews and attaches a separate exchange. Reading details never initiates a handover.
+
+Structured briefs use the same editable attachment as free-form briefs. Only the selected exchanges are numbered for generation and fidelity review. The latter receives the current brief as well. Provider, selection and draft changes invalidate pending results. Neither operation triggers Send.
+
+## Local usage and quality
+
+The metrics service receives numeric usage, identifiers and classifications. Responses usage is aggregated over completed rounds. Codex cumulative thread totals are differenced within a continuously observed thread. A new thread starts at zero. Restoring an existing thread discards the baseline until a new total is observed. Missing or decreasing counters give unavailable usage. Cached input and reasoning output are subsets and are never added to the reported total.
+
+Explicit links, task origins and continuation IDs group workflow requests. Overlap is counted once using the earliest start and latest finish. A recovered task indicates that only the time to disconnect was measured. Acceptance is developer-rated. A linked correction adds a local advisory factor and can move the recommendation up one supported level towards High. Neither access errors nor command exit codes change recommendations independently.
+
+See [Product evaluation](product-evaluation.md) for the reproducible comparison and outstanding live checks.

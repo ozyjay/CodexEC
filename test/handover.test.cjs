@@ -399,3 +399,77 @@ test('a lost response reconciles by client message ID without replaying the turn
   assert.equal(tasks.visible()[0].state,'completed');
   assert.deepEqual(methods,['thread/start','turn/start','thread/read']);
 });
+
+test('task return policy survives reopening and excludes raw Codex messages', async () => {
+  for (const share of [true,false]) {
+    const f = proposal();
+    await f.tasks.run({...f.request,share});
+    await finish();
+    const record = f.tasks.visible()[0];
+    assert.equal(record.share,share);
+    assert.doesNotMatch(record.summary,/Built the schema/);
+    const fresh = fixture(f.values);
+    const tasks = new TaskCoordinator(f.tasks.storage,fresh.service,assert.fail);
+    assert.equal(tasks.visible()[0].id,record.id);
+    const revision = fresh.chat.historyRevision;
+    await tasks.handle({action:'refresh',id:record.id});
+    await tasks.handle({action:'refresh',id:record.id});
+    assert.equal(fresh.chat.historyRevision,revision);
+    assert.equal(fresh.chat.send('What changed?', 'low'),true);
+    await finish();
+    const sent = fresh.calls.at(-1);
+    assert.equal(sent.filter(m => m.content.includes(record.summary)).length,Number(share));
+    assert.doesNotMatch(JSON.stringify(sent),/Built the schema/);
+    await tasks.handle({action:'share',id:record.id});
+    const preview = fresh.messages.at(-1);
+    assert.equal(preview.type,'handoverPreview');
+    assert.equal(preview.items.length,1);
+    assert.match(preview.items[0].text,/Built the schema/);
+    assert.equal(fresh.calls.length,1);
+  }
+});
+
+test('a late task updates its originating conversation only, including after a history switch', async () => {
+  const f = proposal();
+  let done;
+  f.codex.server.request = method => method === 'thread/start' ? {thread:{id:'late'}} :
+    new Promise(resolve => {done = resolve;});
+  await f.tasks.run(f.request);
+  await finish();
+  const store = f.service.stores.chat;
+  const original = store.activeId;
+  store.startNew();
+  f.chat.newConversation();
+  done({turn:{id:'late-turn',status:'completed',items:[
+    {id:'cmd',type:'commandExecution',command:'private test command',status:'completed',exitCode:0},
+    {id:'answer',type:'agentMessage',text:'private output'},
+  ]}});
+  await finish();
+  assert.deepEqual(f.tasks.visible(),[]);
+  f.chat.restoreConversation(store.open(original));
+  assert.equal(f.tasks.visible().length,1);
+  const result = f.tasks.visible()[0].summary;
+  assert.match(result,/1 succeeded/);
+  assert.doesNotMatch(result,/private|Tests passed/);
+});
+
+test('structured briefs and fidelity use the selected source and never auto-attach', async () => {
+  const f = fixture();
+  f.service.review('chat','continue');
+  const {token,options} = f.messages.at(-1);
+  const model = {id:'test',efforts:[]};
+  const calls = [];
+  const connection = {models:[model],brief:async (text,signal,m,e,prompt) => {
+    calls.push({text,prompt}); return 'Decision [3]';
+  }};
+  const selection = {token,destination:options[0].value,indices:[2],provider:'chatgpt',modelId:'test',effort:''};
+  await f.service.generate({...selection,template:'implementation'},connection);
+  assert.match(calls[0].text,/\[3\]/);
+  assert.doesNotMatch(calls[0].text,/ledger|private/);
+  assert.match(calls[0].prompt,/Acceptance criteria/);
+  await f.service.generate({...selection,check:true,brief:'Edited'},connection);
+  assert.match(calls[1].text,/Edited/);
+  assert.match(calls[1].prompt,/invented decisions/);
+  assert.equal(f.messages.at(-1).findings,'Decision [3]');
+  assert.equal(f.service.pending,undefined);
+});

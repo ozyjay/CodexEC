@@ -3,7 +3,8 @@ const { randomUUID } = require('node:crypto');
 function restore(record) {
   if (!record) return undefined;
   const restored = structuredClone(record);
-  for (const entry of restored.entries) {
+  for (const [index, entry] of restored.entries.entries()) {
+    entry.id ??= restored.id + '/' + index;
     if (entry.status !== 'inProgress') continue;
     entry.status = 'interrupted';
     for (const activity of entry.activities ?? []) {

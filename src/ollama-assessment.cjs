@@ -30,13 +30,15 @@ const format = {
   type: 'object',
   properties: {
     kind: { type: 'string', enum: ['recommend', 'clarify', 'none'] },
+    interaction: { type:'string', enum:['discuss','inspect','execute'] },
+    factors: { type:'array', items:{type:'string'} },
     purpose: { type: 'string' },
     work: { type: 'string' },
     effort: { type: 'string' },
     reason: { type: 'string' },
     question: { type: 'string' },
   },
-  required: ['kind', 'purpose', 'work', 'effort', 'reason', 'question'],
+  required: ['interaction','factors','kind', 'purpose', 'work', 'effort', 'reason', 'question'],
   additionalProperties: false,
 };
 
@@ -80,7 +82,7 @@ async function assessWithOllama(model, input, signal) {
     format,
     options: { temperature: 0, num_predict: 384 },
     messages: [
-      { role: 'system', content: instructions + '\nInclude all six schema fields. Use an empty string for irrelevant fields.' },
+      { role: 'system', content: instructions + '\nInclude all schema fields. Use empty strings or arrays for irrelevant fields.' },
       { role: 'user', content: JSON.stringify(input) },
     ],
   });

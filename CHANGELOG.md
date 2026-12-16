@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added advisory Auto, a Chat timeline with dismissible Codex proposals, a per-task return choice and reviewed sharing of additional context.
+- Added structured handover templates, source comparisons and optional fidelity checks.
+- Expanded Effort Check explanations and linked corrections. Added a 30-case synthetic provider benchmark.
+- Added local usage and quality reporting with optional 30-day workspace retention.
+
 The Apple silicon development package bundles Codex 0.137.0, adds runtime diagnostics and interactive requests, and introduces opt-in Chat research and reviewed inline Codex tasks.
 
 The new Conatus logo pairs a C with a forward chevron. The Extensions view uses the full-colour logo and the Activity Bar uses a monochrome version.

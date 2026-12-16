@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { Research } = require('./research.cjs');
 const { OpenAI } = require('openai');
 const { turnText } = require('./handover.cjs');
@@ -100,8 +101,8 @@ class ChatSession {
     };
   }
 
-  send(draft, effort, attachment) {
-    return this.start({ draft, ...(this.access.mode === 'act' && {proposal:true}), ...(attachment && { attachment }), reply: '' }, effort);
+  send(draft, effort, attachment, _task, options) {
+    return this.start({ id: randomUUID(), draft, ...(this.access.mode === 'act' && {proposal:true}), ...(attachment && { attachment }), reply: '' }, effort, false, options);
   }
 
   continueReply({ continuationId, modelId, effort }) {
@@ -110,7 +111,7 @@ class ChatSession {
     return this.start(this.entries.at(-1), effort, true);
   }
 
-  start(entry, effort, continuing = false) {
+  start(entry, effort, continuing = false, options = {}) {
     const model = this.connection.chatModel;
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
@@ -119,7 +120,7 @@ class ChatSession {
     const history = this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
       { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
-      ...tasks.filter(task => task.index === index && task.summary)
+      ...tasks.filter(task => task.index === index && task.share !== false && task.summary)
         .map(task => ({role:'assistant',content:'Codex task result · ' + task.summary})),
     ]);
     history.push({ role: 'user', content: turnText(entry) });
@@ -138,15 +139,16 @@ class ChatSession {
     const continuationRevision = continuing ? this.historyRevision : undefined;
     this.onSave({ entries: this.entries }, continuationRevision);
     this.onChange();
-    void this.runTurn(entry, model, history, controller, continuationRevision);
+    void this.runTurn(entry, model, history, controller, continuationRevision, options);
     return true;
   }
 
-  async runTurn(entry, model, history, controller, continuationRevision) {
+  async runTurn(entry, model, history, controller, continuationRevision, options) {
     const { signal } = controller;
     const prefix = entry.reply;
     const attempt = this.attempt;
     const started = Date.now();
+    const usage = [];
     let toolCalls = 0;
     try {
       const access = this.access;
@@ -170,7 +172,7 @@ class ChatSession {
         if (signal.aborted) return;
         entry.reply += delta;
         this.onChange();
-      }, research);
+      }, research, u => usage.push(u));
       signal.throwIfAborted();
       if (reply) entry.reply = prefix + reply;
       if (!entry.reply.slice(prefix.length).trim()) {
@@ -192,6 +194,9 @@ class ChatSession {
         this.onFailure(reason, attempt, details);
       }
     } finally {
+      this.metrics?.record('chat', {...options, start:started, model:model.id, effort:entry.effort,
+        turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
+        status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});
       this.active = undefined;
       this.onSave({ entries: this.entries }, continuationRevision);

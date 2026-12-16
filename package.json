@@ -55,6 +55,11 @@
     },
     "commands": [
       {
+        "command": "conatus.benchmark",
+        "title": "Benchmark Effort Check",
+        "category": "Conatus"
+      },
+      {
         "command": "conatus.privacy",
         "title": "Open Privacy Notice",
         "category": "Conatus"
@@ -101,6 +106,7 @@
     "bundle": "esbuild src/extension.cjs --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.cjs && esbuild media/view.mjs --bundle --format=esm --splitting --minify --chunk-names=[name] --outdir=media/generated",
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
+    "benchmark": "node scripts/benchmark.mjs",
     "package": "npm run check && node scripts/runtime.cjs && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
     "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",

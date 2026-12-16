@@ -1,3 +1,5 @@
+const { randomUUID } = require('node:crypto');
+const { difference } = require('./metrics.cjs');
 const diagramInstructions = require('./diagram-instructions.cjs');
 const { turnText } = require('./handover.cjs');
 const { AppServer } = require('./app-server.cjs');
@@ -13,7 +15,7 @@ const activityTypes = new Set(['commandExecution', 'fileChange', 'webSearch', 'm
 
 function displayPath(file, directories) {
   if (!path.isAbsolute(file)) return file;
-  for (const cwd of directories) {
+  for (const cwd of directories ?? []) {
     const relative = path.relative(cwd, file);
     if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
     return relative || '.';
@@ -87,7 +89,7 @@ class CodexSession {
 
   snapshot() {
     return {
-      type: 'codexState',
+      type: 'codexState', threadId:this.threadId,
       needsLogin: this.needsLogin, cwd: this.cwd,
       model: this.model,
       automaticModel: this.automaticModel?.name,
@@ -223,7 +225,7 @@ class CodexSession {
     this.configureModels(config, models, accountType);
   }
 
-  send(draft, effort, attachment, task) {
+  send(draft, effort, attachment, task, options = {}) {
     if (this.active || this.loginComplete || this.needsLogin || !this.model || !this.canUseWorkspace(this.cwd)) return false;
     if (!supportsEffort(this.model, effort)) return false;
     if (this.threadId && this.threadCwd && this.threadCwd !== this.cwd) {
@@ -231,8 +233,8 @@ class CodexSession {
       this.onChange();
       return false;
     }
-    const entry = { draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
-    const active = { entry, task, model:this.model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
+    const entry = { id:randomUUID(), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const active = { entry, task, options, started:Date.now(), model:this.model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
     this.saveConversation();
@@ -268,6 +270,7 @@ class CodexSession {
         const { thread } = await client.start(this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
         if (this.active !== active) return;
         this.threadId = thread.id;
+        this.tokenTotal = {inputTokens:0,cachedInputTokens:0,outputTokens:0,reasoningOutputTokens:0,totalTokens:0};
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
@@ -282,6 +285,8 @@ class CodexSession {
         this.finish(active, 'interrupted');
         return;
       }
+      active.baseline = this.tokenTotal;
+      this.tokenTotal = undefined;
       active.dispatched = true;
       const { turn } = await client.turn(this.threadId, active.model.id, draft, effort, active.task?.id);
       if (this.active === active && turn.status === 'inProgress') {
@@ -339,6 +344,10 @@ class CodexSession {
       return;
     }
     if (!active.turnId) return;
+    if (method === 'thread/tokenUsage/updated') {
+      active.tokens = params.tokenUsage?.total;
+      return;
+    }
     if (method === 'error') {
       if (params.willRetry) {
         const reason = params.error?.codexErrorInfo === 'serverOverloaded'
@@ -387,6 +396,10 @@ class CodexSession {
       kind: tool ? 'tool' : command ? 'command' : 'files',
       status: item.status ?? (starting ? 'inProgress' : 'completed'),
       lines,
+      ...(active.entry.taskId && !command && !tool && {
+        operations:item.changes.map(c => c.kind.move_path ? 'Moved' :
+          c.kind.type === 'add' ? 'Added' : c.kind.type === 'delete' ? 'Deleted' : 'Updated'),
+      }),
       exitCode: command ? item.exitCode : null,
     };
     const activities = active.entry.activities;
@@ -435,6 +448,17 @@ class CodexSession {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
     }
     this.active = undefined;
+    if (active.dispatched) this.tokenTotal = active.tokens;
+    const commands = active.entry.activities.filter(a => a.kind === 'command');
+    this.metrics?.record('codex', {
+      start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
+      status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
+      recommendation:active.task?.recommendation ?? active.options?.recommendation,
+      applied:active.task?.applied ?? active.options?.applied,
+      commands:commands.length, failures:commands.filter(c => c.exitCode > 0 || c.status === 'failed').length,
+      changes:active.entry.activities.filter(a => a.kind === 'files' && a.status === 'completed').length,
+      usage:[difference(active.baseline,active.tokens)],
+    });
     active.task?.finish(active.entry, active.turnId);
     this.saveConversation();
     if (!this.model && this.error) this.server?.close?.(Error(this.error));
@@ -475,6 +499,7 @@ class CodexSession {
 
   restoreConversation(record) {
     if (this.active) return;
+    this.tokenTotal = undefined;
     this.threadId = record?.threadId;
     this.threadCwd = record?.cwd;
     this.threadLoaded = false;
@@ -487,6 +512,7 @@ class CodexSession {
   }
 
   disconnect(error) {
+    this.tokenTotal = undefined;
     this.needsLogin = false;
     this.tools = [];
     this.loginComplete?.({error:error.message});

@@ -1,0 +1,100 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Metrics, difference, responseUsage} from '../src/metrics.cjs';
+import {totals} from '../media/usage.mjs';
+import {explain, assessDraft} from '../media/assessment.mjs';
+import {compare, fixtures} from '../src/benchmark.cjs';
+import {validEvent} from '../src/codex-client.cjs';
+
+const model = {id:'demo',efforts:['low','medium','high'],defaultEffort:'medium'};
+test('all ten benchmark categories compare three runs with independent fixed baselines', async () => {
+  assert.equal(fixtures.length,30);
+  assert.equal(new Set(fixtures.map(f => f.id.split('-')[0])).size,10);
+  const rows = await compare(model,{rules:input => assessDraft({...input,model})});
+  assert.equal(rows.length,210);
+  assert.equal(rows.filter(r => r.provider === 'rules').length,90);
+  for (const id of ['implementation-1','investigation-1','ambiguous-1','followup-1'])
+    assert.ok(rows.find(r => r.provider === 'rules' && r.id === id).agreement);
+});
+
+test('interaction does not determine effort and linked corrections stay advisory', () => {
+  const draft = 'Rename the Retry button to Try again in the failed-job dialog.';
+  const original = assessDraft({draft,mode:'chat',model,automatic:true});
+  const hint = explain(original,{draft,model,correction:true});
+  assert.equal(original.effort,'low');
+  assert.equal(hint.interaction,'execute');
+  assert.equal(hint.effort,'medium');
+  assert.match(hint.factors.at(-1),/unsuccessful/);
+  const ambiguous = {question:'Which goal?'};
+  assert.equal(explain(ambiguous,{model,draft,correction:true}),ambiguous);
+});
+
+test('usage stays in memory unless enabled, omits text, expires and deletes', async () => {
+  let disk;
+  const storage = {get:()=>disk,update:async (k,v)=>{disk=v;}};
+  const metrics = new Metrics(storage,()=>{},assert.fail);
+  const start = Date.now()-100;
+  metrics.record('chat',{start, turn:'a',draft:'secret',reply:'secret',usage:[
+    responseUsage({input_tokens:4,output_tokens:2,total_tokens:6}),responseUsage({input_tokens:5,output_tokens:3,total_tokens:8})]});
+  metrics.record('codex',{start,origin:'a',task:'t',turn:'b',error:'secret',usage:[undefined]});
+  metrics.record('chat',{start,turn:'c',correction:'t'});
+  assert.equal(new Set(metrics.rows.map(r=>r.workflow)).size,1);
+  assert.equal(metrics.rows[0].total,14);
+  assert.equal(disk,undefined);
+  metrics.handle({action:'retain',enabled:true});
+  await metrics.tail;
+  assert.doesNotMatch(JSON.stringify(disk),/secret/);
+  disk.rows[0].end = 0;
+  const restored = new Metrics(storage,()=>{},assert.fail);
+  assert.equal(restored.rows.length,2);
+  await restored.clear();
+  assert.deepEqual(disk.rows,[]);
+  restored.handle({action:'retain',enabled:false});
+  await restored.tail;
+  assert.equal(disk,undefined);
+});
+
+test('overlapping work counts once and totals distinguish partial and missing coverage', () => {
+  assert.deepEqual(totals([{start:10,end:120,total:14},{start:30,end:140}]),{elapsed:130,tokens:14,partial:true});
+  assert.equal(totals([{start:10,end:100}]).tokens,undefined);
+  const counts = n => ({inputTokens:n,cachedInputTokens:0,outputTokens:n,reasoningOutputTokens:0,totalTokens:n*2});
+  assert.equal(difference(counts(2),counts(4)).total,4);
+  assert.equal(difference(undefined,counts(2)),undefined);
+  assert.equal(difference(counts(4),counts(2)),undefined);
+  assert.ok(validEvent('thread/tokenUsage/updated',{turnId:'turn',threadId:'thread',tokenUsage:{total:counts(2)}}));
+  assert.equal(validEvent('thread/tokenUsage/updated',{turnId:'turn'}),false);
+});
+
+test('an observed thread counts cumulative updates once and ignores stale turns', async () => {
+  const {CodexSession} = await import('../src/codex-session.cjs');
+  const session = new CodexSession({canUseWorkspace:()=>true,onChange(){}});
+  const metrics = new Metrics({get:()=>undefined},()=>{},assert.fail);
+  session.metrics = metrics;
+  session.model = model;
+  let n = 0;
+  session.server = {request:async method => method === 'thread/start' ? {thread:{id:'thread'}} :
+    {turn:{id:String(++n),status:'inProgress'}}};
+  const notify = (turnId,tokens) => session.notify('thread/tokenUsage/updated',{threadId:'thread',turnId,
+    tokenUsage:{total:{inputTokens:tokens,outputTokens:tokens,totalTokens:tokens*2,cachedInputTokens:0,reasoningOutputTokens:0}}});
+  for (const turnId of ['1','2']) {
+    assert.equal(session.send('Test','medium'),true);
+    await new Promise(setImmediate);
+    notify(turnId,Number(turnId)*10);
+    notify(turnId,Number(turnId)*10);
+    notify('unrelated',500);
+    session.notify('turn/completed',{threadId:'thread',turn:{id:turnId,status:'completed',items:[]}});
+  }
+  assert.deepEqual(metrics.rows.map(r=>r.total),[20,20]);
+});
+
+test('storage failures leave measurement and conversation processing available', async () => {
+  let warnings = 0;
+  const metrics = new Metrics({get:()=>undefined,update:async()=>{throw Error('Disk unavailable');}},()=>{},()=>warnings++);
+  metrics.handle({action:'retain',enabled:true});
+  metrics.record('check',{provider:'rules',checkId:4,recommendation:'high'});
+  metrics.record('chat',{checkId:4,effort:'high',recommendation:'high',applied:true});
+  await metrics.tail;
+  assert.ok(warnings > 0);
+  assert.equal(metrics.rows.at(-1).assessment.provider,'rules');
+  assert.equal(metrics.rows.at(-1).applied,true);
+});

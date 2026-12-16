@@ -29,6 +29,8 @@ function validEvent(method, params) {
     case 'turn/completed': return validTurn(params.turn) && params.turn.status !== 'inProgress';
     case 'item/started': case 'item/completed': return validItem(params.item);
     case 'item/agentMessage/delta': return typeof params.delta === 'string' && typeof params.itemId === 'string';
+    case 'thread/tokenUsage/updated': return typeof params.turnId === 'string' &&
+      typeof params.threadId === 'string' && !!params.tokenUsage?.total;
     case 'thread/status/changed': return !params.status?.activeFlags || Array.isArray(params.status.activeFlags);
     case 'serverRequest/resolved': case 'error': case 'item/reasoning/summaryTextDelta': return true;
     default: return false;

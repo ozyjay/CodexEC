@@ -10,6 +10,7 @@ const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs')
 const apple = require('./apple-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { recentAssessmentHistory } = require('./assessment-history.cjs');
+const { Metrics } = require('./metrics.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
@@ -141,6 +142,13 @@ function activate(context) {
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   const tasks = new TaskCoordinator(context.workspaceState, handover, message => void vscode.window.showWarningMessage(message));
+  let showingMetrics = false;
+  const metrics = new Metrics(context.workspaceState,
+    data => { if (showingMetrics && currentView?.visible) void currentView.webview.postMessage(data); },
+    () => void vscode.window.showWarningMessage('Could not update local metrics. Check retention or clear metrics again.'));
+  chat.metrics = session.metrics = handover.metrics = metrics;
+  const expiry = setInterval(() => metrics.prune(), 3600000);
+  context.subscriptions.push({dispose:() => clearInterval(expiry)});
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
@@ -155,7 +163,7 @@ function activate(context) {
         modal: true,
         detail: [
           'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
-          'Read and Act can send file excerpts to OpenAI and use web search when you enable those permissions. Act includes task summaries in later Chat requests.',
+          'Read and Act can send file excerpts to OpenAI and use web search when you enable those permissions. Act includes a summary in future Chat requests unless you opt out before running.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -208,7 +216,7 @@ function activate(context) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
-      detail: 'This permanently removes local Chat and Codex conversations, links and attachments. Codex CLI threads are stored separately.',
+      detail: 'This permanently removes local Chat and Codex conversations, links, metrics and attachments. Codex CLI threads are stored separately.',
     }, 'Clear history');
     if (choice !== 'Clear history') return;
     if (chat.active || session.active) {
@@ -218,6 +226,7 @@ function activate(context) {
     try {
       await handover.clearHistory();
       await tasks.clear();
+      await metrics.clear();
       await context.workspaceState.update('clearedLegacyHistory', true);
       void currentView?.webview.postMessage({ type: 'clearLegacyHistory' });
     } catch {
@@ -340,13 +349,16 @@ function activate(context) {
           contextTurns: history.length,
         });
         try {
-          const input = { draft, mode, allowedEfforts, history, ...(isChat && {access:chat.access}),
+          const usage = [];
+          const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
             ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
           };
           const result = await (checker ?? assessment).assess(input, signal);
           timeout.throwIfAborted();
           if (controller.signal.aborted) return;
           if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
+          metrics.record('check',{start:started, checkId:requestId, provider:checker?.provider ?? 'chatgpt',
+            model:result?.requestedModel?.id, status:result?.outcome, recommendation:result?.advice?.effort, usage});
           log.info('Effort Check finished', {
             requestId, outcome: result?.outcome ?? 'unavailable', elapsedMs: Date.now() - started,
           });
@@ -359,6 +371,7 @@ function activate(context) {
             : checker ? checker.provider
             : isUsageLimit(error) ? 'usage'
               : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
+          metrics.record('check',{start:started, provider:checker?.provider ?? 'chatgpt',status:'failed'});
           log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
           await webview.postMessage({ type: 'assessmentResult', requestId, error: code });
         } finally {
@@ -369,6 +382,10 @@ function activate(context) {
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
+          case 'usage':
+            showingMetrics = message.action !== 'close';
+            if (showingMetrics) void metrics.handle(message);
+            break;
           case 'composerSync':
             void webview.postMessage({ type: 'composerPreferences', preferences: composerPreferences(context.globalState) });
             break;
@@ -516,6 +533,8 @@ function activate(context) {
           case 'assessmentLocal':
             if (assessmentModes.includes(message.mode) && assessmentTriggers.includes(message.trigger) &&
                 localOutcomes.includes(message.outcome)) {
+              metrics.record('check',{start:Date.now()-(Number.isSafeInteger(message.elapsedMs) ? Math.min(60000, Math.max(0,message.elapsedMs)) : 0),
+                provider:'rules', checkId:message.requestId, status:message.outcome, recommendation:message.effort});
               log.info('Local Effort Check finished', {
                 mode: message.mode, trigger: message.trigger, outcome: message.outcome,
               });
@@ -528,12 +547,14 @@ function activate(context) {
       });
       const visibility = view.onDidChangeVisibility(() => {
         if (!view.visible) cancelAssessment('sidebar hidden');
+        else if (showingMetrics) metrics.handle({action:'sync'});
       });
       view.onDidDispose(() => {
         cancelAssessment('sidebar disposed');
         visibility.dispose();
         messages.dispose();
         if (currentView === view) {
+          showingMetrics = false;
           cancelCurrentCheck = undefined;
           tasks.preview = undefined;
           if (!chat.active) chat.resetAccess('sidebar disposed');
@@ -551,6 +572,42 @@ function activate(context) {
 
   context.subscriptions.push(
     auth.onSignOut(disconnect),
+    vscode.commands.registerCommand('conatus.benchmark', async () => {
+      const checker = localChecker ?? (assessment.assessmentEnabled ? assessment : undefined);
+      const name = localChecker?.provider ?? 'ChatGPT';
+      const selected = checker?.model;
+      const targets = [assessment.chatModel, session.model].filter(m => m?.efforts.length);
+      if (!targets.length) return vscode.window.showInformationMessage('Connect a target model with supported effort levels first.');
+      const target = await vscode.window.showQuickPick(targets.map(model => ({label:model.name, model})),
+        {title:'Choose a target model for the effort comparison'});
+      if (!target) return;
+      const detail = checker ? 'Runs 90 synthetic assessments with ' + name +
+        ' and compares them with local rules and fixed effort levels. ChatGPT checks use your plan.' :
+        'Compares local rules with model default and fixed effort levels. Enable a checker to include it.';
+      if (await vscode.window.showInformationMessage('Benchmark Effort Check?', {modal:true,
+        detail:detail + ' No workspace text is used and no tasks execute.'},'Run benchmark') !== 'Run benchmark') return;
+      const {compare} = require('./benchmark.cjs');
+      const {assessDraft} = await import('../media/assessment.mjs');
+      const providers = {rules:input => assessDraft({...input,model:target.model})};
+      const controller = new AbortController();
+      if (checker) providers[name] = async (input,signal) => {
+        if (checker.model !== selected || (checker !== assessment && localChecker !== checker)) controller.abort();
+        signal.throwIfAborted();
+        return (await checker.assess(input,AbortSignal.any([signal,AbortSignal.timeout(45000)])))?.advice;
+      };
+      await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
+        title:'Benchmarking Effort Check', cancellable:true}, async (_,token) => {
+        const listener = token.onCancellationRequested(() => controller.abort());
+        try {
+          const rows = await compare(target.model,providers,controller.signal);
+          const report = await vscode.workspace.openTextDocument({language:'json',
+            content:JSON.stringify({checker:typeof selected === 'string' ? selected : selected?.id ?? 'rules',rows},null,2)});
+          await vscode.window.showTextDocument(report);
+        } catch {
+          if (!controller.signal.aborted) void vscode.window.showWarningMessage('Benchmark unavailable.');
+        } finally { listener.dispose(); }
+      });
+    }),
     vscode.commands.registerCommand('conatus.codexSignIn', signInCodex),
     vscode.commands.registerCommand('conatus.codexDiagnostics', async () => {
       await session.connect();

@@ -4,12 +4,14 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 ## Conversation modes
 
-A compact **Chat | Codex** switch in the header keeps the active mode visible while the user writes and sends.
+The **Auto | Chat | Codex** picker starts in Chat for new sidebars. Auto uses the Chat destination and access. It suggests Discuss, Inspect or Execute. Choosing a suggested access level does not enable additional tools or send anything. Direct Codex shows the workspace and thread. Changes invalidate advice.
+
+The expanded control shows effort, purpose, work, interaction and supporting factors. **Link next correction** adds a local hint for an explicitly unsuccessful result. It can move a suggestion one supported step towards High and leaves the selection untouched. Tool failures, connection errors and authentication issues alone never raise effort.
 
 - **Chat** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
 - **Codex** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
 
-Both modes share the same compact disclosure and apply action. The ordinary switch shares no conversation history. **Continue in Chat** and **Continue in Codex** open a [handover preview](architecture.md#linked-conversations). Choose the current, linked or new destination as available. The preview counts selected characters and estimates tokens at roughly four characters per token. At 100,000 characters it warns about model context limits. The warning leaves both transfer options available. Transfer the original messages or an editable brief. Both show character counts and estimated tokens. Generated briefs aim for 6,000 characters or fewer. Longer briefs can be attached and edited.
+Both modes share the same compact disclosure and apply action. The ordinary switch shares no conversation history. **Continue in Chat** and **Continue in Codex** open a [handover preview](architecture.md#linked-conversations). Choose the current, linked or new destination as available. The preview counts selected characters and estimates tokens at roughly four characters per token. At 100,000 characters it warns about model context limits. The warning leaves both transfer options available. Transfer the original messages or an editable free-form or structured brief. The optional fidelity check compares numbered source exchanges with the edited brief using the chosen provider. Editing cancels outstanding generation. Both show character counts and estimated tokens. Generated briefs aim for 6,000 characters or fewer. Longer briefs can be attached and edited.
 
 Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Chat, Codex and Effort Check. ChatGPT initially uses the Chat reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 

@@ -2,9 +2,9 @@
 
 | Item | Details |
 | --- | --- |
-| Status | Draft — for discussion |
-| Decision | Pending |
-| Priority | Not assigned |
+| Status | Accepted for implementation and evaluation |
+| Decision | All four initiatives committed |
+| Priority | Timeline, handover, assessment, Auto and reporting |
 | Scope | Future product development |
 
 Related documentation: [Effort Check UX](effort-check.md) · [Technical direction](architecture.md)
@@ -585,17 +585,17 @@ External products evolve. Their current capabilities should be verified before m
 
 ## 12. Decision record
 
-To be completed when this proposal is revisited.
+Implementation record and remaining validation are in [Product evaluation](product-evaluation.md).
 
 | Item | Decision |
 | --- | --- |
-| Proposal D — Unified conversation with two engines | Pending |
-| Advisory Auto preference | Pending |
-| Proposal A — Effort Check | Pending |
-| Proposal B — Selective handovers | Pending |
-| Proposal C — Transparent metrics | Pending |
-| Evaluation programme | Pending |
-| Implementation priority | Pending |
+| Proposal D — Unified conversation with two engines | Default Chat timeline with direct Codex access |
+| Advisory Auto preference | Advisory, Chat destination |
+| Proposal A — Effort Check | Explainable advice and explicit corrections |
+| Proposal B — Selective handovers | Optional templates and summary opt-out |
+| Proposal C — Transparent metrics | Session reporting and opt-in workspace retention |
+| Evaluation programme | Synthetic benchmarks plus live evaluation |
+| Implementation priority | Baseline, D, B, A, Auto, C |
 | Review date | Not scheduled |
 
 ### Review notes

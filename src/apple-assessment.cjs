@@ -55,7 +55,7 @@ async function assess(input, signal) {
 
 async function brief(prompt, text, signal) {
   const output = await runHelper({ transcript: text }, signal,
-    prompt + ' Start with “The user requested” and state the specific change or question. Refer to the assistant in third person.');
+    prompt);
   if (!output.startsWith('"')) throw Object.assign(new Error('Apple brief failed.'), { code: output });
   const result = JSON.parse(output);
   if (!result.trim()) throw new Error('Empty Apple brief.');

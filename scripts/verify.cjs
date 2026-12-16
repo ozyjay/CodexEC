@@ -1,6 +1,6 @@
 const { execFileSync: run } = require('node:child_process');
 const fs = require('node:fs');
-const file = 'conatus-darwin-arm64-' + require('../package.json').version + '.vsix';
+const file = process.argv[2] ?? 'conatus-darwin-arm64-' + require('../package.json').version + '.vsix';
 const dir = fs.mkdtempSync('out/verify-');
 try {
   const list = run('unzip', ['-Z1', file]).toString();

@@ -70,6 +70,9 @@ export class HandoverView {
       this.el('exchanges').replaceChildren();
       this.el('context-preview').replaceChildren();
       this.brief.value = '';
+      this.el('comparison').textContent = '';
+      this.el('fidelity-result').textContent = '';
+      this.el('fidelity').hidden = true;
     };
     this.destination.onchange = () => this.selectDestination();
     this.format.onchange = () => {
@@ -77,18 +80,32 @@ export class HandoverView {
       this.update();
     };
     this.replace.onchange = () => this.update();
-    this.brief.oninput = () => this.update();
-    this.generate.onclick = () => {
+    this.template = byId('brief-template');
+    this.template.onchange = () => {
+      if (this.generating) this.stopGeneration();
+      this.update();
+    };
+    const generate = check => {
+      if (!this.model || this.generating) return;
       this.generating = ++this.sequence;
       this.el('handover-error').textContent = '';
       this.request('generate', { ...this.selection(), requestId: this.generating,
+        ...(check ? {check:true, brief:this.brief.value} :
+          this.format.value === 'structured' ? {template:this.template.value} : {}),
         provider: this.provider.value, modelId: this.model.id, effort: this.effort() });
+      this.update();
+    };
+    this.generate.onclick = () => generate(false);
+    byId('check-brief').onclick = () => generate(true);
+    this.brief.oninput = () => {
+      if (this.generating) this.stopGeneration();
+      byId('fidelity-result').textContent = '';
       this.update();
     };
     this.attach.onclick = () => {
       this.attach.disabled = true;
       if (this.preview) {
-        const fields = { ...this.selection(), format:this.format.value, brief:this.brief.value, replace:this.replace.checked };
+        const fields = { ...this.selection(), format:this.format.value === 'original' ? 'original' : 'brief', brief:this.brief.value, replace:this.replace.checked };
         if (this.preview.inline) this.post({type:'task', action:'prepare', ...fields});
         else this.request('attach', fields);
       } else {
@@ -261,7 +278,7 @@ export class HandoverView {
     const option = options.find(o => o.value === this.destination.value);
     this.el('replace-link').hidden = !option.replace;
     this.replace.checked = false;
-    const selected = this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
+    const selected = this.preview.taskIndex !== undefined ? [this.preview.taskIndex] : this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
     this.el('exchanges').replaceChildren(...items.map(item => {
       const row = document.createElement('div');
       row.className = 'exchange';
@@ -271,7 +288,7 @@ export class HandoverView {
       box.checked = selected.includes(item.index);
       const details = document.createElement('details');
       const title = document.createElement('summary');
-      title.textContent = (item.index < option.position ? 'Earlier · ' : '') + item.text.slice(5, 85).split('\n')[0];
+      title.textContent = '[' + (item.index + 1) + '] ' + (item.index < option.position ? 'Earlier · ' : '') + item.text.slice(5, 85).split('\n')[0];
       box.setAttribute('aria-label', 'Include ' + title.textContent);
       const body = document.createElement('p');
       body.textContent = item.text;
@@ -285,6 +302,7 @@ export class HandoverView {
 
   resetBrief() {
     if (this.generating) this.stopGeneration();
+    this.el('fidelity-result').textContent = '';
     this.brief.value = '';
     this.el('handover-error').textContent = '';
     this.update();
@@ -304,8 +322,10 @@ export class HandoverView {
     const validBrief = !!this.brief.value.trim();
     this.el('brief-count').textContent = sizeLabel(this.brief.value.length);
     this.attach.disabled = !validBrief;
+    this.el('fidelity').hidden = true;
     if (!this.preview) return;
-    const useBrief = this.format.value === 'brief';
+    const useBrief = this.format.value !== 'original';
+    this.el('template-field').hidden = this.format.value !== 'structured';
     const indices = new Set(this.selection().indices);
     const valid = indices.size > 0;
     const info = this.el('selection-count');
@@ -316,6 +336,16 @@ export class HandoverView {
         if (indices.has(item.index)) length += item.text.length;
       }
       info.textContent = indices.size + ' selected · ' + sizeLabel(length);
+      if (useBrief && validBrief) {
+        const change = Math.round(100 * (1 - this.brief.value.length / length));
+        this.el('brief-count').textContent += ' · ' + Math.abs(change) + '% ' + (change >= 0 ? 'shorter' : 'longer') + ' by character count';
+        this.el('fidelity').hidden = false;
+        this.el('comparison').textContent = this.preview.items.filter(item => indices.has(item.index))
+          .map(item => '[' + (item.index + 1) + '] ' + item.text).join('\n\n');
+        this.el('check-brief').disabled = !this.model || !!this.generating;
+        this.el('check-brief').textContent = this.provider.value === 'chatgpt'
+          ? 'Send selection and brief to ChatGPT for fidelity check' : 'Check fidelity locally';
+      }
       if (length >= largeSelectionChars) {
         info.textContent += useBrief
           ? '. This selection may exceed the model’s context window when generating a brief. You can write your own brief.'
@@ -342,7 +372,7 @@ export class HandoverView {
       : 'This model generates the brief locally.') + ' Changing the selected exchanges clears your brief.';
     this.generate.disabled = !valid || !this.model || !!this.generating;
     this.generate.textContent = this.generating ? 'Generating…' : cloud ? 'Generate brief with ChatGPT' : 'Generate brief locally';
-    this.brief.readOnly = !!this.generating;
+    this.brief.readOnly = false;
     this.attach.disabled = !valid || (useBrief && (!validBrief || !!this.generating)) ||
       (!this.el('replace-link').hidden && !this.replace.checked);
   }
@@ -370,6 +400,7 @@ export class HandoverView {
         this.generating = undefined;
         this.el('handover-error').textContent = data.error ?? '';
         if (data.brief) this.brief.value = data.brief;
+        this.el('fidelity-result').textContent = data.findings ?? '';
         this.update();
         break;
       case 'handoverShared': this.review(data.shared); break;

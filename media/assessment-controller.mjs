@@ -1,4 +1,4 @@
-import { assessDraft } from './assessment.mjs';
+import { assessDraft, explain } from './assessment.mjs';
 
 export class AssessmentController {
   constructor(postMessage, nextRequestId) {
@@ -7,6 +7,8 @@ export class AssessmentController {
   }
 
   assess(context, signal, trigger, useModel, attachment, localProvider, localModel) {
+    const started = Date.now();
+    this.checkId = undefined;
     this.error = '';
     this.result = undefined;
     const { draft, mode } = context;
@@ -21,8 +23,10 @@ export class AssessmentController {
         advice = assessDraft({ ...context, draft: attachment.text });
         if (advice) this.result = { contextSource: attachment.source };
       }
+      this.checkId = this.nextRequestId?.();
+      advice = explain(advice, context);
       this.postMessage({
-        type: 'assessmentLocal', mode, trigger,
+        type: 'assessmentLocal', mode, trigger, requestId:this.checkId, elapsedMs:Date.now()-started, effort:advice?.effort,
         outcome: advice?.question ? 'clarification' : advice ? 'recommendation' : 'no-suggestion',
       });
       return advice;
@@ -32,12 +36,12 @@ export class AssessmentController {
       return null;
     }
     return new Promise(resolve => {
-      const requestId = this.nextRequestId();
+      const requestId = this.checkId = this.nextRequestId();
       const finish = advice => {
         clearTimeout(timeout);
         signal.removeEventListener('abort', abort);
         this.pending = undefined;
-        resolve(advice);
+        resolve(explain(advice, context));
       };
       const abort = () => {
         finish(null);

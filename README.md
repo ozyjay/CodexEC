@@ -4,6 +4,14 @@
 
 Use **Chat** to explore an idea and **Codex** to work on your repository. You decide which exchanges to carry between them. Conatus is an independent extension.
 
+## One conversation, two engines
+
+New sidebars start in **Chat**. Choose **Auto** to see suggestions for discussing, inspecting or executing a request. Auto sends to Chat with your current access. Choosing Read or Act leaves tool permissions under your control. **Codex** sends directly to the displayed workspace and thread.
+
+The Chat timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Chat** to keep the result Codex only. **Share additional context** opens the specific completed exchange for review. **Link next correction** marks your next Chat request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+
+Open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
+
 ## Get started
 
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
@@ -72,7 +80,7 @@ To troubleshoot Read, open **View → Output** and select **Conatus**. Check **C
 
 **Act** produces a proposal. Choose **Review Codex task**, select the context and destination, then review the folder, model, instructions and effort. A new conversation is preferred. Confirm any link replacement. **Run in Codex** starts the task under Codex permissions, independently of the Chat file and web settings.
 
-Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card shows the summary included in future Chat replies. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.
+Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card labels the summary **Included in Chat** or **Codex only**. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.
 
 ### Effort Check
 
@@ -90,10 +98,10 @@ Active replies can run beyond two minutes. Chat stops waiting after two minutes 
 
 ## Continue a conversation in the other mode
 
-The **Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
+The **Auto | Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
 
 1. Review the destination and expand exchanges to read them locally. The most recent eight new exchanges are preselected. You can include earlier ones or deselect any you want to omit. The preview shows the character count and a rough token estimate. Large selections trigger a warning. You can still continue, though the model may reject a request that exceeds its context window.
-2. Choose **Original messages** or write an **Editable brief**. To generate a brief, choose **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Select a model and its thinking effort where available. Local generation works without ChatGPT sign-in and never switches to ChatGPT automatically. Review the result before continuing. You can edit past the 6,000-character target.
+2. Choose **Original messages**, **Editable brief** or **Structured brief**. Implementation, investigation and review templates can cite numbered exchanges. Compare sources and optionally check fidelity using the selected provider. The check sends both the selection and the edited brief. Review the findings yourself. To generate a brief, choose **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Select a model and its thinking effort where available. Local generation works without ChatGPT sign-in and never switches to ChatGPT automatically. Review the result before continuing. You can edit past the 6,000-character target.
 3. Choose **Continue**. The context appears above your draft. You can inspect it, edit a brief or remove the attachment. ChatGPT Effort Check includes attached context and may run automatically if you enabled automatic checks.
 4. Enter a request such as “Implement the agreed design” and select **Send**. The first successful reply links the conversations. Expand the context on a saved turn to see what was shared.
 

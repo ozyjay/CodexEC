@@ -8,7 +8,7 @@ const instructions = [
   'If the draft is empty or incomplete, return {"kind":"none"}. If a missing decision materially changes the work, return {"kind":"clarify","question":"one focused question"}.',
   'Otherwise pick the lowest suitable value from allowedEfforts, ordered by increasing depth: none, minimal, low, medium, high, xhigh, max.',
   'Use lower effort for a narrow, specified task and higher effort for uncertainty, competing constraints or deeper verification. If allowedEfforts is empty, return {"kind":"none"}.',
-  'For advice, return {"kind":"recommend","effort":"one allowed value","purpose":"outcome","work":"work involved","reason":"why the effort fits"}. Return only a JSON object.',
+  'Classify interaction independently as discuss (conversation), inspect (research) or execute (workspace changes). Give one to three observable factors. For advice, return {"kind":"recommend","interaction":"discuss|inspect|execute","factors":["observable factor"],"effort":"one allowed value","purpose":"outcome","work":"work involved","reason":"why the effort fits"}. Return only a JSON object.',
 ].join('\n');
 
 function parseAdvice(output, efforts) {
@@ -30,6 +30,8 @@ function parseAdvice(output, efforts) {
     outcome: 'recommendation',
     advice: {
       effort: advice.effort,
+      ...(['discuss','inspect','execute'].includes(advice.interaction) && {interaction:advice.interaction}),
+      ...(Array.isArray(advice.factors) && {factors:advice.factors.filter(concise).slice(0,3)}),
       purpose: advice.purpose.trim(),
       work: advice.work.trim(),
       reason: advice.reason.trim(),

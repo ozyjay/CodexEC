@@ -128,9 +128,9 @@ class Handover {
     }));
   }
 
-  review(mode, action, index) {
+  review(mode, action, index, taskSource) {
     this.idle();
-    const incoming = action === 'updates' || action === 'retry';
+    const incoming = action === 'taskReturn' || action === 'updates' || action === 'retry';
     const source = incoming ? opposite[mode] : mode;
     const dest = opposite[source];
     const from = this.stores[source];
@@ -142,9 +142,9 @@ class Handover {
       requireValid(Number.isSafeInteger(index) && ['failed', 'interrupted'].includes(entry?.status) && entry.attachment);
       retry = entry.attachment;
     }
-    const sourceId = incoming ? retry?.sourceId ?? current?.[source] : from.activeId;
+    const sourceId = incoming ? taskSource ?? retry?.sourceId ?? current?.[source] : from.activeId;
     const record = from.records.get(sourceId);
-    const items = exchanges(record);
+    const items = exchanges(record).filter(item => action !== 'taskReturn' || item.index === index);
     requireValid(items.length, 'No completed exchanges are available.');
     const linked = this.link(source, sourceId);
     const options = [];
@@ -173,7 +173,7 @@ class Handover {
     const token = randomUUID();
     this.preview = { inline, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry });
+    this.post({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {
@@ -201,14 +201,20 @@ class Handover {
   }
 
   async generate(message, connection) {
-    const { text, token, local } = this.selection(message);
+    const { text, items, token, local } = this.selection(message);
+    const source = message.template || message.check
+      ? items.map(item => '[' + (item.index + 1) + '] ' + item.text).join('\n\n') : text;
     this.generation?.abort();
     const controller = new AbortController();
     controller.provider = message.provider;
+    const start = Date.now(), usage = [];
     this.generation = controller;
     try {
-      const brief = await generateBrief(connection, local, message, text, controller.signal);
-      if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId, brief });
+      const brief = await generateBrief(connection, local, {...message,onUsage:u => usage.push(u)}, source, controller.signal);
+      if (!controller.signal.aborted) this.metrics?.record(message.check ? 'fidelity' : 'brief', {
+        start, provider:message.provider, model:message.modelId, effort:message.effort, chars:text.length, usage,
+      });
+      if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId, ...(message.check ? {findings:brief} : {brief}) });
     } catch (error) {
       if (!controller.signal.aborted) this.post({ type: 'handoverBrief', token, requestId: message.requestId,
         error: error.code === 'context' ? 'Select fewer exchanges to fit the Apple model’s context window.'
@@ -256,7 +262,11 @@ class Handover {
     const a = this.attachment(mode, message.attachmentId);
     if (message.attachmentId && !a) return false;
     if (a) this.pending = undefined;
-    const accepted = this.sessions[mode].send(message.draft, message.effort, a);
+    const options = {recommendation:message.recommendation, applied:message.applied,
+      checkId:message.checkId, origin:a && this.stores[a.source].records.get(a.sourceId)?.entries[a.indices.at(-1)]?.id};
+    if (mode === 'chat' && message.correction && this.sessions.chat.tasks?.().some(t => t.id === message.correction && t.summary))
+      options.correction = message.correction;
+    const accepted = this.sessions[mode].send(message.draft, message.effort, a, undefined, options);
     if (!accepted && a) this.pending = a;
     return accepted;
   }

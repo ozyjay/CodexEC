@@ -644,3 +644,63 @@ test('Reply settings restore length, leave effort alone and close on Escape', as
   document.querySelector('input[value="codex"]').click();
   assert.equal(panel.hidden, true);
 });
+
+test('Auto keeps Chat routing during a check and requires explicit access selection',async t => {
+  const {messages,receive,element,edit,state} = await openSidebar(t,{localTrigger:'manual'});
+  receive({...state,enabled:false});
+  receive({type:'chatState',entries:[],busy:false,access:{mode:'chat'},historyRevision:1});
+  document.querySelector('input[name="mode"][value="auto"]').click();
+  edit('Rename the Retry button to Try again in the failed-job dialog.');
+  element('effort-check').click();
+  await new Promise(setImmediate);
+  assert.match(element('route-label').textContent,/Sends to Chat.*execute/);
+  assert.ok(!messages.some(m => m.type === 'chatAccess' || m.type === 'codexSend'));
+  element('suggest-access').click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',mode:'act',files:false,web:false});
+  receive({...state,enabled:true});
+  element('effort-check').click();
+  assert.equal(messages.at(-1).type,'assessmentRequest');
+  element('composer').dispatchEvent(new window.Event('submit'));
+  assert.equal(messages.at(-1).type,'chatSend');
+  assert.equal(messages.at(-1).effort,'medium');
+  receive({type:'submission',accepted:true,requestId:messages.at(-1).requestId});
+});
+
+test('Codex-only task choice precedes launch and leaves the Chat draft intact',async t => {
+  const {messages,receive,element,edit,sol} = await openSidebar(t);
+  const panel = element('task');
+  panel.showModal = () => {panel.open = true;};
+  element('handover').close = () => {};
+  edit('Next question');
+  receive({type:'taskPreview',id:'t',attachment:{id:'a',text:'Selected'},model:sol,
+    draft:'Add tests',cwd:'/repo',destination:'Existing',threadId:'original-thread'});
+  assert.match(element('task-target').textContent,/original-thread/);
+  assert.equal(element('task-share').checked,true);
+  element('task-share').click();
+  assert.ok(!messages.some(m => m.action === 'run'));
+  element('task-run').click();
+  assert.equal(messages.at(-1).share,false);
+  assert.equal(element('draft').value,'Next question');
+});
+
+test('editing during brief generation discards late content and fidelity leaves the brief intact',async t => {
+  const {messages,receive,element,change} = await openSidebar(t);
+  element('handover').showModal = () => {};
+  receive({type:'handoverPreview',source:'chat',dest:'codex',token:'p',
+    options:[{label:'New',value:'new',position:0}],items:[{index:0,text:'User\nDo this'}]});
+  change(element('context-format'),'structured');
+  change(element('brief-template'),'review');
+  element('generate-brief').click();
+  const request = messages.at(-1);
+  assert.equal(request.template,'review');
+  element('brief').value='My edits';
+  element('brief').oninput();
+  receive({type:'handoverBrief',token:'p',requestId:request.requestId,brief:'Too late'});
+  assert.equal(element('brief').value,'My edits');
+  element('check-brief').click();
+  const check = messages.at(-1);
+  assert.equal(check.check,true);
+  receive({type:'handoverBrief',token:'p',requestId:check.requestId,findings:'Check source [1]'});
+  assert.equal(element('brief').value,'My edits');
+  assert.match(element('fidelity-result').textContent,/Check source/);
+});

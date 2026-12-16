@@ -641,3 +641,19 @@ select {
 .diagram-viewport img { display: block; margin: auto; }
 .diagram-viewport img:not([width]) { max-width: 100%; height: auto; }
 .reply-diagram pre { margin: 0; border: 0; background: var(--surface); }
+
+#route, #usage { margin: 3px var(--gutter); font-size: 0.92em; overflow-wrap: anywhere; }
+#usage[open] { max-height: 45vh; overflow: auto; flex: 0 1 auto; padding-bottom: 6px; }
+#usage summary { cursor: pointer; color: var(--muted); }
+#usage p { margin: 5px 0; }
+#measurements { margin-block: 8px; }
+#measurements details { border-top: 1px solid var(--line); padding-block: 6px; }
+.task-card small { display: block; margin-top: 4px; }
+#comparison, #fidelity-result { white-space: pre-wrap; overflow-wrap: anywhere; }
+#comparison { max-height: 30vh; overflow: auto; }
+#fidelity button { white-space: normal; }
+#unlink-correction { margin: 4px; }
+@media (max-width: 360px) {
+  .mode span { padding-inline: 2px; }
+  .header { gap: 5px; }
+}

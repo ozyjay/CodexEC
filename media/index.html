@@ -11,8 +11,9 @@
 <body>
   <header class="header">
     <fieldset class="mode" aria-label="Conversation mode">
-      <label><input type="radio" name="mode" value="chat"><span>Chat</span></label>
-      <label><input type="radio" name="mode" value="codex" checked><span>Codex</span></label>
+      <label><input type="radio" name="mode" value="auto"><span>Auto</span></label>
+      <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
+      <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
     </fieldset>
     <div class="header-actions">
       <button id="conversation-history" class="icon-button" type="button" title="Conversation history" aria-label="Conversation history">
@@ -23,6 +24,7 @@
       </button>
     </div>
   </header>
+  <div id="route" hidden><span id="route-label"></span> <button id="suggest-access" hidden></button></div>
   <div id="codex-status" class="codex-status" hidden>
     <p id="codex-notice" role="status"></p>
     <label id="codex-model-field" class="model-field" hidden>
@@ -92,6 +94,18 @@
       <button id="choose-ollama" type="button">Choose Ollama model…</button>
     </details>
   </div>
+  <details id="usage">
+    <summary>Usage and quality</summary>
+    <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
+    <p>Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
+    <select aria-label="Report" id="report">
+      <option value="session">Session</option><option value="requests">Requests</option>
+      <option value="tasks">Tasks</option><option value="workflows">Workflows</option>
+    </select>
+    <label id="past" hidden><input id="include-history" type="checkbox"> Include previous sessions</label>
+    <div id="measurements"></div>
+    <button id="clear-usage">Clear metrics</button>
+  </details>
   <details id="linked" hidden>
     <summary></summary>
     <p id="linked-title"></p>
@@ -116,6 +130,7 @@
   </main>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
+    <button type="button" id="unlink-correction" hidden>Linked correction · Remove</button>
     <div id="attachment" hidden>
       <button type="button" id="review-context"></button>
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
@@ -166,6 +181,9 @@
     <h2 id="task-title">Review Codex task</h2>
     <p id="task-target"></p>
     <details><summary>Context to share</summary><p id="task-context"></p></details>
+    <p>Codex uses workspace permissions and may ask for approval in VS Code.</p>
+    <label><input type="checkbox" id="task-share" checked> Include the result summary in Chat</label>
+    <p id="return-notice" role="status"></p>
     <label class="model-field">Instructions<textarea rows="7" id="task-draft"></textarea></label>
     <label class="model-field">Codex effort<select id="task-effort"></select></label>
     <p id="task-advice" role="status"></p>
@@ -185,8 +203,12 @@
       <label class="model-field">Transfer as
         <select id="context-format">
           <option value="brief">Editable brief</option>
+          <option value="structured">Structured brief</option>
           <option value="original">Original messages</option>
         </select>
+      </label>
+      <label class="model-field" hidden id="template-field">Template
+        <select id="brief-template"><option value="implementation">Implementation</option><option value="investigation">Investigation</option><option value="review">Review</option></select>
       </label>
       <div id="generation">
         <label class="model-field">Brief provider
@@ -208,6 +230,11 @@
       <textarea id="brief" rows="8" placeholder="Write your own brief or generate one above."></textarea>
       <span id="brief-count"></span>
     </label>
+    <section id="fidelity" hidden>
+      <details><summary>Compare selected sources</summary><p id="comparison"></p></details>
+      <button id="check-brief">Check fidelity</button>
+      <p id="fidelity-result" role="status"></p>
+    </section>
     <div id="context-preview"></div>
     <p id="context-disclosure">Only Send submits your message. Model checks include attached context and may run automatically before you send.</p>
     <p id="handover-error" role="alert"></p>

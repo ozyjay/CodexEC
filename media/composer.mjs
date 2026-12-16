@@ -40,6 +40,7 @@ export class Composer {
 
   select(effort) {
     if (!this.model.efforts.includes(effort)) return;
+    this.applied = false;
     this.effort = effort;
     this.preferredEffort = effort;
     this.onChange();
@@ -47,6 +48,7 @@ export class Composer {
 
   apply(advice) {
     if (advice !== this.advice || !advice?.effort) return false;
+    this.applied = true;
     this.effortRevision++;
     this.effort = advice.effort;
     this.onChange();
@@ -71,6 +73,7 @@ export class Composer {
     this.pendingAssessment = null;
     this.assessmentController?.abort();
     this.assessmentController = null;
+    this.applied = false;
     this.advice = null;
     this.assessmentState = 'idle';
     if (this.assessmentTrigger === 'automatic' && this.draft.trim()) {
