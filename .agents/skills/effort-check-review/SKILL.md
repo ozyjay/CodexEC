@@ -9,4 +9,6 @@ Check that the purpose describes an outcome and that the work summary explains w
 
 For implementation changes, check the full path from typing to sending. Exercise a draft edit and a model switch while an assessment is pending. Verify that delayed results cannot be applied, the available effort choices follow the model, and the user can use the current effort while assessment is pending.
 
+For live checks, follow the [Conatus debugging workflow](../../../AGENTS.md#debugging-conatus) and use **Run Conatus** (F5) in VS Code.
+
 For composer changes, exercise the narrow sidebar, keyboard disclosure and Escape. Check that the draft stays editable, the collapsed control fits in the toolbar and applying the suggestion updates the selector.

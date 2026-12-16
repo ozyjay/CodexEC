@@ -9,6 +9,12 @@
 - Keep Chat and Codex routing explicit. A mode change invalidates advice from the previous mode.
 - When implementing protocol changes, check the public Codex App Server documentation and the schema for the CLI version under test. Use effort values supported by the selected mode and model.
 
+## Debugging Conatus
+
+- For live debugging, use VS Code’s **Run and Debug → Run Conatus** (F5). The [launch configuration](.vscode/launch.json) bundles the extension and starts an Extension Development Host with the debugger attached.
+- Use breakpoints, the Debug Console, Conatus output logs and focused automated tests to diagnose failures. Verify the fix in the development host before packaging. Leave the installed extension alone unless installation or testing the packaged build is part of the request.
+- Reserve Computer Use for checks that require interacting with the UI. Keep those checks in the development host and stop if focus moves to the user’s window.
+
 ## Engineering skills
 
 Choose the skill that matches the decision at hand. Routine edits can skip design review. Keep the Effort Check guidance above for composer and assessment work.
