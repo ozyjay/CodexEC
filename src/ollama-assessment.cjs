@@ -44,6 +44,7 @@ const format = {
 
 async function localInfo(model, signal) {
   // Recheck the tag before sending any text in case it now points to a cloud model.
+  if (!model || /[:-]cloud$/i.test(model)) throw Error('Choose a local model.');
   const info = await request('show', signal, { model });
   if (!isLocal(info) || !info.capabilities?.includes('completion')) {
     throw new Error('Choose a local completion model.');
@@ -98,4 +99,4 @@ async function assessWithOllama(model, input, signal) {
   };
 }
 
-module.exports = { listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };
+module.exports = { localInfo, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };

@@ -636,6 +636,20 @@ test('Chat reviews the Codex effort independently and can run during an on-deman
   assert.equal(element('effort').value,'high');
 });
 
+test('Appearance restores profile choices and saves changes immediately', async t => {
+  const {element, change, messages} = await openSidebar(t, {palette:'ocean', font:'system', fontSize:'16'});
+  const root = document.documentElement.dataset;
+  for (const [key, initial, value] of [['spacing','compact','comfortable'], ['palette','ocean','plum'], ['font','system','mono'], ['fontSize','16','18']]) {
+    assert.equal(root[key], initial);
+    assert.equal(element(key).value, initial);
+    change(element(key), value);
+    assert.equal(root[key], value);
+    assert.deepEqual(messages.at(-1), {type:'composerPreference', key, value});
+  }
+  assert.equal(element('open-settings').getAttribute('aria-label'), 'Settings');
+  assert.equal(element('open-settings').textContent.trim(), '⚙︎');
+});
+
 test('Settings open from the header and preserve the draft and effort', async t => {
   const {element, change, messages, edit} = await openSidebar(t, {responseLength:'detailed'});
   const panel = element('settings');
@@ -767,4 +781,26 @@ test('Chat offers a folder choice independently of web search', async t => {
   assert.deepEqual(messages.at(-1),{type:'chatAccess',root:'/repo',files:true,web:true});
   element('access-web').click();
   assert.deepEqual(messages.at(-1),{type:'chatAccess',web:false});
+});
+
+test('Ollama routing keeps the draft and hides cloud-only controls', async t => {
+  const {element, receive, messages, edit} = await openSidebar(t);
+  receive({type:'codexState',model:null,entries:[],loading:false,busy:false});
+  edit('Read the project notes');
+  element('local-provider').click();
+  assert.deepEqual(messages.at(-1), {type:'chooseProvider',ollama:true});
+  const ollama = 'example:local';
+  receive({type:'assessmentState', ollama, enabled:false, modelOptions:[],
+    chatModel:{id:'ollama/'+ollama,name:ollama,efforts:['low'],defaultEffort:'low'}});
+  receive({type:'chatState',ollama,access:{web:false,files:true},entries:[],workspaceAvailable:true});
+  assert.match(element('route-label').textContent,/Ollama · example:local/);
+  assert.equal(element('send').getAttribute('aria-label'),'Send to Ollama');
+  assert.equal(element('draft').value,'Read the project notes');
+  assert.ok(element('access-web').disabled);
+  assert.ok(element('chat-model-field').hidden);
+  assert.ok(element('assessment-toggle').hidden);
+  assert.equal(element('brief-provider').value,'ollama');
+  edit('');
+  element('default-provider').click();
+  assert.deepEqual(messages.at(-1),{type:'chooseProvider',ollama:false});
 });

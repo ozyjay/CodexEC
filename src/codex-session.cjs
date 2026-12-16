@@ -94,7 +94,7 @@ class CodexSession {
       needsLogin: this.needsLogin, cwd: this.cwd,
       model: this.model,
       automaticModel: this.automaticModel?.name,
-      modelPreference: this.modelPreference,
+      modelPreference: this.ollama ? undefined : this.modelPreference,
       modelOptions: Array.from(this.models.values(), ({ id, name }) => ({ id, name })),
       entries: this.entries,
       historyRevision: this.historyRevision,
@@ -117,6 +117,7 @@ class CodexSession {
         const physicalCwd = await realpath(cwd);
         if (this.disposed || !this.canUseWorkspace(cwd)) throw Error('Workspace unavailable.');
         const server = new AppServer(executable, cwd, {
+          ollama:this.ollama,
           onNotification: (method, params) => {
             if (this.server !== server || !validEvent(method, params)) return;
             if (method === 'account/login/completed') this.loginComplete?.(params);
@@ -154,6 +155,17 @@ class CodexSession {
     const client = this.client;
     const { config } = await client.config(this.cwd);
     this.developerInstructions = [config.developer_instructions, diagramInstructions].filter(Boolean).join('\n\n');
+    if (this.ollama) {
+      const provider = config.model_providers?.conatus_ollama;
+      if (config.model_provider !== 'conatus_ollama' || config.model !== this.ollama ||
+          provider?.base_url !== 'http://127.0.0.1:11434/v1' || provider.requires_openai_auth) {
+        throw Error('Codex did not confirm the local Ollama endpoint.');
+      }
+      this.configureModels(config, []);
+      this.model.name = 'Ollama · ' + this.ollama;
+      this.needsLogin = false;
+      return;
+    }
     const account = usesOpenaiProvider(config) ? await client.account() : {};
     const models = await this.listModels(client, !!config.model);
     this.needsLogin = !!account.requiresOpenaiAuth && !account.account;
@@ -234,7 +246,7 @@ class CodexSession {
       this.onChange();
       return false;
     }
-    const entry = { id:randomUUID(), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
+    const entry = { id:randomUUID(), ...(this.ollama && {ollama:this.ollama}), draft, effort, ...(task && {taskId:task.id}), ...(attachment && { attachment }), reply: '', status: 'inProgress', error: '', activities: [] };
     const active = { entry, task, options, started:Date.now(), model:this.model, parts: new Map(), approvalItems: new Map(), taskStatus: 'Starting task…' };
     this.active = active;
     this.entries.push(entry);
@@ -243,6 +255,12 @@ class CodexSession {
     this.onChange();
     void this.runTurn(active, turnText(entry), effort);
     return true;
+  }
+
+  checkProvider(result) {
+    if (this.ollama && (result.modelProvider !== 'conatus_ollama' || result.model !== this.ollama)) {
+      throw Error('Codex did not confirm the selected Ollama model.');
+    }
   }
 
   async runTurn(active, draft, effort) {
@@ -267,17 +285,26 @@ class CodexSession {
           return this.finish(active, 'failed', 'Codex model availability changed. Review the model and effort before retrying.');
         }
       }
-      if (!this.threadId) {
-        const { thread } = await client.start(this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
+      if (this.ollama) {
+        const {localChatModel} = require('./ollama-chat.cjs');
+        const local = await localChatModel(this.ollama, AbortSignal.timeout(5000));
+        if (!local.tools) throw Error('Select a local Ollama model with tool support for Codex.');
         if (this.active !== active) return;
-        this.threadId = thread.id;
+        if (active.cancelled) return this.finish(active, 'interrupted');
+      }
+      if (!this.threadId) {
+        const result = await client.start(this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
+        if (this.active !== active) return;
+        this.checkProvider(result);
+        this.threadId = result.thread.id;
         this.tokenTotal = {inputTokens:0,cachedInputTokens:0,outputTokens:0,reasoningOutputTokens:0,totalTokens:0};
         this.threadCwd = this.cwd;
         this.threadLoaded = true;
         this.saveConversation();
       } else if (!this.threadLoaded) {
-        await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
+        const result = await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
         if (this.active !== active) return;
+        this.checkProvider(result);
         this.threadLoaded = true;
       }
       if (active.task) await active.task.beforeTurn(this.threadId);

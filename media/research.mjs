@@ -19,12 +19,13 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('deny-files').onclick = () => choose(false);
     web.checked = !!chat.access?.web;
     files.checked = !!chat.access?.files;
-    web.disabled = chat.busy;
+    web.disabled = chat.busy || !!chat.ollama;
+    el('files-provider').textContent = chat.ollama ? 'local Ollama' : 'OpenAI';
     files.disabled = chat.busy || !chat.workspaceAvailable;
     el('access-hint').textContent = [
-      'Web search depends on account and model support.',
+      chat.ollama ? 'Web search is off for Ollama.' : 'Web search depends on account and model support.',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
-      chat.workspaceAvailable && 'Workspace reads share names, matches and excerpts with OpenAI.',
+      chat.workspaceAvailable && !chat.ollama && 'Workspace reads share names, matches and excerpts with OpenAI.',
       (codex.error || (codex.needsLogin ? 'Sign in to Codex to run tasks.' :
         'Review each task before running. Codex uses its own workspace permissions.')),
     ].filter(Boolean).join(' ');

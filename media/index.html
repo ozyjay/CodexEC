@@ -16,8 +16,8 @@
       <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
     </fieldset>
     <div class="header-actions">
-      <button id="open-settings" class="settings-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
-        <span class="settings-icon" aria-hidden="true">⚙︎</span><span class="settings-button-label">Settings</span>
+      <button id="open-settings" class="icon-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
+        <span class="settings-icon" aria-hidden="true">⚙︎</span>
       </button>
       <button id="conversation-history" class="icon-button" type="button" title="Conversation history" aria-label="Conversation history">
         <span class="icon icon-history" aria-hidden="true"></span>
@@ -28,7 +28,7 @@
     </div>
   </header>
   <div id="route"><span id="route-label" role="status"></span><div id="file-choice" hidden>
-    Allow Chat to send file names, search matches and excerpts from this folder to OpenAI?
+    Allow Chat to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
     <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
   </div></div>
   <div id="codex-status" class="codex-status" hidden>
@@ -114,10 +114,62 @@
   </template>
   <dialog id="settings" aria-labelledby="settings-title">
     <header class="settings-header">
-      <h2 id="settings-title">Settings</h2>
+      <div>
+        <h2 id="settings-title">Settings</h2>
+        <small>Conatus {{version}} · Build {{build}}</small>
+      </div>
       <button id="close-settings" type="button" autofocus>Done</button>
     </header>
     <div class="settings-content">
+      <details>
+        <summary>Appearance</summary>
+        <label class="model-field">Spacing
+          <select id="spacing">
+            <option value="compact">Compact</option>
+            <option value="comfortable">Comfortable</option>
+          </select>
+        </label>
+        <label class="model-field">Colour palette
+          <select id="palette">
+            <option value="forest">Forest</option>
+            <option value="ocean">Ocean</option>
+            <option value="plum">Plum</option>
+          </select>
+        </label>
+        <label class="model-field">Font
+          <select id="font">
+            <option value="comic">Comic Sans MS</option>
+            <option value="vscode">VS Code</option>
+            <option value="system">System</option>
+            <option value="serif">Serif</option>
+            <option value="mono">Monospace</option>
+          </select>
+        </label>
+        <label class="model-field">Font size
+          <select id="fontSize">
+            <option value="auto">VS Code</option>
+            <option value="11">11 px</option>
+            <option value="12">12 px</option>
+            <option value="13">13 px</option>
+            <option value="14">14 px</option>
+            <option value="15">15 px</option>
+            <option value="16">16 px</option>
+            <option value="17">17 px</option>
+            <option value="18">18 px</option>
+            <option value="19">19 px</option>
+            <option value="20">20 px</option>
+            <option value="21">21 px</option>
+            <option value="22">22 px</option>
+          </select>
+        </label>
+      </details>
+      <details open>
+        <summary>Chat and Codex provider</summary>
+        <p id="provider-name"></p>
+        <button id="local-provider" type="button">Use Ollama</button>
+        <button id="default-provider" type="button" hidden>Use ChatGPT and configured Codex</button>
+        <p>Switching providers starts fresh conversations. Saved history is available when you switch back.</p>
+      </details>
       <details id="reply-settings" open hidden>
         <summary>Chat</summary>
         <div id="research" hidden>
@@ -139,7 +191,7 @@
             <option value="detailed">Detailed</option>
           </select>
         </label>
-        <p>Using ChatGPT plan</p>
+        <p id="chat-plan">Using ChatGPT plan</p>
         <button id="chat-usage" type="button" hidden>Manage usage</button>
       </details>
       <details id="codex-settings" open hidden>

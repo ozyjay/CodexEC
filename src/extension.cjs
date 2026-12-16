@@ -10,6 +10,7 @@ const { ChatGptAuth } = require('./chatgpt-auth.cjs');
 const { ChatGptConnection } = require('./chatgpt-assessment.cjs');
 const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs');
 const apple = require('./apple-assessment.cjs');
+const {localChatModel, replyLocal} = require('./ollama-chat.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { Metrics } = require('./metrics.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
@@ -27,6 +28,10 @@ function composerPreferences(storage) {
 }
 
 function validPreference(key, value) {
+  if (key === 'spacing') return ['compact', 'comfortable'].includes(value);
+  if (key === 'palette') return ['forest', 'ocean', 'plum'].includes(value);
+  if (key === 'font') return ['comic', 'vscode', 'system', 'serif', 'mono'].includes(value);
+  if (key === 'fontSize') return ['auto', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'].includes(value);
   if (key === 'responseLength') return ['concise', 'balanced', 'detailed'].includes(value);
   if (key === 'selection') return ['manual', 'recommendations'].includes(value);
   if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);
@@ -41,6 +46,8 @@ function activate(context) {
     () => log.warn('Could not save Chat conversation history.'));
   const codexStore = new ConversationStore(context.workspaceState, 'codex',
     () => log.warn('Could not save Codex conversation history.'));
+  const localKey = 'ollama.workspaceModel';
+  let local = context.workspaceState.get(localKey);
   let currentView;
   const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
@@ -52,7 +59,9 @@ function activate(context) {
     onSave: record => handover.save('codex', record),
     approve: (...args) => promptRequest(vscode, ...args),
   });
+  session.ollama = local?.tag;
   async function signInCodex() {
+    if (local) return;
     if (session.active || session.loading || session.loginComplete) return;
     await session.connect();
     if (!session.server || session.server.closed) {
@@ -101,6 +110,10 @@ function activate(context) {
   let localChecker;
   function publishAssessment() {
     const state = assessment.snapshot();
+    if (local) {
+      Object.assign(state, {chatModel:local, ollama:local.tag, modelOptions:[], enabled:false,
+        account:'', error:'', model:'', modelId:'', connecting:false});
+    }
     state.appleSupported = apple.supported;
     if (localChecker) {
       state.enabled = true;
@@ -115,13 +128,22 @@ function activate(context) {
     chatModelPreference: context.globalState.get(chatModelKey, ''),
     responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
   });
-  const chat = new ChatSession(assessment, () => currentView?.webview.postMessage(chat.snapshot()),
+  const connection = {
+    get local() { return local; },
+    get chatModel() { return local ?? assessment.chatModel; },
+    reply(...args) {
+      if (!local) return assessment.reply(...args);
+      const [model, history, effort, signal, delta, research] = args;
+      return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength);
+    },
+  };
+  const chat = new ChatSession(connection, () => currentView?.webview.postMessage(chat.snapshot()),
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
     (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details));
   chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
-  const accessKey = 'chat.permissions';
-  chat.preferences = () => context.workspaceState.get(accessKey);
+  const accessKey = () => local ? 'ollama.permissions' : 'chat.permissions';
+  chat.preferences = () => context.workspaceState.get(accessKey());
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   const tasks = new TaskCoordinator(context.workspaceState, handover, message => void vscode.window.showWarningMessage(message));
@@ -132,6 +154,11 @@ function activate(context) {
   chat.metrics = session.metrics = handover.metrics = metrics;
   const expiry = setInterval(() => metrics.prune(), 3600000);
   context.subscriptions.push({dispose:() => clearInterval(expiry)});
+  // A provider change and conversation writes can finish separately during shutdown.
+  const matchesProvider = record => !!record?.entries[0]?.ollama === !!local;
+  for (const store of [chatStore, codexStore]) {
+    if (store.activeId && !matchesProvider(store.records.get(store.activeId))) store.startNew();
+  }
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
@@ -140,7 +167,7 @@ function activate(context) {
   let cancelCurrentCheck;
 
   async function connectChatGPT(enableChecks = false) {
-    if (signingOut) return;
+    if (local || signingOut) return;
     if (!context.globalState.get(consentKey)) {
       const choice = await vscode.window.showInformationMessage('Connect Conatus to ChatGPT?', {
         modal: true,
@@ -158,7 +185,7 @@ function activate(context) {
       if (choice !== 'Continue with ChatGPT') return;
       await context.globalState.update(consentKey, true);
     }
-    if (signingOut || (enableChecks && localChecker)) return;
+    if (local || signingOut || (enableChecks && localChecker)) return;
     if (enableChecks) await assessment.enable();
     else await assessment.connect();
     if (assessment.chatModel && !context.globalState.get('chatgpt.welcomed')) {
@@ -221,7 +248,7 @@ function activate(context) {
     const target = mode === 'chat' ? chat : session;
     const store = mode === 'chat' ? chatStore : codexStore;
     if (target.active) return;
-    const items = store.list().map(record => ({
+    const items = store.list().filter(matchesProvider).map(record => ({
       id: record.id,
       label: record.entries[0].draft.trim().replace(/\s+/g, ' ').slice(0, 80),
       description: record.id === store.activeId ? 'Current conversation' : undefined,
@@ -232,7 +259,7 @@ function activate(context) {
       return;
     }
     const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
-    if (!picked || target.active || picked.id === store.activeId) return;
+    if (!picked || !matchesProvider(store.records.get(picked.id)) || target.active || picked.id === store.activeId) return;
     const record = store.open(picked.id);
     if (record) {
       target.restoreConversation(record);
@@ -288,10 +315,51 @@ function activate(context) {
           choosingModel = false;
         }
       }
+      async function chooseProvider(useOllama) {
+        if (choosingModel || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+        choosingModel = true;
+        try {
+          let next;
+          if (useOllama) {
+            const names = await listLocalModels();
+            if (!names.length) throw Error('No installed models.');
+            const tag = await vscode.window.showQuickPick(names, {title:'Ollama · Chat and Codex', placeHolder:'Choose a local model with tool support for workspace tasks'});
+            if (!tag) return;
+            next = await localChatModel(tag, AbortSignal.timeout(5000));
+          }
+          if (currentView !== view || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+          const switching = !!local !== !!next;
+          cancelAssessment('provider changed');
+          assessment.disable();
+          session.server?.close();
+          local = next;
+          session.ollama = local?.tag;
+          session.error = '';
+          if (switching) {
+            chatStore.startNew();
+            codexStore.startNew();
+            chat.newConversation();
+            session.newConversation();
+          } else chat.onChange();
+          handover.changed();
+          publishAssessment();
+          publish();
+          if (!local && context.globalState.get(consentKey)) void assessment.connect(false);
+          void session.connect();
+          await context.workspaceState.update(localKey, local);
+        } catch {
+          void vscode.window.showWarningMessage('Could not set the provider. Check Ollama on 127.0.0.1:11434 and the installed model.');
+        } finally {
+          choosingModel = false;
+        }
+      }
       cancelCurrentCheck = cancelAssessment;
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
+          case 'chooseProvider':
+            if (typeof message.ollama === 'boolean') void chooseProvider(message.ollama);
+            break;
           case 'usage':
             showingMetrics = message.action !== 'close';
             if (showingMetrics) void metrics.handle(message);
@@ -310,7 +378,7 @@ function activate(context) {
             void tasks.handle(message);
             break;
           case 'handover':
-            void handover.handle(message, assessment);
+            if (!local || message.provider !== 'chatgpt') void handover.handle(message, assessment);
             break;
           case 'openReference': {
             const root = chat.workspace();
@@ -335,7 +403,7 @@ function activate(context) {
           case 'chatAccess':
             if (chat.setAccess(message)) {
               cancelAssessment('access changed');
-              void context.workspaceState.update(accessKey, {...chat.access, root:chat.chosenRoot}).then(
+              void context.workspaceState.update(accessKey(), {...chat.access, root:chat.chosenRoot}).then(
                 undefined, () => vscode.window.showWarningMessage('Could not save Chat permissions. Check them when reopening this workspace.'));
             } else chat.onChange();
             break;
@@ -346,7 +414,7 @@ function activate(context) {
             void webview.postMessage(chat.snapshot());
             break;
           case 'chatRestore':
-            if (!signingOut && context.globalState.get(consentKey)) void assessment.connect(false);
+            if (!local && !signingOut && context.globalState.get(consentKey)) void assessment.connect(false);
             break;
           case 'chatConnect':
             void connectChatGPT();
@@ -355,14 +423,14 @@ function activate(context) {
             assessment.cancelConnection();
             break;
           case 'codexModel':
-            if (typeof message.id === 'string' && session.selectModel(message.id)) {
+            if (!local && typeof message.id === 'string' && session.selectModel(message.id)) {
               void context.globalState.update(codexModelKey, message.id);
             } else {
               publish();
             }
             break;
           case 'chatModel':
-            if (typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
+            if (!local && typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
               cancelAssessment('reply model changed');
               void context.globalState.update(chatModelKey, message.id);
             } else {
@@ -375,7 +443,7 @@ function activate(context) {
             if (typeof message.draft !== 'string' || !message.draft.trim() ||
                 typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
             const isChat = message.type === 'chatSend';
-            const model = isChat ? assessment.chatModel : session.model;
+            const model = isChat ? connection.chatModel : session.model;
             const accepted = !!model && message.modelId === model.id &&
               handover.send(isChat ? 'chat' : 'codex', message);
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
@@ -436,7 +504,7 @@ function activate(context) {
             }
             break;
           case 'assessmentRequest':
-            void assess(message);
+            if (!local || localChecker) void assess(message);
             break;
           case 'assessmentCancel':
             cancelRequest(message);
@@ -469,12 +537,14 @@ function activate(context) {
       });
       const html = await readFile(vscode.Uri.joinPath(media, 'index.html').fsPath, 'utf8');
       webview.html = html
+        .replace('{{version}}', context.extension.packageJSON.version)
+        .replace('{{build}}', process.env.CONATUS_BUILD_NUMBER ?? 'development')
         .replaceAll('{{cspSource}}', webview.cspSource)
         .replace('{{media}}', webview.asWebviewUri(media).toString());
     },
   };
 
-  registerCommands(context, {getChecker:() => localChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory});
+  registerCommands(context, {connection, getChecker:() => localChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory});
   context.subscriptions.push(
     auth.onSignOut(disconnect),
     log,

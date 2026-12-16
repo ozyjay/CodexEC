@@ -40,6 +40,50 @@
     --action-text: #ffffff;
   }
 
+  :root[data-palette="ocean"]:has(body.vscode-dark) {
+    --surface: #102336;
+    --text: #e6f3ff;
+    --muted: #afc8df;
+    --accent: #86ceff;
+    --input: #193953;
+    --action-hover: #b6e2ff;
+    --action-text: #071d30;
+    --action: var(--accent);
+  }
+
+  :root[data-palette="ocean"]:has(body.vscode-light) {
+    --surface: #f2f8ff;
+    --text: #112e46;
+    --muted: #435f76;
+    --accent: #07598c;
+    --input: #ffffff;
+    --action-hover: #063d60;
+    --action-text: #ffffff;
+    --action: var(--accent);
+  }
+
+  :root[data-palette="plum"]:has(body.vscode-dark) {
+    --surface: #271b31;
+    --text: #f7ecff;
+    --muted: #cfbad9;
+    --accent: #e2adff;
+    --input: #3b284a;
+    --action-hover: #efceff;
+    --action-text: #230e30;
+    --action: var(--accent);
+  }
+
+  :root[data-palette="plum"]:has(body.vscode-light) {
+    --surface: #fcf6ff;
+    --text: #362042;
+    --muted: #66516f;
+    --accent: #733692;
+    --input: #ffffff;
+    --action-hover: #522469;
+    --action-text: #ffffff;
+    --action: var(--accent);
+  }
+
   :root:has(body:is(.vscode-dark, .vscode-light)) {
     --focus: var(--accent);
     --hover: color-mix(in srgb, var(--accent) 14%, var(--surface));
@@ -72,6 +116,23 @@ body {
   font-size: var(--vscode-font-size, 13px);
 }
 
+[data-font="vscode"] body { font-family: var(--vscode-font-family, system-ui); }
+[data-font="system"] body { font-family: system-ui, sans-serif; }
+[data-font="serif"] body { font-family: Georgia, serif; }
+[data-font="mono"] body { font-family: var(--vscode-editor-font-family, monospace); }
+[data-font-size="11"] body { font-size: 11px; }
+[data-font-size="12"] body { font-size: 12px; }
+[data-font-size="13"] body { font-size: 13px; }
+[data-font-size="14"] body { font-size: 14px; }
+[data-font-size="15"] body { font-size: 15px; }
+[data-font-size="16"] body { font-size: 16px; }
+[data-font-size="17"] body { font-size: 17px; }
+[data-font-size="18"] body { font-size: 18px; }
+[data-font-size="19"] body { font-size: 19px; }
+[data-font-size="20"] body { font-size: 20px; }
+[data-font-size="21"] body { font-size: 21px; }
+[data-font-size="22"] body { font-size: 22px; }
+
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -85,8 +146,8 @@ body {
   display: flex;
   flex: 1;
   gap: 2px;
-  min-width: 133px;
-  max-width: 250px;
+  min-width: min(100%, 13em);
+  max-width: max(250px, 16em);
   margin: 0;
   padding: 3px;
   border: 1px solid var(--line);
@@ -105,6 +166,7 @@ body {
 }
 
 .mode span {
+  overflow-wrap: anywhere;
   display: block;
   padding: 4px 6px;
   border: 1px solid transparent;
@@ -169,12 +231,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 }
 .icon-stop::before { inset: 3px; border-radius: 2px; background: currentColor; }
 .header-actions { display: flex; gap: 6px; margin-left: auto; }
-.settings-button { display: flex; align-items: center; justify-content: center; gap: 5px; }
 .settings-icon { font-family: system-ui, sans-serif; font-size: 16px; line-height: 1; }
-@media (max-width: 380px) {
-  .settings-button { width: 29px; padding: 0; }
-  .settings-button-label { display: none; }
-}
 .icon-history { border: 1px solid; border-radius: 50%; }
 .icon-history::before { inset: 2px 5px 5px 6px; background: currentColor; }
 .icon-history::after { inset: 6px 2px 5px 6px; background: currentColor; }
@@ -603,6 +660,7 @@ select {
   padding: 10px 13px;
   border-bottom: 1px solid var(--line);
 }
+.settings-header small { color: var(--muted); overflow-wrap: anywhere; }
 .settings-header h2 { font-size: 1.12em; margin: 0; }
 .settings-content { min-height: 0; overflow: auto; padding: 0 13px; }
 .settings-content > details { padding-block: 10px; }
@@ -693,4 +751,29 @@ select {
 @media (max-width: 360px) {
   .mode span { padding-inline: 2px; }
   .header { gap: 5px; }
+}
+
+/* Compact is also the initial layout while the profile loads. */
+:root:not([data-spacing="comfortable"]) {
+  --gutter: 6px;
+
+  & .header { padding-block: 4px; gap: 4px; }
+  & .header-actions { gap: 3px; }
+  & .mode { padding: 2px; }
+  & .mode span { padding: 2px; }
+  & #route, & .codex-status { padding-top: 3px; }
+  & main { padding-block: 6px; }
+  & .welcome { margin-top: min(4vh, 28px); }
+  & .welcome-icon { margin-bottom: 6px; }
+  & .starters { gap: 4px; margin-top: 8px; }
+  & .starter, & .turn-user { padding: 4px 6px; }
+  & #turns { gap: 10px; }
+  & .turn { gap: 5px; }
+  & #composer { padding: 4px; margin-bottom: 5px; }
+  & #composer textarea { padding: 3px; }
+  & .toolbar { padding-top: 3px; }
+  & .settings-header { padding: 5px 8px; }
+  & .settings-content { padding-inline: 8px; }
+  & .settings-content > details { padding-block: 6px; }
+  & .model-field { margin-top: 4px; }
 }

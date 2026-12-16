@@ -103,7 +103,7 @@
     }
   },
   "scripts": {
-    "bundle": "esbuild src/extension.cjs --bundle --platform=node --target=node18 --external:vscode --outfile=dist/extension.cjs && esbuild media/view.mjs --bundle --format=esm --splitting --minify --chunk-names=[name] --outdir=media/generated",
+    "bundle": "node scripts/bundle-extension.cjs && esbuild media/view.mjs --bundle --format=esm --splitting --minify --chunk-names=[name] --outdir=media/generated",
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
     "benchmark": "node scripts/benchmark.mjs",

@@ -119,7 +119,7 @@ export function createConversation({composer, handover, research, draftField, pe
       const draft = item.querySelector('.turn-draft');
       if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
       item.dataset.status = entry.status ?? '';
-      const phase = entry.status === 'completed' ? (isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
+      const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
         : turnPhases[entry.status] ?? 'Saved locally';
       const metadata = item.querySelector('.turn-meta');
       const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');

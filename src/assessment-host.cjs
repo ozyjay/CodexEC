@@ -63,7 +63,7 @@ function createAssessments({webview, log, chat, session, tasks, handover, codexS
     const source = isChat ? chat : session;
     const historyRevision = source.historyRevision;
     const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
-    const model = isChat ? assessment.chatModel : session.model;
+    const model = isChat ? chat.connection?.chatModel ?? assessment.chatModel : session.model;
     const allowedEfforts = model?.efforts ?? [];
     log.info('Effort Check started', {
       requestId,

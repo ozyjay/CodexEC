@@ -64,6 +64,14 @@ const responseLength = document.querySelector('#response-length');
 const settings = document.querySelector('#settings');
 const openSettings = document.querySelector('#open-settings');
 const closeSettings = document.querySelector('#close-settings');
+const appearance = ['spacing', 'palette', 'font', 'fontSize'].map(key => {
+  const select = document.getElementById(key);
+  select.addEventListener('change', () => {
+    document.documentElement.dataset[key] = select.value;
+    savePreference(key, select.value);
+  });
+  return select;
+});
 responseLength.addEventListener('change', () => savePreference('responseLength', responseLength.value));
 openSettings.addEventListener('click', () => {
   if (openAdvice) closeAdvice(false);
@@ -167,12 +175,14 @@ function render() {
   send.disabled = !composer.draft.trim() || !model || session.busy || !!pendingSubmission ||
     changingModel;
   send.hidden = session.busy;
-  const sendLabel = isCodex ? 'Send to Codex' : 'Send to ChatGPT';
+  const local = assessment.ollama;
+  const destination = isCodex ? 'Codex' : local ? 'Ollama' : 'ChatGPT';
+  const sendLabel = 'Send to ' + destination;
   send.title = sendLabel + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort';
   send.setAttribute('aria-label', sendLabel);
   stop.hidden = !send.hidden;
   stop.disabled = session.stopping;
-  const stopLabel = isCodex ? 'Stop Codex' : 'Stop ChatGPT';
+  const stopLabel = 'Stop ' + destination;
   stop.title = stopLabel;
   stop.setAttribute('aria-label', stopLabel);
   newConversation.disabled = session.busy || !!pendingSubmission;
@@ -188,7 +198,17 @@ function render() {
   login.hidden = !codex.needsLogin;
   login.onclick = () => vscode.postMessage({type:'codexSignIn'});
   if (codex.needsLogin && isCodex) send.disabled = true;
-  codexSettings.hidden = !isCodex || !codex.model;
+  codexSettings.hidden = !!local || !isCodex || !codex.model;
+  const pick = document.getElementById('local-provider');
+  const reset = document.getElementById('default-provider');
+  reset.hidden = !local;
+  pick.disabled = reset.disabled = !!(chat.busy || codex.busy || codex.loading || assessment.connecting || pendingSubmission);
+  pick.textContent = local ? 'Change Ollama model' : 'Use Ollama';
+  document.getElementById('provider-name').textContent = local
+    ? 'Ollama · ' + local + '. Local inference. Codex tools and commands can still use the network.'
+    : 'ChatGPT and configured Codex';
+  document.getElementById('chat-model-field').hidden = !!local;
+  document.getElementById('chat-plan').hidden = !!local;
   codexModelSelect.disabled = codex.busy || changingCodexModel || !!pendingSubmission;
   const taskStatus = codex.busy ? codex.taskStatus || 'Waiting for Codex…' : '';
   if (codexTaskStatus.textContent !== taskStatus) codexTaskStatus.textContent = taskStatus;
@@ -205,11 +225,11 @@ function render() {
   chatStatus.hidden = isCodex;
   research.render(chat, codex, !isCodex && !!assessment.chatModel);
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
-  const chatLabel = assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
+  const chatLabel = local ? 'Ollama · ' + local : assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
     : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');
   if (chatNotice.textContent !== chatLabel) chatNotice.textContent = chatLabel;
   chatConnect.hidden = !!assessment.chatModel;
-  document.querySelector('#chat-usage').hidden = !assessment.chatModel;
+  document.querySelector('#chat-usage').hidden = !!local || !assessment.chatModel;
   chatNotice.hidden = !!assessment.chatModel && !assessment.error;
   replySettings.hidden = isCodex || !assessment.chatModel;
   responseLength.disabled = chat.busy || !!pendingSubmission;
@@ -228,11 +248,12 @@ function renderAssessmentSource() {
   if (assessmentSource.textContent !== label) assessmentSource.textContent = label;
   const button = enabled ? 'Reset' : connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   if (assessmentToggle.textContent !== button) assessmentToggle.textContent = button;
+  assessmentToggle.hidden = !!assessment.ollama && !enabled;
   chooseOllama.hidden = !!connecting || (enabled && localProvider !== 'ollama');
   chooseApple.hidden = !assessment.appleSupported || !!connecting || enabled;
   assessmentUsage.hidden = !enabled || !!localProvider;
   assessmentModelField.hidden = !enabled || !!localProvider;
-  document.querySelector('#assessment-disclosure').hidden = !!localProvider;
+  document.querySelector('#assessment-disclosure').hidden = !!localProvider || !!assessment.ollama;
   for (const input of triggerInputs) input.checked = input.value === composer.assessmentTrigger;
   const notice = (!localProvider && error) || (composer.assessmentState === 'noAdvice' && assessmentMessages[checks.error]) ||
     (localProvider && 'Checks use the draft, attached context and up to four recent turns on this device.') ||
@@ -385,6 +406,11 @@ window.addEventListener('message', ({ data }) => {
   if (data?.type === 'usageState') return usage(data);
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
+    for (const select of appearance) {
+      select.value = data.preferences[select.id] ?? select.options[0].value;
+      if (!select.value) select.selectedIndex = 0;
+      document.documentElement.dataset[select.id] = select.value;
+    }
     restorePreferences(data.preferences, responseLength, composer);
     handover.request('sync');
     vscode.postMessage({ type: 'assessmentSync' });
@@ -579,6 +605,8 @@ conversationHistory.addEventListener('click', () => vscode.postMessage({
 }));
 retry.addEventListener('click', connect);
 stop.addEventListener('click', () => vscode.postMessage({ type: composer.mode === 'codex' ? 'codexStop' : 'chatStop' }));
+document.getElementById('local-provider').onclick = () => post({type:'chooseProvider', ollama:true});
+document.getElementById('default-provider').onclick = () => post({type:'chooseProvider', ollama:false});
 chatConnect.addEventListener('click', () => vscode.postMessage({
   type: assessment.connecting ? 'chatCancelConnect' : 'chatConnect',
 }));

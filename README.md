@@ -1,6 +1,6 @@
 # <img src="media/icon.png" width="56" height="56" align="absmiddle" alt=""> Conatus
 
-Conatus is an independent VS Code extension that lets you talk through a problem with ChatGPT and run coding tasks with Codex. You choose which parts of the conversation to share between them.
+Conatus is an independent VS Code extension that lets you talk through a problem with ChatGPT or Ollama and run coding tasks with Codex. You choose which parts of the conversation to share between them.
 
 ## How much thinking does a task need?
 
@@ -12,10 +12,10 @@ You decide whether to apply the suggestion. You can always send with your curren
 
 ## Choose how to work
 
-Meet **Cona**, the assistant in the Conatus sidebar. The sidebar follows your VS Code theme, with dark forest green in dark mode and pale green in light mode. High-contrast themes keep their VS Code colours.
+Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appearance** using the gear icon to switch from Compact to Comfortable spacing or choose a palette (Forest, Ocean or Plum), font and font size. Each palette follows VS Code’s light or dark mode. High-contrast themes keep their VS Code colours. The Settings header shows the extension version and build number (UTC build time in `YYYYMMDDhhmmss` format).
 
-- **Chat** starts a conversation with ChatGPT. New sidebars open here.
-- **Guided** sends your message to ChatGPT. Cona can suggest continuing the discussion, doing research or preparing a Codex task for you to review. You control access to the web and workspace files.
+- **Chat** starts a conversation with your chosen Chat provider. New sidebars open here.
+- **Guided** sends your message to your chosen Chat provider. Cona can suggest continuing the discussion, doing research or preparing a Codex task for you to review. You control access to the web and workspace files.
 - **Codex** sends a task directly to the workspace and thread shown in the sidebar.
 
 ## Get started
@@ -68,11 +68,19 @@ Checks start on demand. **Automatically** checks drafts after a pause and saves 
 
 ### Ollama
 
+Start Ollama on this computer. In **Settings → Chat and Codex provider**, choose **Use Ollama** and select an installed model. Conatus remembers this choice per workspace. Switching providers starts fresh conversations. Switch back to reopen earlier history.
+
+- **Chat and Guided** stream replies from Ollama. Web search stays off. Allow reads in a trusted folder to let a tool-capable model search files and read excerpts.
+- **Codex** uses the same model through the Codex CLI. Use a model with tool support and an Ollama server supporting the Responses API. Open one trusted local folder. The usual Codex approval and sandbox settings apply. Commands and connected tools may use the network.
+- Local inference needs no ChatGPT sign-in. Conatus stops on local errors without retrying through OpenAI. Effort Check uses local rules unless you select a local checker. Brief generation has a separate local model picker.
+
+#### Optional Ollama draft checks
+
 1. Start [Ollama](https://ollama.com/) on this computer and install a local chat model that supports structured output. For a small starting point, run `ollama pull qwen3:4b` in a terminal.
 2. In **Settings**, expand **Effort Check**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
 3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. Conatus remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
 
-The local model assesses drafts in both modes. Chat replies, brief generation and Codex tasks have separate model settings. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
+The local model assesses drafts in both modes. The checker is independent of the model selected for Chat and Codex. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
 
 ### Rules and ChatGPT
 
@@ -88,13 +96,13 @@ If no compatible CLI is available on an Apple silicon Mac, choose **Download Cod
 
 In Codex mode, open **Settings** and use **Codex task model** to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
-In **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
+For cloud **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
 
 ### Choose Chat access
 
 Open **Settings** to change Chat access, the Chat reply model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
 
-Web search starts on. In a trusted local folder, choose **Allow reads** or **Keep off**. Conatus remembers these choices per workspace across conversations. Change either permission in Settings. In Chat or Guided, ask “What time is it on this computer?” to use the local clock. The lookup is available even with both permissions off and sends the reading and time zone to ChatGPT for the reply.
+With ChatGPT, web search starts on. In a trusted local folder, choose **Allow reads** or **Keep off**. Conatus remembers these choices per workspace across conversations. Change either permission in Settings. In Chat or Guided, ask “What time is it on this computer?” to use the local clock. The lookup is available even with both permissions off and sends the reading and time zone to ChatGPT for the reply.
 
 With web search enabled, Chat can make one separate web lookup per reply using a model-generated query. Search depends on the account and model. Files require one trusted local folder. Chat can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
 

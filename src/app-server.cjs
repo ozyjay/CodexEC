@@ -2,12 +2,21 @@ const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 
 class AppServer {
-  constructor(executable, cwd, { onNotification, onRequest, onClose }) {
+  constructor(executable, cwd, { onNotification, onRequest, onClose, ollama }) {
     this.incoming = new Set();
     this.pending = new Map();
     this.nextId = 0;
     this.closed = false;
-    this.child = spawn(executable, ['app-server', '--listen', 'stdio://'], {
+    const args = ['app-server', '--listen', 'stdio://'];
+    if (ollama) {
+      for (const setting of [
+        'model_provider="conatus_ollama"',
+        'model=' + JSON.stringify(ollama),
+        'model_providers.conatus_ollama={name="Conatus Ollama",base_url="http://127.0.0.1:11434/v1",wire_api="responses",requires_openai_auth=false}',
+        'web_search="disabled"',
+      ]) args.push('-c', setting);
+    }
+    this.child = spawn(executable, args, {
       cwd,
       stdio: ['pipe', 'pipe', 'ignore'],
     });

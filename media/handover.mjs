@@ -119,7 +119,9 @@ export class HandoverView {
     this.post({ type: 'handover', mode: this.mode, action, ...fields });
   }
 
-  setAccount({ modelOptions = [], chatModel, appleSupported }) {
+  setAccount({ modelOptions = [], chatModel, appleSupported, ollama }) {
+    this.provider.querySelector('[value="chatgpt"]').disabled = !!ollama;
+    if (ollama && this.provider.value === 'chatgpt') this.provider.value = 'ollama';
     this.provider.querySelector('[value="apple"]').hidden = !appleSupported && this.provider.value !== 'apple';
     this.chatId = chatModel?.id;
     if (JSON.stringify(this.accountModels) === JSON.stringify(modelOptions)) return;

@@ -47,6 +47,7 @@ export function renderRoute({modeInputs, automatic, correction, composer, chat, 
     ? ['Sends to Codex', codex.cwd, codex.threadId || 'New thread']
     : ['Sends to Chat', !access?.web && !access?.files && 'Web and files off', access?.web && 'Web search',
       access?.files && 'Workspace files', automatic && (guidedLabel[interaction] ?? 'Suggests next steps')];
+  if (chat.ollama) parts.splice(1, 0, 'Ollama · ' + chat.ollama);
   const routeLabel = document.getElementById('route-label');
   const route = parts.filter(Boolean).join(' · ');
   if (routeLabel.textContent !== route) routeLabel.textContent = route;

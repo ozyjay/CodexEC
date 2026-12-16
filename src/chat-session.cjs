@@ -66,7 +66,7 @@ class ChatSession {
     if (this.active || typeof web !== 'boolean') return false;
     const folder = this.workspace?.();
     if (files !== undefined && (typeof files !== 'boolean' || !folder || root !== folder)) return false;
-    this.access = {web, files:files ?? this.access.files};
+    this.access = {web:this.connection.local ? false : web, files:files ?? this.access.files};
     if (files !== undefined) this.chosenRoot = folder;
     this.log('Chat access selected', this.access);
     this.onChange();
@@ -77,7 +77,7 @@ class ChatSession {
     const folder = this.workspace?.();
     const saved = this.preferences?.();
     this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
-    this.access = {web:saved?.web !== false, files:!!this.chosenRoot && saved.files === true};
+    this.access = {web:!this.connection.local && saved?.web !== false, files:!!this.chosenRoot && saved.files === true};
     this.log('Chat access reset', {reason, ...this.access});
   }
 
@@ -91,7 +91,7 @@ class ChatSession {
   snapshot() {
     const root = this.workspace?.() || undefined;
     return {
-      type: 'chatState', access:this.access, root, workspaceAvailable:!!root,
+      type: 'chatState', ...(this.connection.local && {ollama:this.connection.local.tag}), access:this.access, root, workspaceAvailable:!!root,
       askFiles:!!root && this.chosenRoot !== root, tasks:this.tasks?.(),
       continuationId: this.continuationId,
       entries: this.entries,
@@ -133,6 +133,7 @@ class ChatSession {
     } else {
       this.entries.push(entry);
     }
+    if (this.connection.local) entry.ollama = this.connection.local.tag;
     Object.assign(entry, { effort, status: 'inProgress', error: '' });
     const controller = new AbortController();
     this.active = controller;
@@ -186,7 +187,7 @@ class ChatSession {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
-        entry.error = failureMessages[reason];
+        entry.error = entry.ollama ? 'Ollama could not finish this reply. Check the local server and selected model.' : failureMessages[reason];
         const details = failureDetails(error);
         if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web &&
             /^(tools|input\[0\]\.tools)/.test(details.param)) {

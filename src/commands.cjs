@@ -1,12 +1,12 @@
 const vscode = require('vscode');
 
-function registerCommands(context, {getChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory}) {
+function registerCommands(context, {connection, getChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory}) {
   context.subscriptions.push(
     vscode.commands.registerCommand('conatus.benchmark', async () => {
       const checker = getChecker() ?? (assessment.assessmentEnabled ? assessment : undefined);
       const name = getChecker()?.provider ?? 'ChatGPT';
       const selected = checker?.model;
-      const targets = [assessment.chatModel, session.model].filter(m => m?.efforts.length);
+      const targets = [connection.chatModel, session.model].filter(m => m?.efforts.length);
       if (!targets.length) return vscode.window.showInformationMessage('Connect a target model with supported effort levels first.');
       const target = await vscode.window.showQuickPick(targets.map(model => ({label:model.name, model})),
         {title:'Choose a target model for the effort comparison'});
