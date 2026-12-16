@@ -64,8 +64,19 @@ class ConversationStore {
     return this.storage.update(this.key, undefined);
   }
 
-  flush() {
-    return this.storage.update(this.key, { activeId: this.activeId, records: [...this.records.values()] });
+  async replaceEntry(saved, index, entry) {
+    if (this.records.get(saved.id) !== saved) return false;
+    const updated = {...saved, entries:saved.entries.slice()};
+    updated.entries[index] = entry;
+    // Publish recovery only after the write succeeds, without clobbering a newer save.
+    await this.flush([...this.records.values()].map(record => record === saved ? updated : record));
+    if (this.records.get(saved.id) !== saved) return false;
+    this.records.set(saved.id, updated);
+    return true;
+  }
+
+  flush(records = [...this.records.values()]) {
+    return this.storage.update(this.key, { activeId: this.activeId, records });
   }
 
   write() {

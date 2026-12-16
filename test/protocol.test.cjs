@@ -146,3 +146,15 @@ test('automatic runtime selection prefers the official extension catalogue when 
     assert.ok(resolver.candidates('', '').every(([source]) => source === 'Standalone'));
   }
 });
+
+test('malformed pages, events and history cannot enter the session', async () => {
+  const client = value => new CodexClient({request:async () => value});
+  await assert.rejects(client({data:[{model:'m',supportedReasoningEfforts:[null]}]}).models(null,false),/Invalid/);
+  await assert.rejects(client({data:[{name:'server',tools:null}]}).tools(null),/Invalid/);
+  await assert.rejects(client({thread:{id:'t',turns:[{status:'completed',id:'u'}]}}).read('t'),/Invalid/);
+  const ids = {threadId:'t',turnId:'u'};
+  assert.equal(validEvent('item/completed',{...ids,item:{id:'x',type:'fileChange',changes:[null]}}),false);
+  assert.equal(validEvent('item/agentMessage/delta',{itemId:'x',delta:'a'}),false);
+  assert.equal(validEvent('thread/tokenUsage/updated',{...ids,tokenUsage:{total:{inputTokens:-1}}}),false);
+  assert.equal(validEvent('serverRequest/resolved',{threadId:'t',requestId:0}),true);
+});

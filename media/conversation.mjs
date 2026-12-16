@@ -1,0 +1,147 @@
+import { effortLabels } from './assessment.mjs';
+import { renderReply } from './reply-markdown.mjs';
+
+const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
+const activityStatuses = {
+  inProgress: 'In progress',
+  completed: 'Completed',
+  failed: 'Failed',
+  declined: 'Declined',
+  interrupted: 'Stopped',
+  incomplete: 'Incomplete',
+};
+const starterDrafts = {
+  chat: [
+    ['Compare two explanations', 'Compare two ways to explain caching to a beginner.'],
+    ['Draft a project update', 'Help me draft a short project update that covers progress, blockers and next steps.'],
+  ],
+  codex: [
+    ['Explore the codebase', 'Explain how this repository is organised and where the main entry points are.'],
+    ['Investigate a flaky test', 'Find out why tests sometimes fail when run together.'],
+  ],
+};
+
+function renderActivity(details, activities) {
+  details.hidden = !activities.length;
+  if (details.hidden) return;
+  const summary = details.querySelector('summary');
+  const list = details.querySelector('.activity-items');
+  const inProgress = activities.filter(activity => activity.status === 'inProgress').length;
+  const count = activities.length + (activities.length === 1 ? ' action' : ' actions');
+  const summaryText = inProgress ? count + ' · ' + inProgress + ' in progress' : count;
+  if (summary.textContent !== summaryText) summary.textContent = summaryText;
+
+  for (const [index, activity] of activities.entries()) {
+    let row = list.children[index];
+    if (!row) {
+      row = document.createElement('li');
+      row.append(document.createElement('p'), document.createElement('code'));
+      list.append(row);
+    }
+    row.dataset.status = activity.status;
+    const type = activity.kind === 'command' ? 'Command' : activity.kind === 'tool' ? 'Tool' : 'File change';
+    const status = activityStatuses[activity.status] ?? activityStatuses.incomplete;
+    const exitCode = activity.exitCode ? ' · Exit ' + activity.exitCode : '';
+    const label = type + ' · ' + status + exitCode;
+    const text = activity.lines.join('\n');
+    if (row.firstElementChild.textContent !== label) row.firstElementChild.textContent = label;
+    if (row.lastElementChild.textContent !== text) row.lastElementChild.textContent = text;
+  }
+}
+
+export function createConversation({composer, handover, research, draftField, persist, isPending, post}) {
+  const conversation = document.querySelector('#conversation');
+  const turns = document.querySelector('#turns');
+  turns.addEventListener('click', event => {
+    const link = event.target.closest('a[data-workspace-file]');
+    if (!link) return;
+    event.preventDefault();
+    post({ type: 'openWorkspaceFile', path: link.dataset.workspaceFile });
+  });
+  const turnTemplate = document.querySelector('#turn-template');
+  const welcome = document.querySelector('#welcome');
+  const welcomeIcon = document.querySelector('#welcome-icon');
+  const welcomeTitle = document.querySelector('#welcome-title');
+  const welcomeDescription = document.querySelector('#welcome-description');
+  const starters = document.querySelector('#starters');
+  let renderedMode;
+  let renderedConversation;
+
+  function updateControls() {
+    for (const button of turns.querySelectorAll('.restore-draft:not([hidden])')) {
+      button.disabled = !!composer.draft.trim() || !!isPending();
+    }
+    starters.hidden = !!composer.draft.trim();
+  }
+
+  function renderConversation({chat, codex, legacyChatEntries}) {
+    const isCodex = composer.mode === 'codex';
+    const session = isCodex ? codex : chat;
+    const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
+    handover.turns(session.entries);
+    const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
+    const modeChanged = renderedMode !== composer.mode;
+    const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
+    renderedConversation = session.conversationRevision;
+    welcome.hidden = entries.length > 0;
+    if (modeChanged) {
+      renderedMode = composer.mode;
+      welcomeIcon.dataset.mode = renderedMode;
+      welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
+      welcomeDescription.textContent = isCodex
+        ? 'Ask about the codebase or describe a change to make.'
+        : 'Ask a question, explore an idea or work on a draft.';
+      starters.replaceChildren();
+      for (const [label, draft] of starterDrafts[renderedMode]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'starter';
+        button.textContent = label;
+        button.addEventListener('click', () => {
+          if (composer.draft.trim()) return;
+          draftField.value = draft;
+          draftField.focus();
+          composer.edit(draft);
+          persist();
+        });
+        starters.append(button);
+      }
+    }
+
+    if (conversationChanged || turns.children.length > entries.length) turns.replaceChildren();
+    for (const [index, entry] of entries.entries()) {
+      let item = turns.children[index];
+      if (!item) {
+        item = turnTemplate.content.firstElementChild.cloneNode(true);
+        turns.append(item);
+      }
+      handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
+      const draft = item.querySelector('.turn-draft');
+      if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
+      item.dataset.status = entry.status ?? '';
+      const phase = entry.status === 'completed' && !isCodex ? 'ChatGPT' : turnPhases[entry.status] ?? 'Saved locally';
+      const metadata = item.querySelector('.turn-meta');
+      const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
+      if (metadata.textContent !== label) metadata.textContent = label;
+      renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
+      renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
+      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
+      const error = item.querySelector('.turn-error');
+      if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
+      error.hidden = !entry.error;
+      const restore = item.querySelector('.restore-draft');
+      restore.hidden = !isCodex || entry.status !== 'failed';
+      restore.disabled = !!composer.draft.trim() || !!isPending();
+      restore.onclick = restore.hidden ? null : () => {
+        if (composer.draft.trim() || isPending()) return;
+        draftField.value = entry.draft;
+        draftField.focus();
+        composer.edit(entry.draft);
+        persist();
+      };
+    }
+    if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
+  }
+
+  return {renderConversation, updateControls};
+}

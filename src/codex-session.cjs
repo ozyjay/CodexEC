@@ -1,3 +1,4 @@
+const {activityCounts} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const { difference } = require('./metrics.cjs');
 const diagramInstructions = require('./diagram-instructions.cjs');
@@ -408,14 +409,33 @@ class CodexSession {
     else activities[index] = activity;
   }
 
-  finishTurn(active, turn) {
-    if (this.active !== active) return;
-    active.turnId = turn.id;
+  applyItems(active, turn) {
     for (const item of turn.items ?? []) {
       if (item.type === 'agentMessage') active.parts.set(item.id, item.text);
       if (activityTypes.has(item.type)) this.recordActivity(active, item);
     }
     active.entry.reply = [...active.parts.values()].join('\n\n');
+  }
+
+  settleEntry(entry, status, error) {
+    entry.status = status;
+    entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Chat before retrying.' : turnErrorMessage(error);
+    for (const activity of entry.activities) {
+      if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
+    }
+  }
+
+  recoverEntry(saved, turn) {
+    const entry = structuredClone(saved);
+    this.applyItems({entry, parts:new Map()}, turn);
+    this.settleEntry(entry, turn.status, turn.error?.message ?? '');
+    return entry;
+  }
+
+  finishTurn(active, turn) {
+    if (this.active !== active) return;
+    active.turnId = turn.id;
+    this.applyItems(active, turn);
     this.finish(active, turn.status, turn.error?.message);
   }
 
@@ -434,8 +454,7 @@ class CodexSession {
   finish(active, status, error = '') {
     if (this.active !== active) return;
     this.requests.clear();
-    active.entry.status = status;
-    active.entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Chat before retrying.' : turnErrorMessage(error);
+    this.settleEntry(active.entry, status, error);
     if (status === 'failed' && modelRejected(error) && this.catalogue &&
         usesOpenaiProvider(this.catalogue.config) && this.catalogue.accountType !== 'apiKey') {
       this.rejectedModels.add(active.model.id);
@@ -444,19 +463,14 @@ class CodexSession {
         (this.model ? 'Review the selected model before retrying.' : 'Reconnect to check available models.');
     }
     if (status === 'completed' && active.entry.reply.trim()) this.historyRevision++;
-    for (const activity of active.entry.activities) {
-      if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
-    }
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
-    const commands = active.entry.activities.filter(a => a.kind === 'command');
     this.metrics?.record('codex', {
       start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,
       applied:active.task?.applied ?? active.options?.applied,
-      commands:commands.length, failures:commands.filter(c => c.exitCode > 0 || c.status === 'failed').length,
-      changes:active.entry.activities.filter(a => a.kind === 'files' && a.status === 'completed').length,
+      ...activityCounts(active.entry),
       usage:[difference(active.baseline,active.tokens)],
     });
     active.task?.finish(active.entry, active.turnId);

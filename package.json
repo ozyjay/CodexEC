@@ -110,7 +110,7 @@
     "package": "npm run check && vsce package --target darwin-arm64 --pre-release && node scripts/verify.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",
     "package:minor": "npm test && npm version minor --no-git-tag-version && npm run package",
-    "protocol:generate": "node scripts/runtime.cjs --types",
+    "protocol:generate": "node scripts/runtime.cjs",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm test"
   },

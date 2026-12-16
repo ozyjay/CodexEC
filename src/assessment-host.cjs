@@ -1,0 +1,112 @@
+const {isUsageLimit} = require('./chatgpt-assessment.cjs');
+const { recentAssessmentHistory } = require('./assessment-history.cjs');
+const assessmentModes = ['chat', 'codex'];
+const assessmentTriggers = ['automatic', 'manual'];
+const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
+const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
+
+function createAssessments({webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker}) {
+  const pending = new Map();
+
+  function recordLocal(message) {
+    if (assessmentModes.includes(message.mode) && assessmentTriggers.includes(message.trigger) &&
+        localOutcomes.includes(message.outcome)) {
+      metrics.record('check',{start:Date.now()-(Number.isSafeInteger(message.elapsedMs) ? Math.min(60000, Math.max(0,message.elapsedMs)) : 0),
+        provider:'rules', checkId:message.requestId, status:message.outcome, recommendation:message.effort});
+      log.info('Local Effort Check finished', {
+        mode: message.mode, trigger: message.trigger, outcome: message.outcome,
+      });
+    }
+  }
+
+  function cancelAssessment(reason) {
+    for (const scope of pending.keys()) cancel(scope, reason);
+  }
+
+  function cancelRequest({requestId, reason}) {
+    for (const [scope, request] of pending) {
+      if (request.requestId === requestId) cancel(scope, reason === 'timeout' ? 'sidebar timed out' : 'composer changed');
+    }
+  }
+
+  function cancel(scope, reason) {
+    const pendingAssessment = pending.get(scope);
+    if (!pendingAssessment) return;
+    const { requestId, controller, started } = pendingAssessment;
+    pending.delete(scope);
+    controller.abort();
+    log.info('Effort Check cancelled', { requestId, reason, elapsedMs: Date.now() - started });
+    void webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
+  }
+  async function assess(message) {
+    const { requestId, draft, mode, trigger } = message;
+    if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
+        draft.length > 32000 || !assessmentModes.includes(mode)) return;
+    const checker = getChecker();
+    if (message.localProvider !== checker?.provider || message.localModel !== checker?.model) {
+      return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
+    }
+    const proposal = mode === 'codex' && tasks.valid(tasks.preview) &&
+      tasks.preview.attachment.id === message.attachmentId ? tasks.preview : undefined;
+    const attachment = proposal?.attachment ?? handover.attachment(mode, message.attachmentId);
+    if (message.attachmentId && !attachment) {
+      return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
+    }
+    const scope = proposal ? 'task' : 'composer';
+    cancel(scope, 'superseded');
+    const controller = new AbortController();
+    const started = Date.now();
+    pending.set(scope, { requestId, controller, started });
+    const timeout = AbortSignal.timeout(45000);
+    const signal = AbortSignal.any([controller.signal, timeout]);
+    const isChat = mode === 'chat';
+    const source = isChat ? chat : session;
+    const historyRevision = source.historyRevision;
+    const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
+    const model = isChat ? assessment.chatModel : session.model;
+    const allowedEfforts = model?.efforts ?? [];
+    log.info('Effort Check started', {
+      requestId,
+      mode,
+      ...(isChat && {access:chat.access}),
+      trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
+      model: checker?.provider ?? logModelId(assessment.model?.id),
+      targetModel: logModelId(model?.id),
+      allowedEfforts,
+      contextTurns: history.length,
+    });
+    try {
+      const usage = [];
+      const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
+        ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
+      };
+      const result = await (checker ?? assessment).assess(input, signal);
+      timeout.throwIfAborted();
+      if (controller.signal.aborted) return;
+      if (source.historyRevision !== historyRevision) return cancel(scope, 'history changed');
+      metrics.record('check',{start:started, checkId:requestId, provider:checker?.provider ?? 'chatgpt',
+        model:result?.requestedModel?.id, status:result?.outcome, recommendation:result?.advice?.effort, usage});
+      log.info('Effort Check finished', {
+        requestId, outcome: result?.outcome ?? 'unavailable', elapsedMs: Date.now() - started,
+      });
+      await webview.postMessage({ type: 'assessmentResult', requestId, result });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (source.historyRevision !== historyRevision) return cancel(scope, 'history changed');
+      const code = timeout.aborted || error?.name === 'TimeoutError' ? 'timeout'
+        : checker?.provider === 'apple' && error.code === 'context' ? 'apple-context'
+        : checker ? checker.provider
+        : isUsageLimit(error) ? 'usage'
+          : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
+      metrics.record('check',{start:started, provider:checker?.provider ?? 'chatgpt',status:'failed'});
+      log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
+      await webview.postMessage({ type: 'assessmentResult', requestId, error: code });
+    } finally {
+      if (pending.get(scope)?.controller === controller) pending.delete(scope);
+    }
+  }
+
+  return {assess, cancelAssessment, cancelRequest, recordLocal};
+}
+
+module.exports = {createAssessments, assessmentModes, assessmentTriggers};

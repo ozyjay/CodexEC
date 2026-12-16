@@ -17,7 +17,7 @@ coverage/**
 **/*.ts
 **/*.mts
 node_modules/**
-!node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs
+media/*.mjs
 !node_modules/**/LICENSE*
 !node_modules/**/NOTICE*
 

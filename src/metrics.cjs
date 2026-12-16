@@ -1,3 +1,4 @@
+const {activityCounts} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const key = 'usage.local.v1';
 const retention = 30 * 86400000;
@@ -80,10 +81,8 @@ class Metrics {
     if (!row) return;
     row.status = entry.status;
     row.recovered = true;
-    const commands = entry.activities.filter(a => a.kind === 'command');
-    row.commands = commands.length;
-    row.failures = commands.filter(c => c.exitCode > 0 || c.status === 'failed').length;
-    row.changes = entry.activities.filter(a => a.kind === 'files' && a.status === 'completed').length;
+    const {commands, failures, changes} = activityCounts(entry);
+    Object.assign(row, {commands, failures, changes});
     this.update();
   }
 

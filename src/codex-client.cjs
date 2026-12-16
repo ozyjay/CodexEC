@@ -1,38 +1,77 @@
-/** @typedef {import('../protocol/ClientRequest').ClientRequest} Request */
-/** @typedef {import('../protocol/ServerNotification').ServerNotification} Notification */
-/** @typedef {{request(method:string,params:unknown):Promise<any>}} Transport */
+/** @typedef {import('codex-protocol/ClientRequest').ClientRequest} Request */
+/** @typedef {import('codex-protocol/ServerNotification').ServerNotification} Notification */
+/** @typedef {{request(method:string,params:unknown):Promise<unknown>}} Transport */
 
-/** @param {any} item */
+/**
+ * @typedef {{
+ *   'config/read': import('codex-protocol/v2/ConfigReadResponse').ConfigReadResponse,
+ *   'model/list': import('codex-protocol/v2/ModelListResponse').ModelListResponse,
+ *   'account/read': import('codex-protocol/v2/GetAccountResponse').GetAccountResponse,
+ *   'account/login/start': import('codex-protocol/v2/LoginAccountResponse').LoginAccountResponse,
+ *   'account/login/cancel': import('codex-protocol/v2/CancelLoginAccountResponse').CancelLoginAccountResponse,
+ *   'mcpServerStatus/list': import('codex-protocol/v2/ListMcpServerStatusResponse').ListMcpServerStatusResponse,
+ *   'thread/start': import('codex-protocol/v2/ThreadStartResponse').ThreadStartResponse,
+ *   'thread/resume': import('codex-protocol/v2/ThreadResumeResponse').ThreadResumeResponse,
+ *   'thread/read': import('codex-protocol/v2/ThreadReadResponse').ThreadReadResponse,
+ *   'turn/start': import('codex-protocol/v2/TurnStartResponse').TurnStartResponse,
+ *   'turn/interrupt': import('codex-protocol/v2/TurnInterruptResponse').TurnInterruptResponse,
+ * }} Responses
+ */
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function object(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** @param {unknown} value @returns {value is {data:unknown[]}} */
+function page(value) {
+  return object(value) && (value.nextCursor == null || typeof value.nextCursor === 'string') && Array.isArray(value.data);
+}
+
+/** @param {unknown} item */
 function validItem(item) {
-  if (!item || typeof item.id !== 'string' || typeof item.type !== 'string') return false;
+  if (!object(item) || typeof item.id !== 'string' || typeof item.type !== 'string') return false;
   switch (item.type) {
-    case 'commandExecution': return typeof item.command === 'string';
+    case 'commandExecution': return typeof item.command === 'string' &&
+      (item.exitCode == null || Number.isSafeInteger(item.exitCode));
+    case 'webSearch': return item.query == null || typeof item.query === 'string';
+    case 'mcpToolCall': return typeof item.server === 'string' && typeof item.tool === 'string';
     case 'agentMessage': return typeof item.text === 'string';
     case 'fileChange': return Array.isArray(item.changes) &&
-      item.changes.every(/** @param {any} c */ c => typeof c?.path === 'string' && !!c.kind && (c.kind.move_path == null || typeof c.kind.move_path === 'string'));
+      item.changes.every(/** @param {unknown} c */ c => object(c) && typeof c.path === 'string' && object(c.kind) && (c.kind.move_path == null || typeof c.kind.move_path === 'string'));
     default: return true;
   }
 }
 
-/** @param {any} turn */
+/** @param {unknown} turn */
 function validTurn(turn) {
-  return typeof turn?.id === 'string' && ['inProgress','completed','failed','interrupted'].includes(turn.status)
+  return object(turn) && typeof turn.id === 'string' && turn.id.length > 0 && typeof turn.status === 'string'
+    && (turn.error == null || (object(turn.error) && typeof turn.error.message === 'string')) && ['inProgress','completed','failed','interrupted'].includes(turn.status)
     && (turn.items === undefined || (Array.isArray(turn.items) && turn.items.every(validItem)));
 }
 
-/** @param {Notification['method']} method @param {any} params */
+/** @param {Notification['method']} method @param {unknown} params */
 function validEvent(method, params) {
-  if (!params || typeof params !== 'object') return false;
+  if (!object(params)) return false;
+  if (method !== 'account/login/completed' && typeof params.threadId !== 'string') return false;
+  if ((method.startsWith('item/') || method === 'error') && typeof params.turnId !== 'string') return false;
   switch (method) {
     case 'account/login/completed': return typeof params.loginId === 'string' && typeof params.success === 'boolean';
-    case 'turn/started': return validTurn(params.turn) && params.turn.status === 'inProgress';
-    case 'turn/completed': return validTurn(params.turn) && params.turn.status !== 'inProgress';
+    case 'turn/started': return object(params.turn) && validTurn(params.turn) && params.turn.status === 'inProgress';
+    case 'turn/completed': return object(params.turn) && validTurn(params.turn) && params.turn.status !== 'inProgress';
     case 'item/started': case 'item/completed': return validItem(params.item);
     case 'item/agentMessage/delta': return typeof params.delta === 'string' && typeof params.itemId === 'string';
-    case 'thread/tokenUsage/updated': return typeof params.turnId === 'string' &&
-      typeof params.threadId === 'string' && !!params.tokenUsage?.total;
-    case 'thread/status/changed': return !params.status?.activeFlags || Array.isArray(params.status.activeFlags);
-    case 'serverRequest/resolved': case 'error': case 'item/reasoning/summaryTextDelta': return true;
+    case 'thread/tokenUsage/updated': {
+      const total = object(params.tokenUsage) && params.tokenUsage.total;
+      return typeof params.turnId === 'string' && object(total) &&
+        ['inputTokens','cachedInputTokens','outputTokens','reasoningOutputTokens','totalTokens']
+          .every(key => typeof total[key] === 'number' && Number.isSafeInteger(total[key]) && total[key] >= 0);
+    }
+    case 'thread/status/changed': return object(params.status) &&
+      (params.status.activeFlags == null || Array.isArray(params.status.activeFlags));
+    case 'serverRequest/resolved': return typeof params.requestId === 'string' || Number.isSafeInteger(params.requestId);
+    case 'error': return object(params.error) && typeof params.willRetry === 'boolean';
+    case 'item/reasoning/summaryTextDelta': return typeof params.delta === 'string';
     default: return false;
   }
 }
@@ -42,46 +81,49 @@ class CodexClient {
   constructor(transport) { this.transport = transport; }
 
   /**
-   * @template {Request['method']} M
+   * @template {keyof Responses & Request['method']} M
    * @param {M} method
    * @param {Extract<Request,{method:M}>['params']} params
-   * @param {(value:any)=>boolean} [valid]
+   * @param {(value:Record<string, unknown>)=>boolean} [valid]
+   * @returns {Promise<Responses[M]>}
    */
   async call(method, params, valid = () => true) {
     const value = await this.transport.request(method, params);
-    if (!value || typeof value !== 'object' || !valid(value)) throw Error('Invalid Codex response to ' + method);
-    return value;
+    if (!object(value) || !valid(value)) throw Error('Invalid Codex response to ' + method);
+    return /** @type {Responses[M]} */ (value);
   }
 
-  /** @param {string} cwd @returns {Promise<import('../protocol/v2/ConfigReadResponse').ConfigReadResponse>} */
-  config(cwd) { return this.call('config/read', { cwd }, r => !!r.config && typeof r.config === 'object'); }
-  /** @param {string|null} cursor @param {boolean} includeHidden @returns {Promise<import('../protocol/v2/ModelListResponse').ModelListResponse>} */
+  /** @param {string} cwd */
+  config(cwd) { return this.call('config/read', { cwd }, r => object(r.config)); }
+  /** @param {string|null} cursor @param {boolean} includeHidden */
   models(cursor, includeHidden) {
-    return this.call('model/list', {cursor, includeHidden}, r => Array.isArray(r.data) &&
-      r.data.every(/** @param {any} m */ m => typeof m?.model === 'string' && Array.isArray(m.supportedReasoningEfforts)));
+    return this.call('model/list', {cursor, includeHidden}, r => page(r) &&
+      r.data.every(/** @param {unknown} m */ m => object(m) && typeof m.model === 'string' &&
+        Array.isArray(m.supportedReasoningEfforts) && m.supportedReasoningEfforts.every(
+          /** @param {unknown} e */ e => object(e) && typeof e.reasoningEffort === 'string')));
   }
-  /** @returns {Promise<import('../protocol/v2/GetAccountResponse').GetAccountResponse>} */
-  account() { return this.call('account/read', {refreshToken:false}, r => 'account' in r); }
-  /** @returns {Promise<import('../protocol/v2/LoginAccountResponse').LoginAccountResponse>} */
+  account() { return this.call('account/read', {refreshToken:false}, r =>
+    typeof r.requiresOpenaiAuth === 'boolean' && (r.account === null || (object(r.account) && typeof r.account.type === 'string'))); }
   login() { return this.call('account/login/start', {type:'chatgpt'}, r => typeof r.loginId === 'string' && typeof r.authUrl === 'string'); }
-  /** @param {string} loginId @returns {Promise<import('../protocol/v2/CancelLoginAccountResponse').CancelLoginAccountResponse>} */
-  cancelLogin(loginId) { return this.call('account/login/cancel', {loginId}); }
-  /** @param {string|null} cursor @returns {Promise<import('../protocol/v2/ListMcpServerStatusResponse').ListMcpServerStatusResponse>} */
-  tools(cursor) { return this.call('mcpServerStatus/list', {cursor}, r => Array.isArray(r.data)); }
-  /** @param {string} cwd @param {string} model @param {string} developerInstructions @returns {Promise<import('../protocol/v2/ThreadStartResponse').ThreadStartResponse>} */
-  start(cwd, model, developerInstructions) { return this.call('thread/start', {cwd, model, developerInstructions}, r => typeof r.thread?.id === 'string'); }
-  /** @param {string} threadId @param {string} cwd @param {string} model @param {string} developerInstructions @returns {Promise<import('../protocol/v2/ThreadResumeResponse').ThreadResumeResponse>} */
-  resume(threadId, cwd, model, developerInstructions) { return this.call('thread/resume', {threadId, cwd, model, developerInstructions}, r => r.thread?.id === threadId); }
-  /** @param {string} threadId @returns {Promise<import('../protocol/v2/ThreadReadResponse').ThreadReadResponse>} */
+  /** @param {string} loginId */
+  cancelLogin(loginId) { return this.call('account/login/cancel', {loginId}, r => r.status === 'canceled' || r.status === 'notFound'); }
+  /** @param {string|null} cursor */
+  tools(cursor) { return this.call('mcpServerStatus/list', {cursor}, r => page(r) &&
+    r.data.every(/** @param {unknown} s */ s => object(s) && typeof s.name === 'string' && object(s.tools))); }
+  /** @param {string} cwd @param {string} model @param {string} developerInstructions */
+  start(cwd, model, developerInstructions) { return this.call('thread/start', {cwd, model, developerInstructions}, r => object(r.thread) && typeof r.thread.id === 'string' && r.thread.id.length > 0); }
+  /** @param {string} threadId @param {string} cwd @param {string} model @param {string} developerInstructions */
+  resume(threadId, cwd, model, developerInstructions) { return this.call('thread/resume', {threadId, cwd, model, developerInstructions}, r => object(r.thread) && r.thread.id === threadId); }
+  /** @param {string} threadId */
   read(threadId) { return this.call('thread/read', {threadId, includeTurns:true}, r =>
-    r.thread?.id === threadId && Array.isArray(r.thread.turns) && r.thread.turns.every(validTurn)); }
+    object(r.thread) && r.thread.id === threadId && Array.isArray(r.thread.turns) && r.thread.turns.every(/** @param {unknown} t */ t => object(t) && validTurn(t) && Array.isArray(t.items))); }
   /** @param {string} threadId @param {string} model @param {string} text
-   * @param {import('../protocol/ReasoningEffort').ReasoningEffort|''} effort @param {string} [clientUserMessageId] @returns {Promise<import('../protocol/v2/TurnStartResponse').TurnStartResponse>} */
+   * @param {import('codex-protocol/ReasoningEffort').ReasoningEffort|''} effort @param {string} [clientUserMessageId] */
   turn(threadId, model, text, effort, clientUserMessageId) {
     return this.call('turn/start', {threadId, model, input:[{type:'text', text, text_elements:[]}],
       ...(effort && {effort}), ...(clientUserMessageId && {clientUserMessageId})}, r => validTurn(r.turn));
   }
-  /** @param {string} threadId @param {string} turnId @returns {Promise<import('../protocol/v2/TurnInterruptResponse').TurnInterruptResponse>} */
+  /** @param {string} threadId @param {string} turnId */
   interrupt(threadId, turnId) { return this.call('turn/interrupt', {threadId, turnId}); }
 }
 

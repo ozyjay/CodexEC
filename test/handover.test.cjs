@@ -473,3 +473,76 @@ test('structured briefs and fidelity use the selected source and never auto-atta
   assert.equal(f.messages.at(-1).findings,'Decision [3]');
   assert.equal(f.service.pending,undefined);
 });
+
+test('restart releases only proposals interrupted before the durable thread checkpoint', async () => {
+  const f = proposal();
+  f.values.set('codex.taskJournal', [
+    {id:'unsent',chat:f.service.stores.chat.activeId,index:2,state:'dispatching'},
+    {id:'uncertain',state:'dispatching',threadId:'t'},
+  ]);
+  const restored = new TaskCoordinator(f.tasks.storage,f.service,assert.fail);
+  restored.review(2);
+  await restored.tail;
+  assert.deepEqual(f.values.get('codex.taskJournal'),[{id:'uncertain',state:'unknown',threadId:'t'}]);
+  assert.equal(f.calls.length,0);
+});
+
+async function lostTask(turn) {
+  const f = proposal();
+  f.codex.server.request = async method => {
+    if (method === 'thread/start') return {thread:{id:'t'}};
+    if (method === 'thread/read') return {thread:{id:'t',turns:[{id:'turn',status:'completed',...turn}]}};
+    throw Error('Lost connection');
+  };
+  await f.tasks.run(f.request);
+  await finish();
+  const record = f.tasks.tasks[0];
+  record.turnId = 'turn';
+  return {...f,record};
+}
+
+test('incomplete recovery data leaves history and the task unresolved', async () => {
+  for (const turn of [{},{items:[],itemsView:'notLoaded'}]) {
+    const {tasks,service,record} = await lostTask(turn);
+    const saved = service.stores.codex.records.get(record.codex);
+    const before = structuredClone(saved);
+    await tasks.reconcile();
+    assert.deepEqual(saved,before);
+    assert.equal(record.state,'unknown');
+  }
+});
+
+test('recovery respects a newer link on the Codex side', async () => {
+  const {tasks,service,record} = await lostTask({items:[{type:'webSearch',id:'w',query:'SQLite'}]});
+  const newer = {chat:'other',codex:record.codex,id:'newer'};
+  service.links = [newer];
+  await tasks.reconcile();
+  assert.deepEqual(service.links,[newer]);
+  assert.equal(record.state,'completed');
+  assert.equal(service.stores.codex.records.get(record.codex).entries.at(-1).activities[0].kind,'tool');
+});
+
+test('a failed history write leaves recovery retryable without publishing the result', async () => {
+  const {tasks,service,record} = await lostTask({items:[]});
+  const store = service.stores.codex;
+  const before = structuredClone(store.records.get(record.codex));
+  const flush = store.flush;
+  store.flush = async () => { throw Error('Write failed'); };
+  await tasks.reconcile();
+  assert.equal(record.state,'unknown');
+  assert.deepEqual(store.records.get(record.codex),before);
+  assert.equal(service.link('codex',record.codex),undefined);
+  store.flush = flush;
+  await tasks.reconcile();
+  assert.equal(record.state,'completed');
+  assert.equal(service.link('codex',record.codex).chat,record.chat);
+});
+
+test('recovery honours an explicit unlink after dispatch', async () => {
+  const {tasks,service,record} = await lostTask({items:[]});
+  record.links = {chat:'original',codex:'original'};
+  service.links = [];
+  await tasks.reconcile();
+  assert.equal(record.state,'completed');
+  assert.deepEqual(service.links,[]);
+});

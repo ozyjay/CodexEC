@@ -1,16 +1,16 @@
+const {createRuntime, locateCodex, localWorkspace} = require('./runtime-host.cjs');
+const {registerCommands} = require('./commands.cjs');
+const {createAssessments, assessmentModes, assessmentTriggers} = require('./assessment-host.cjs');
 const vscode = require('vscode');
 const { openWorkspaceFile } = require('./workspace-file.cjs');
 const { readFile } = require('node:fs/promises');
-const managed = require('./managed-runtime.cjs');
-const { RuntimeResolver } = require('./runtime.cjs');
 const { promptRequest } = require('./requests.cjs');
 const { CodexSession } = require('./codex-session.cjs');
 const { ChatGptAuth } = require('./chatgpt-auth.cjs');
-const { ChatGptConnection, isUsageLimit } = require('./chatgpt-assessment.cjs');
+const { ChatGptConnection } = require('./chatgpt-assessment.cjs');
 const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs');
 const apple = require('./apple-assessment.cjs');
 const { ChatSession } = require('./chat-session.cjs');
-const { recentAssessmentHistory } = require('./assessment-history.cjs');
 const { Metrics } = require('./metrics.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
@@ -18,8 +18,6 @@ const { ConversationStore } = require('./conversation-store.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
-const assessmentModes = ['chat', 'codex'];
-const assessmentTriggers = ['automatic', 'manual'];
 const preferencePrefix = 'composer.';
 
 function composerPreferences(storage) {
@@ -35,61 +33,9 @@ function validPreference(key, value) {
   return typeof key === 'string' && (key === 'chat' || /^codex\..{1,256}$/.test(key)) &&
     typeof value === 'string' && /^[a-z]{1,20}$/.test(value);
 }
-const localOutcomes = ['clarification', 'recommendation', 'no-suggestion'];
-const logModelId = id => typeof id === 'string' && /^[a-z0-9._-]{1,128}$/i.test(id) ? id : 'unknown';
-
-function localWorkspace() {
-  const folders = vscode.workspace.workspaceFolders;
-  if (vscode.env.remoteName || folders?.length !== 1 || folders[0].uri.scheme !== 'file') return undefined;
-  return folders[0].uri.fsPath;
-}
-
-async function locateCodex(resolver, probe) {
-  const cwd = localWorkspace();
-  if (!cwd) throw new Error('Open one local folder to use Codex mode.');
-  if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Codex mode.');
-  const configured = vscode.workspace.getConfiguration('conatus').get('codexPath');
-  return resolver.resolve(cwd, configured, vscode.extensions.getExtension('openai.chatgpt')?.extensionPath, probe);
-}
-
-async function offerRuntime(root, cwd, lifetime) {
-  const available = () => !lifetime.aborted && localWorkspace() === cwd && vscode.workspace.isTrusted &&
-    !vscode.workspace.getConfiguration('conatus').get('codexPath');
-  if (!available()) return false;
-  const answer = await vscode.window.showInformationMessage('No compatible Codex CLI was found.', {
-    modal:true,
-    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install the official Codex extension. Chat works without Codex.',
-  }, 'Download Codex');
-  if (answer !== 'Download Codex' || !available()) return false;
-  return vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
-    title:'Downloading Codex ' + managed.version, cancellable:true}, async (progress, token) => {
-    const controller = new AbortController();
-    const cancel = token.onCancellationRequested(() => controller.abort());
-    const timeout = AbortSignal.timeout(600000);
-    const signal = AbortSignal.any([lifetime, controller.signal, timeout]);
-    let previous = 0;
-    try {
-      await managed.install(root, signal, fraction => {
-        const percent = Math.floor(fraction * 100);
-        if (percent > previous) progress.report({increment:percent-previous,
-          message:percent === 100 ? 'Verifying…' : percent + '%'});
-        previous = percent;
-      });
-      return available();
-    } catch (error) {
-      if (controller.signal.aborted || lifetime.aborted) return false;
-      throw Error('Could not install Codex. ' + (timeout.aborted ? 'Download timed out.' : error.message));
-    } finally { cancel.dispose(); }
-  });
-}
-
 function activate(context) {
-  const lifetime = new AbortController();
-  context.subscriptions.push({dispose:() => lifetime.abort()});
-  const resolver = new RuntimeResolver(vscode.Uri.joinPath(context.globalStorageUri,'runtimes').fsPath,
-    (root,cwd) => offerRuntime(root,cwd,lifetime.signal));
+  const resolver = createRuntime(context);
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
-  const markdown = vscode.Uri.joinPath(context.extensionUri, 'node_modules', 'markdown-it', 'dist', 'browser');
   const log = vscode.window.createOutputChannel('Conatus', { log: true });
   const chatStore = new ConversationStore(context.workspaceState, 'chat',
     () => log.warn('Could not save Chat conversation history.'));
@@ -296,9 +242,11 @@ function activate(context) {
     async resolveWebviewView(view) {
       currentView = view;
       const { webview } = view;
-      webview.options = { enableScripts: true, localResourceRoots: [media, markdown] };
+      webview.options = { enableScripts: true, localResourceRoots: [media] };
       handover.post = data => void webview.postMessage(data);
-      let pendingAssessment;
+      const {assess, cancelAssessment, cancelRequest, recordLocal} = createAssessments({
+        webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker:() => localChecker,
+      });
       let choosingModel = false;
       async function chooseLocalModel(provider) {
         if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
@@ -339,81 +287,6 @@ function activate(context) {
         }
       }
       cancelCurrentCheck = cancelAssessment;
-      function cancelAssessment(reason) {
-        if (!pendingAssessment) return;
-        const { requestId, controller, started } = pendingAssessment;
-        pendingAssessment = undefined;
-        controller.abort();
-        log.info('Effort Check cancelled', { requestId, reason, elapsedMs: Date.now() - started });
-        void webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
-      }
-      async function assess(message) {
-        const { requestId, draft, mode, trigger } = message;
-        if (!Number.isSafeInteger(requestId) || typeof draft !== 'string' ||
-            draft.length > 32000 || !assessmentModes.includes(mode)) return;
-        const checker = localChecker;
-        if (message.localProvider !== checker?.provider || message.localModel !== checker?.model) {
-          return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
-        }
-        const proposal = mode === 'codex' && tasks.valid(tasks.preview) &&
-          tasks.preview.attachment.id === message.attachmentId ? tasks.preview : undefined;
-        const attachment = proposal?.attachment ?? handover.attachment(mode, message.attachmentId);
-        if (message.attachmentId && !attachment) {
-          return webview.postMessage({ type: 'assessmentResult', requestId, cancelled: true });
-        }
-        cancelAssessment('superseded');
-        const controller = new AbortController();
-        const started = Date.now();
-        pendingAssessment = { requestId, controller, started };
-        const timeout = AbortSignal.timeout(45000);
-        const signal = AbortSignal.any([controller.signal, timeout]);
-        const isChat = mode === 'chat';
-        const source = isChat ? chat : session;
-        const historyRevision = source.historyRevision;
-        const history = recentAssessmentHistory(proposal ? codexStore.records.get(attachment.destinationId)?.entries ?? [] : source.entries);
-        const model = isChat ? assessment.chatModel : session.model;
-        const allowedEfforts = model?.efforts ?? [];
-        log.info('Effort Check started', {
-          requestId,
-          mode,
-          ...(isChat && {access:chat.access}),
-          trigger: assessmentTriggers.includes(trigger) ? trigger : 'unknown',
-          model: checker?.provider ?? logModelId(assessment.model?.id),
-          targetModel: logModelId(model?.id),
-          allowedEfforts,
-          contextTurns: history.length,
-        });
-        try {
-          const usage = [];
-          const input = { draft, mode, allowedEfforts, history, onUsage:u => usage.push(u), ...(isChat && {access:chat.access}),
-            ...(attachment && { handover: { source: attachment.source, text: attachment.text } }),
-          };
-          const result = await (checker ?? assessment).assess(input, signal);
-          timeout.throwIfAborted();
-          if (controller.signal.aborted) return;
-          if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
-          metrics.record('check',{start:started, checkId:requestId, provider:checker?.provider ?? 'chatgpt',
-            model:result?.requestedModel?.id, status:result?.outcome, recommendation:result?.advice?.effort, usage});
-          log.info('Effort Check finished', {
-            requestId, outcome: result?.outcome ?? 'unavailable', elapsedMs: Date.now() - started,
-          });
-          await webview.postMessage({ type: 'assessmentResult', requestId, result });
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (source.historyRevision !== historyRevision) return cancelAssessment('history changed');
-          const code = timeout.aborted || error?.name === 'TimeoutError' ? 'timeout'
-            : checker?.provider === 'apple' && error.code === 'context' ? 'apple-context'
-            : checker ? checker.provider
-            : isUsageLimit(error) ? 'usage'
-              : error?.code === 'invalid-assessment' ? 'invalid-response' : 'unavailable';
-          metrics.record('check',{start:started, provider:checker?.provider ?? 'chatgpt',status:'failed'});
-          log.warn('Effort Check failed', { requestId, outcome: code, elapsedMs: Date.now() - started });
-          await webview.postMessage({ type: 'assessmentResult', requestId, error: code });
-        } finally {
-          if (pendingAssessment?.controller === controller) pendingAssessment = undefined;
-        }
-      }
-
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
@@ -561,19 +434,10 @@ function activate(context) {
             void assess(message);
             break;
           case 'assessmentCancel':
-            if (message.requestId === pendingAssessment?.requestId) {
-              cancelAssessment(message.reason === 'timeout' ? 'sidebar timed out' : 'composer changed');
-            }
+            cancelRequest(message);
             break;
           case 'assessmentLocal':
-            if (assessmentModes.includes(message.mode) && assessmentTriggers.includes(message.trigger) &&
-                localOutcomes.includes(message.outcome)) {
-              metrics.record('check',{start:Date.now()-(Number.isSafeInteger(message.elapsedMs) ? Math.min(60000, Math.max(0,message.elapsedMs)) : 0),
-                provider:'rules', checkId:message.requestId, status:message.outcome, recommendation:message.effort});
-              log.info('Local Effort Check finished', {
-                mode: message.mode, trigger: message.trigger, outcome: message.outcome,
-              });
-            }
+            recordLocal(message);
             break;
           case 'assessmentUsage':
             void manageUsage();
@@ -605,54 +469,9 @@ function activate(context) {
     },
   };
 
+  registerCommands(context, {getChecker:() => localChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory});
   context.subscriptions.push(
     auth.onSignOut(disconnect),
-    vscode.commands.registerCommand('conatus.benchmark', async () => {
-      const checker = localChecker ?? (assessment.assessmentEnabled ? assessment : undefined);
-      const name = localChecker?.provider ?? 'ChatGPT';
-      const selected = checker?.model;
-      const targets = [assessment.chatModel, session.model].filter(m => m?.efforts.length);
-      if (!targets.length) return vscode.window.showInformationMessage('Connect a target model with supported effort levels first.');
-      const target = await vscode.window.showQuickPick(targets.map(model => ({label:model.name, model})),
-        {title:'Choose a target model for the effort comparison'});
-      if (!target) return;
-      const detail = checker ? 'Runs 90 synthetic assessments with ' + name +
-        ' and compares them with local rules and fixed effort levels. ChatGPT checks use your plan.' :
-        'Compares local rules with model default and fixed effort levels. Enable a checker to include it.';
-      if (await vscode.window.showInformationMessage('Benchmark Effort Check?', {modal:true,
-        detail:detail + ' No workspace text is used and no tasks execute.'},'Run benchmark') !== 'Run benchmark') return;
-      const {compare} = require('./benchmark.cjs');
-      const {assessDraft} = await import('../media/assessment.mjs');
-      const providers = {rules:input => assessDraft({...input,model:target.model})};
-      const controller = new AbortController();
-      if (checker) providers[name] = async (input,signal) => {
-        if (checker.model !== selected || (checker !== assessment && localChecker !== checker)) controller.abort();
-        signal.throwIfAborted();
-        return (await checker.assess(input,AbortSignal.any([signal,AbortSignal.timeout(45000)])))?.advice;
-      };
-      await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,
-        title:'Benchmarking Effort Check', cancellable:true}, async (_,token) => {
-        const listener = token.onCancellationRequested(() => controller.abort());
-        try {
-          const rows = await compare(target.model,providers,controller.signal);
-          const report = await vscode.workspace.openTextDocument({language:'json',
-            content:JSON.stringify({checker:typeof selected === 'string' ? selected : selected?.id ?? 'rules',rows},null,2)});
-          await vscode.window.showTextDocument(report);
-        } catch {
-          if (!controller.signal.aborted) void vscode.window.showWarningMessage('Benchmark unavailable.');
-        } finally { listener.dispose(); }
-      });
-    }),
-    vscode.commands.registerCommand('conatus.codexSignIn', signInCodex),
-    vscode.commands.registerCommand('conatus.codexDiagnostics', async () => {
-      await session.connect();
-      log.info(JSON.stringify({runtime:resolver.selected, failures:resolver.failures, error:session.error, tools:session.tools}, null, 2));
-      log.show();
-    }),
-    vscode.commands.registerCommand('conatus.signOut', signOut),
-    vscode.commands.registerCommand('conatus.clearHistory', clearHistory),
-    vscode.commands.registerCommand('conatus.privacy', () =>
-      vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.joinPath(context.extensionUri, 'PRIVACY.md'))),
     log,
     session,
     { dispose() { chat.stop(); assessment.disconnect(); } },

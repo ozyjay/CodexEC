@@ -4,20 +4,12 @@ import { HandoverView } from './handover.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
 import { effortLabels } from './assessment.mjs';
 import { Composer } from './composer.mjs';
-import { renderReply } from './reply-markdown.mjs';
+import { createConversation } from './conversation.mjs';
+import { createPreferences, renderRoute } from './preferences.mjs';
 
 const vscode = acquireVsCodeApi();
 const usage = usagePanel(message => vscode.postMessage(message));
 const disconnectedModel = { efforts: [], defaultEffort: '' };
-const turnPhases = { unknown:'Outcome unknown', inProgress: 'Running', interrupted: 'Stopped', failed: 'Failed', completed: 'Codex' };
-const activityStatuses = {
-  inProgress: 'In progress',
-  completed: 'Completed',
-  failed: 'Failed',
-  declined: 'Declined',
-  interrupted: 'Stopped',
-  incomplete: 'Incomplete',
-};
 const assessmentMessages = {
   'too-long': 'Draft exceeds the 32,000-character limit for model checks. Shorten it to check, or send with your current effort.',
   ollama: 'Ollama could not complete the check. Check the local service or choose another model.',
@@ -29,56 +21,12 @@ const assessmentMessages = {
   'invalid-response': 'ChatGPT returned an unreadable check. You can check again.',
   unavailable: 'ChatGPT could not assess the draft. You can check again or send with your current effort.',
 };
-const starterDrafts = {
-  chat: [
-    ['Compare two explanations', 'Compare two ways to explain caching to a beginner.'],
-    ['Draft a project update', 'Help me draft a short project update that covers progress, blockers and next steps.'],
-  ],
-  codex: [
-    ['Explore the codebase', 'Explain how this repository is organised and where the main entry points are.'],
-    ['Investigate a flaky test', 'Find out why tests sometimes fail when run together.'],
-  ],
-};
 const saved = vscode.getState() ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
 let automatic = saved.mode === 'auto';
 let correction;
-const preferences = {};
-let effortSelection = 'recommendations';
-const assessmentTriggers = { local: 'automatic', chatgpt: 'manual', ollama: 'manual', apple: 'manual' };
-
-function checkSource() {
-  if (assessment.localProvider) return assessment.localProvider;
-  return assessment.enabled ? 'chatgpt' : 'local';
-}
-
-function savePreference(key, value) {
-  preferences[key] = value;
-  vscode.postMessage({ type: 'composerPreference', key, value });
-}
-
-function restorePreferences(profile) {
-  Object.assign(preferences, profile);
-  responseLength.value = profile.responseLength ?? 'balanced';
-  // Import settings from earlier sidebar sessions once, giving profile choices priority.
-  const legacyPreferences = {
-    selection: saved.effortSelection,
-    chat: saved.selections?.chat,
-    localTrigger: saved.assessmentTriggers?.local,
-    chatgptTrigger: saved.assessmentTriggers?.chatgpt,
-  };
-  if (saved.codexSelections?.id) legacyPreferences['codex.' + saved.codexSelections.id] = saved.codexSelections.effort;
-  for (const [key, value] of Object.entries(legacyPreferences)) {
-    if (value && !Object.hasOwn(preferences, key)) savePreference(key, value);
-  }
-  effortSelection = preferences.selection === 'manual' ? 'manual' : 'recommendations';
-  assessmentTriggers.local = preferences.localTrigger ?? 'automatic';
-  assessmentTriggers.chatgpt = preferences.chatgptTrigger ?? 'manual';
-  assessmentTriggers.ollama = preferences.ollamaTrigger ?? 'manual';
-  assessmentTriggers.apple = preferences.appleTrigger ?? 'manual';
-  composer.configureAssessment(assessmentTriggers.local);
-}
-
+const post = message => vscode.postMessage(message);
+const {preferences, assessmentTriggers, checkSource, savePreference, restorePreferences} = createPreferences(saved, post);
 let legacyChatEntries = saved.conversations?.chat ?? [];
 let chat = { entries: [], historyRevision: 0, busy: false, stopping: false };
 let codex = { model: null, entries: [], historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
@@ -137,7 +85,6 @@ const triggerInputs = document.querySelectorAll('input[name="assessment-trigger"
 const checkStatus = document.querySelector('#effort-check-status');
 const newConversation = document.querySelector('#new-conversation');
 const conversationHistory = document.querySelector('#conversation-history');
-const conversation = document.querySelector('#conversation');
 const continueReply = document.querySelector('#continue-reply');
 continueReply.addEventListener('click', () => {
   if (continueReply.hidden || continueReply.disabled) return;
@@ -147,25 +94,9 @@ continueReply.addEventListener('click', () => {
     modelId: assessment.chatModel.id, effort: composer.effort,
   });
 });
-const turns = document.querySelector('#turns');
-turns.addEventListener('click', event => {
-  const link = event.target.closest('a[data-workspace-file]');
-  if (!link) return;
-  event.preventDefault();
-  vscode.postMessage({ type: 'openWorkspaceFile', path: link.dataset.workspaceFile });
-});
-const turnTemplate = document.querySelector('#turn-template');
-const welcome = document.querySelector('#welcome');
-const welcomeIcon = document.querySelector('#welcome-icon');
-const welcomeTitle = document.querySelector('#welcome-title');
-const welcomeDescription = document.querySelector('#welcome-description');
-const starters = document.querySelector('#starters');
 const modeInputs = document.querySelectorAll('input[name="mode"]');
 let openAdvice = null;
 let renderedModel;
-let renderedMode;
-let renderedConversation;
-
 const handover = new HandoverView({
   preferences: saved.briefSettings, persist,
   post: message => vscode.postMessage(message),
@@ -197,6 +128,12 @@ const composer = new Composer({
   onChange: render,
   trigger: assessmentTriggers.local,
 });
+const timeline = createConversation({composer, handover, research, draftField, persist,
+  isPending:() => !!pendingSubmission, post:message => vscode.postMessage(message)});
+function renderConversation() {
+  timeline.renderConversation({chat, codex, legacyChatEntries});
+}
+
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
 composer.edit(draftField.value);
 renderConversation();
@@ -207,21 +144,7 @@ function render() {
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
-  for (const input of modeInputs) input.checked = input.value === (automatic ? 'auto' : composer.mode);
-  document.getElementById('unlink-correction').hidden = !correction;
-  document.getElementById('route').hidden = !automatic && !isCodex;
-  const interaction = composer.advice?.interaction;
-  const hint = document.getElementById('suggest-access');
-  const suggested = interaction === 'execute' ? 'act' : interaction === 'inspect' ? 'read' : '';
-  document.getElementById('route-label').textContent = isCodex
-    ? [codex.cwd, codex.threadId || 'New thread'].filter(Boolean).join(' · ')
-    : 'Sends to Chat' + (interaction ? ' · Suggested action: ' + interaction : '');
-  hint.hidden = !automatic || !suggested || chat.access?.mode === suggested || chat.busy;
-  hint.textContent = suggested === 'act' ? 'Choose Act for review' : 'Choose Read';
-  hint.onclick = () => {
-    if (!automatic || !suggested || chat.busy) return;
-    vscode.postMessage({type:'chatAccess', mode:suggested, files:!!chat.access?.files, web:!!chat.access?.web});
-  };
+  renderRoute({modeInputs, automatic, correction, composer, chat, codex, post});
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -229,6 +152,7 @@ function render() {
     renderedModel = composer.model;
   }
   effortSelect.value = composer.effort;
+  const effortSelection = preferences.selection === 'manual' ? 'manual' : 'recommendations';
   effortSelect.hidden = effortSelection !== 'manual';
   effortSelectionSelect.value = effortSelection;
   effortSelect.disabled = !composer.model.efforts.length;
@@ -254,9 +178,7 @@ function render() {
   continueReply.title = model
     ? 'Continue this reply with ' + model.name + ' · ' + (effortLabels[composer.effort] ?? 'Default') + ' effort'
     : 'Connect to ChatGPT to continue';
-  for (const button of turns.querySelectorAll('.restore-draft:not([hidden])')) {
-    button.disabled = !!composer.draft.trim() || !!pendingSubmission;
-  }
+  timeline.updateControls();
   codexStatus.hidden = !isCodex;
   const login = document.querySelector('#codex-login');
   login.hidden = !codex.needsLogin;
@@ -292,7 +214,6 @@ function render() {
   chatModelSelect.disabled = chat.busy || changingChatModel || !!pendingSubmission;
   chatConnect.textContent = assessment.connecting ? 'Cancel sign-in' : 'Continue with ChatGPT';
   renderAssessmentSource();
-  starters.hidden = !!composer.draft.trim();
   renderAdvice();
 }
 
@@ -436,103 +357,6 @@ function closeAdvice(restoreFocus) {
   if (restoreFocus || focusInside) (chip.hidden ? draftField : chip).focus();
 }
 
-function renderActivity(details, activities) {
-  details.hidden = !activities.length;
-  if (details.hidden) return;
-  const summary = details.querySelector('summary');
-  const list = details.querySelector('.activity-items');
-  const inProgress = activities.filter(activity => activity.status === 'inProgress').length;
-  const count = activities.length + (activities.length === 1 ? ' action' : ' actions');
-  const summaryText = inProgress ? count + ' · ' + inProgress + ' in progress' : count;
-  if (summary.textContent !== summaryText) summary.textContent = summaryText;
-
-  for (const [index, activity] of activities.entries()) {
-    let row = list.children[index];
-    if (!row) {
-      row = document.createElement('li');
-      row.append(document.createElement('p'), document.createElement('code'));
-      list.append(row);
-    }
-    row.dataset.status = activity.status;
-    const type = activity.kind === 'command' ? 'Command' : activity.kind === 'tool' ? 'Tool' : 'File change';
-    const status = activityStatuses[activity.status] ?? activityStatuses.incomplete;
-    const exitCode = activity.exitCode ? ' · Exit ' + activity.exitCode : '';
-    const label = type + ' · ' + status + exitCode;
-    const text = activity.lines.join('\n');
-    if (row.firstElementChild.textContent !== label) row.firstElementChild.textContent = label;
-    if (row.lastElementChild.textContent !== text) row.lastElementChild.textContent = text;
-  }
-}
-
-function renderConversation() {
-  const isCodex = composer.mode === 'codex';
-  const session = isCodex ? codex : chat;
-  const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
-  handover.turns(session.entries);
-  const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
-  const modeChanged = renderedMode !== composer.mode;
-  const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
-  renderedConversation = session.conversationRevision;
-  welcome.hidden = entries.length > 0;
-  if (modeChanged) {
-    renderedMode = composer.mode;
-    welcomeIcon.dataset.mode = renderedMode;
-    welcomeTitle.textContent = isCodex ? 'Start a workspace task' : 'Start a conversation';
-    welcomeDescription.textContent = isCodex
-      ? 'Ask about the codebase or describe a change to make.'
-      : 'Ask a question, explore an idea or work on a draft.';
-    starters.replaceChildren();
-    for (const [label, draft] of starterDrafts[renderedMode]) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'starter';
-      button.textContent = label;
-      button.addEventListener('click', () => {
-        if (composer.draft.trim()) return;
-        draftField.value = draft;
-        draftField.focus();
-        composer.edit(draft);
-        persist();
-      });
-      starters.append(button);
-    }
-  }
-
-  if (conversationChanged || turns.children.length > entries.length) turns.replaceChildren();
-  for (const [index, entry] of entries.entries()) {
-    let item = turns.children[index];
-    if (!item) {
-      item = turnTemplate.content.firstElementChild.cloneNode(true);
-      turns.append(item);
-    }
-    handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
-    const draft = item.querySelector('.turn-draft');
-    if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
-    item.dataset.status = entry.status ?? '';
-    const phase = entry.status === 'completed' && !isCodex ? 'ChatGPT' : turnPhases[entry.status] ?? 'Saved locally';
-    const metadata = item.querySelector('.turn-meta');
-    const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
-    if (metadata.textContent !== label) metadata.textContent = label;
-    renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-    renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
-    if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
-    const error = item.querySelector('.turn-error');
-    if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
-    error.hidden = !entry.error;
-    const restore = item.querySelector('.restore-draft');
-    restore.hidden = !isCodex || entry.status !== 'failed';
-    restore.disabled = !!composer.draft.trim() || !!pendingSubmission;
-    restore.onclick = restore.hidden ? null : () => {
-      if (composer.draft.trim() || pendingSubmission) return;
-      draftField.value = entry.draft;
-      draftField.focus();
-      composer.edit(entry.draft);
-      persist();
-    };
-  }
-  if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
-}
-
 function useMode(nextMode) {
   const model = (nextMode === 'chat' ? assessment.chatModel : codex.model) ?? disconnectedModel;
   const selected = preferences[nextMode === 'chat' ? 'chat' : 'codex.' + model.id];
@@ -565,7 +389,7 @@ window.addEventListener('message', ({ data }) => {
   if (data?.type === 'usageState') return usage(data);
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
-    restorePreferences(data.preferences);
+    restorePreferences(data.preferences, responseLength, composer);
     handover.request('sync');
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });
@@ -600,7 +424,7 @@ window.addEventListener('message', ({ data }) => {
     if (chatModelChanged && composer.mode === 'chat') useMode('chat');
     if (sourceChanged) {
       research.invalidate();
-      const trigger = assessmentTriggers[checkSource()];
+      const trigger = assessmentTriggers[checkSource(assessment)];
       composer.configureAssessment(trigger, data.enabled ? 1000 : 450);
     } else render();
   } else if (data?.type === 'chatModelSelected' && changingChatModel) {
@@ -682,14 +506,13 @@ effortSelect.addEventListener('change', () => {
   savePreference(key, composer.preferredEffort);
 });
 effortSelectionSelect.addEventListener('change', () => {
-  effortSelection = effortSelectionSelect.value;
-  savePreference('selection', effortSelection);
+  savePreference('selection', effortSelectionSelect.value);
   render();
 });
 for (const input of triggerInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
-    const source = checkSource();
+    const source = checkSource(assessment);
     assessmentTriggers[source] = input.value;
     savePreference(source + 'Trigger', input.value);
     composer.configureAssessment(input.value);

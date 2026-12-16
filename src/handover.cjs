@@ -60,6 +60,16 @@ class Handover {
     }
   }
 
+  linkSnapshot(chat, codex) {
+    return {chat:this.link('chat', chat)?.id ?? null, codex:this.link('codex', codex)?.id ?? null};
+  }
+
+  recoverLink({chat, codex, links}, entry) {
+    const current = this.linkSnapshot(chat, codex);
+    if (links && current.chat === links.chat && current.codex === links.codex)
+      this.linkCompleted('codex', codex, entry);
+  }
+
   linkCompleted(mode, id, entry) {
     const a = entry?.attachment;
     if (a && entry.status === 'completed' && a.destinationId === id) {

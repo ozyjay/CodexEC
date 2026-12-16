@@ -3,39 +3,19 @@ const {randomUUID} = require('node:crypto');
 const key = 'codex.taskJournal';
 const unresolved = new Set(['dispatching', 'running', 'unknown']);
 
-// Only return facts derived from recorded activity. Never copy free-form agent output.
-function summary(entry) {
-  const activities = entry.activities ?? [];
-  const changes = activities.filter(a => a.kind === 'files' && a.status === 'completed');
-  const files = new Map();
-  for (const item of changes) {
-    item.lines.forEach((file,i) => files.set(file,item.operations?.[i] ?? 'Changed'));
-  }
-  const commands = activities.filter(a => a.kind === 'command');
-  const succeeded = commands.filter(a => a.status === 'completed' && a.exitCode === 0).length;
-  const failed = commands.filter(a => a.status === 'failed' || (Number.isInteger(a.exitCode) && a.exitCode !== 0)).length;
-  const report = entry.status === 'completed' && /^(?:[ \t]*[-*] )?Tests (passed|failed)\.?[ \t]*$/im.exec(entry.reply ?? '');
-  return [
-    'Codex task · ' + entry.status,
-    files.size ? 'Recorded changes · ' + files.size + (files.size === 1 ? ' file' : ' files') +
-      [...files].slice(0, 10).map(([file,operation]) =>
-        '\n' + operation + ' ' + file.replace(/[\r\n]/g, ' ').slice(0, 100)).join('') +
-      (files.size > 10 ? '\nAdditional files in Codex.' : '') : 'No completed file changes recorded.',
-    'Commands · ' + succeeded + ' succeeded, ' + failed + ' failed, ' +
-      (commands.length - succeeded - failed) + ' unconfirmed.',
-    report && 'Codex reported · Tests ' + report[1].toLowerCase(),
-    'Verification · Test coverage and acceptance criteria unconfirmed.',
-    (failed || entry.status !== 'completed') && 'Outstanding · Review incomplete work or failures in Codex.',
-  ].filter(Boolean).join('\n');
-}
+const {summary} = require('./task-result.cjs');
 
 class TaskCoordinator {
   constructor(storage, handover, warn) {
     this.storage = storage;
     this.handover = handover;
     this.warn = warn;
-    this.tasks = (storage.get(key) ?? []).map(t => unresolved.has(t.state) ? {...t,state:'unknown'} : t);
+    // beforeTurn persists the thread ID before turn/start can be sent.
+    const journal = storage.get(key) ?? [];
+    this.tasks = journal.filter(t => t.state !== 'dispatching' || t.threadId || t.turnId)
+      .map(t => unresolved.has(t.state) ? {...t,state:'unknown'} : t);
     this.tail = Promise.resolve();
+    if (this.tasks.length !== journal.length) void this.save();
     const {chat, codex} = handover.sessions;
     this.chat = chat;
     this.codex = codex;
@@ -109,7 +89,7 @@ class TaskCoordinator {
     this.preview = undefined;
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
-      share, model:p.model.id, effort, destination:p.destination};
+      links:this.handover.linkSnapshot(chat,codex), share, model:p.model.id, effort, destination:p.destination};
     const store = this.handover.stores.codex;
     const target = store.records.get(codex);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
@@ -122,10 +102,10 @@ class TaskCoordinator {
         record.threadId = threadId;
         await store.flush();
         await this.save();
-        if (!this.codex.canUseWorkspace(p.cwd)) throw Error('Workspace changed.');
+        if (!this.tasks.includes(record) || !this.codex.canUseWorkspace(p.cwd)) throw Error('Workspace changed.');
       },
       running: turnId => {
-        if (record.turnId === turnId) return;
+        if (record.state !== 'dispatching' || !this.tasks.includes(record)) return;
         Object.assign(record, {turnId, state:'running'});
         void this.save();
         this.chat.onChange();
@@ -155,13 +135,11 @@ class TaskCoordinator {
     if (record.state !== 'unknown') {
       try {
         record.summary = summary(entry);
-        record.resultRevision = 1;
-        record.included = record.share !== false;
       } catch { this.warn('Task finished. Refresh its summary in Chat.'); }
     }
     void this.save();
     if (record.chat === this.handover.stores.chat.activeId) {
-      if (record.included) this.chat.historyRevision++;
+      if (record.summary && record.share !== false) this.chat.historyRevision++;
       this.chat.onChange();
     }
   }
@@ -180,23 +158,17 @@ class TaskCoordinator {
         const {thread} = await client.read(record.threadId);
         if (this.codex.server !== client.transport || !this.tasks.includes(record) || this.codex.active) continue;
         const matches = thread.turns.filter(t => record.turnId ? t.id === record.turnId :
-          t.items?.some(i => i.type === 'userMessage' && i.clientId === record.id));
+          t.items.some(i => i.type === 'userMessage' && i.clientId === record.id));
         if (matches.length !== 1 || matches[0].status === 'inProgress') continue;
         const turn = matches[0];
         const store = this.handover.stores.codex;
         const saved = store.records.get(record.codex);
-        const entry = saved?.entries.find(e => e.taskId === record.id);
-        if (!entry) continue;
-        entry.status = turn.status;
-        entry.error = turn.error?.message ?? '';
-        entry.reply = turn.items.filter(i => i.type === 'agentMessage').map(i => i.text).join('\n\n');
-        for (const item of turn.items) {
-          if (['commandExecution','fileChange'].includes(item.type)) this.codex.recordActivity({entry}, item);
-        }
-        await store.flush();
+        const index = saved?.entries.findIndex(e => e.taskId === record.id);
+        if (!(index >= 0) || (turn.itemsView !== undefined && turn.itemsView !== 'full')) continue;
+        const entry = this.codex.recoverEntry(saved.entries[index], turn);
+        if (!await store.replaceEntry(saved, index, entry)) continue;
         if (!this.tasks.includes(record) || record.state !== 'unknown') continue;
-        const linked = this.handover.link('chat',record.chat);
-        if (!linked || linked.codex === record.codex) this.handover.linkCompleted('codex', record.codex, entry);
+        this.handover.recoverLink(record, entry);
         this.handover.sync();
         if (store.activeId === record.codex && !this.codex.active) this.codex.restoreConversation(store.current());
         this.complete(record, entry, turn.id);
