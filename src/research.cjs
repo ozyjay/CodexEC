@@ -18,9 +18,12 @@ const workspace = {type:'namespace', name:'workspace', description:'Read-only wo
   tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
 ]};
 
-const lookup = tool('lookup_web', 'Search the public web once for relevant background. Use only public terms, never private workspace data.', {query:{type:'string'}});
-const combinedWorkspace = {...workspace, description:'Read-only workspace research and public web lookup',
-  tools:[...workspace.tools, lookup]};
+const clock = {type:'namespace', name:'computer', description:'Local computer clock', tools:[
+  tool('local_time', 'Read the computer’s current local date, time and time zone. Use it when the user’s request depends on the current local date or time.', {}),
+]};
+const web = {type:'namespace', name:'web', description:'Public web lookup', tools:[
+  tool('lookup_web', 'Search the public web once for relevant background. Use only public terms and omit private workspace and local clock data.', {query:{type:'string'}}),
+]};
 
 class Research {
   constructor(access, root, authorised, report, logTool = () => {}) {
@@ -32,7 +35,7 @@ class Research {
     this.remaining = 128 * 1024;
     this.scans = 2000;
     this.bytes = 32 * 1024 * 1024;
-    this.tools = access.files ? [access.web ? combinedWorkspace : workspace] : access.web ? [{type:'web_search'}] : [];
+    this.tools = [clock, ...(access.files ? [workspace] : []), ...(access.web ? [web] : [])];
   }
 
   check(signal) {
@@ -113,6 +116,22 @@ class Research {
 
   async execute(call, signal) {
     this.check(signal);
+    if (call.namespace === 'computer' && call.name === 'local_time') {
+      if (typeof call.arguments !== 'string' || !/^\{[ \t\r\n]*\}$/.test(call.arguments.trim())) {
+        this.logTool(call.name, 'rejected');
+        return 'The local clock lookup takes no arguments.';
+      }
+      if (!this.clockReading) {
+        const now = new Date();
+        this.clockReading = JSON.stringify({
+          localTime: now.toString(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          utcTime: now.toISOString(),
+        });
+      }
+      this.logTool(call.name, 'completed');
+      return this.clockReading;
+    }
     if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search'].includes(call.name)) {
       this.logTool('unknown', 'rejected');
       return blocked;
@@ -182,7 +201,7 @@ async function researchReply(request, params, research, signal, onDelta, refresh
   for (let round = 0; round <= 8; round++) {
     research.check(signal);
     const {text, output} = await request({...params, input:[...input],
-      tools:round === 8 ? [] : webUsed ? [workspace] : research.tools,
+      tools:round === 8 ? [] : research.tools.filter(tool => !webUsed || tool !== web),
       include:['reasoning.encrypted_content']}, signal, onDelta, onEvent);
     research.check(signal);
     reply += text;
@@ -198,8 +217,8 @@ async function researchReply(request, params, research, signal, onDelta, refresh
     if (round === 8 || calls.length > 32) throw Error('Research call limit reached.');
     input.push(...output);
     for (const call of calls) {
-      const web = research.access.web && research.access.files && call.namespace === 'workspace' && call.name === 'lookup_web';
-      const result = web ? await lookupWeb(call) : await research.execute(call, signal);
+      const isWebLookup = research.access.web && call.namespace === 'web' && call.name === 'lookup_web';
+      const result = isWebLookup ? await lookupWeb(call) : await research.execute(call, signal);
       input.push({type:'function_call_output', call_id:call.call_id, output:result});
     }
   }

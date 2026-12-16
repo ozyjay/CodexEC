@@ -153,7 +153,7 @@ class ChatSession {
     try {
       const access = this.access;
       const root = this.workspace?.();
-      const research = continuationRevision !== undefined || access.mode === 'chat' ? undefined :
+      const research = continuationRevision !== undefined ? undefined :
         new Research(access, root, () => this.access === access && (!access.files || (!!root && this.workspace() === root)), ref => {
           if (signal.aborted) return;
           entry.references ??= [];
@@ -167,7 +167,7 @@ class ChatSession {
         });
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
-        tools:research ? [...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
+        tools:research ? ['local_time', ...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted) return;
         entry.reply += delta;
@@ -187,9 +187,9 @@ class ChatSession {
         const reason = failureReason(error, this.connection.chatModel);
         entry.error = failureMessages[reason];
         const details = failureDetails(error);
-        if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web && this.access.files &&
+        if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web &&
             /^(tools|input\[0\]\.tools)/.test(details.param)) {
-          entry.error = 'ChatGPT rejected a research tool. Try enabling just one of the two tools.';
+          entry.error = 'ChatGPT rejected a tool. Try turning off web search and sending again.';
         }
         this.onFailure(reason, attempt, details);
       }

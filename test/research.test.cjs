@@ -68,7 +68,7 @@ test('Read does not persist raw results, web is independent and reopening resets
   chat.restoreConversation(saved);
   assert.equal(chat.access.mode,'chat');
   chat.setAccess({mode:'read',web:true});
-  assert.deepEqual(new Research(chat.access).tools,[{type:'web_search'}]);
+  assert.deepEqual(new Research(chat.access).tools.map(t => t.name), ['computer','web']);
 });
 
 test('web citations are visible and tools stop after eight rounds', async () => {
@@ -112,7 +112,7 @@ test('Chat diagnostics distinguish disabled, unused and invoked tools without re
   chat.restoreConversation({entries:[]});
   const starts = events.filter(e => e.event === 'Chat reply started');
   assert.deepEqual(starts.map(e => [e.mode,e.tools]), [
-    ['read',[]], ['read',['workspace']], ['read',['workspace']],
+    ['read',['local_time']], ['read',['local_time','workspace']], ['read',['local_time','workspace']],
   ]);
   const tools = events.filter(e => e.event === 'Chat research tool');
   assert.ok(tools.every(e => e.attempt === starts[2].attempt));
@@ -130,13 +130,13 @@ test('combined research isolates a single web lookup from workspace context and 
   const refs = [];
   const research = new Research({web:true, files:true}, root, () => true, ref => refs.push(ref));
   const history = [{role:'user', content:'private draft'}];
-  const lookup = {type:'function_call',namespace:'workspace',name:'lookup_web',call_id:'web',arguments:'{"query":"public topic"}'};
+  const lookup = {type:'function_call',namespace:'web',name:'lookup_web',call_id:'web',arguments:'{"query":"public topic"}'};
   const delta = () => {};
   let round = 0;
   const reply = await researchReply(async (params, signal, onDelta, event) => {
-    assert.equal(params.tools.length, 1);
     const [tool] = params.tools;
     if (tool.type === 'web_search') {
+      assert.equal(params.tools.length, 1);
       assert.deepEqual(params.input, [{role:'user',content:'public topic'}]);
       assert.equal(onDelta, undefined);
       assert.equal(params.reasoning.effort, 'medium');
@@ -145,9 +145,8 @@ test('combined research isolates a single web lookup from workspace context and 
       const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
       return {text:'public result',output:[{type:'message',content:[{annotations:[cite]}]}]};
     }
-    assert.equal(tool.type, 'namespace');
+    assert.deepEqual(params.tools.map(t => t.name), round < 2 ? ['computer','workspace','web'] : ['computer','workspace']);
     assert.equal(onDelta, delta);
-    assert.equal(tool.tools.some(t => t.name === 'lookup_web'), round < 2);
     if (round++ === 0) return {text:'',output:[read('main.js')]};
     if (round === 2) {
       assert.equal(params.input.at(-1).output, 'source text');
@@ -194,7 +193,7 @@ test('Chat logs only safe HTTP and stream failure fields through the SDK', async
     assert.ok(chat.send('private draft','medium'));
     while (chat.active) await new Promise(resolve => setImmediate(resolve));
   }
-  assert.match(chat.entries[0].error, /just one/);
+  assert.match(chat.entries[0].error, /turning off web search/);
   assert.deepEqual(failures, [
     {reason:'response',status:400,code:unsupported.code,param:unsupported.param},
     {reason:'response',event:'response.failed',code:'other',param:'other'},
@@ -203,4 +202,40 @@ test('Chat logs only safe HTTP and stream failure fields through the SDK', async
     {reason:'response',event:'stream.ended'},
     {reason:'response',event:'response.empty'},
   ]);
+});
+
+test('Chat only reads the local clock when called and keeps the reading out of saved history', async t => {
+  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
+  connection.chatModel = {id:'fixture', efforts:[]};
+  const chat = new ChatSession(connection, () => {});
+  const requestBodies = [];
+  const call = {type:'function_call',namespace:'computer',name:'local_time',call_id:'clock',arguments:'{}'};
+  const fixedTime = new Date('2026-12-16T14:30:00Z');
+  t.mock.timers.enable({apis:['Date'],now:fixedTime});
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    requestBodies.push(JSON.parse(options.body));
+    const output = requestBodies.length === 1 ? [
+      call, {...call, call_id:'invalid', arguments:'{"timeZone":"UTC"}'}, read('main.js'),
+    ] : [{type:'message',content:[{type:'output_text',text:'Here is the local time.'}]}];
+    return new Response('data: ' + JSON.stringify({type:'response.completed',response:{output}}) + '\n\n',
+      {headers:{'Content-Type':'text/event-stream'}});
+  });
+  assert.ok(chat.send('What time is it on this computer?', ''));
+  while (chat.active) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(chat.entries[0].status, 'completed');
+  assert.equal(requestBodies.length, 2);
+  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['computer']);
+  assert.doesNotMatch(JSON.stringify(requestBodies[0]), /2026-12-16/);
+  const [clock, invalid, file] = requestBodies[1].input.slice(-3);
+  assert.equal(clock.type, 'function_call_output');
+  assert.equal(clock.call_id, 'clock');
+  assert.deepEqual(JSON.parse(clock.output), {
+    localTime:fixedTime.toString(),
+    timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,
+    utcTime:fixedTime.toISOString(),
+  });
+  assert.match(invalid.output, /takes no arguments/);
+  assert.match(file.output, /excluded/);
+  assert.doesNotMatch(JSON.stringify(chat.snapshot()), /2026-12-16/);
 });
