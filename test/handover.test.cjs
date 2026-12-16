@@ -331,7 +331,6 @@ const { TaskCoordinator } = require('../src/tasks.cjs');
 
 function proposal() {
   const f = fixture();
-  f.chat.setAccess({mode:'act'});
   f.chat.entries[2].proposal = true;
   const tasks = new TaskCoordinator({
     get: (key, fallback) => f.values.get(key) ?? fallback,
@@ -343,7 +342,7 @@ function proposal() {
   return {...f, tasks, request:{id:tasks.preview.id, draft:'Use SQLite', effort:'low'}};
 }
 
-test('Act dispatches a confirmed proposal once, with a durable ID, and keeps Chat available', async () => {
+test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Chat available', async () => {
   const {chat, codex, tasks, request, values, service} = proposal();
   let turns = 0, resolve;
   codex.server.request = async (method, params) => {
@@ -369,9 +368,9 @@ test('Act dispatches a confirmed proposal once, with a durable ID, and keeps Cha
   await finish();
 });
 
-test('Act rejects stale proposals and does not start a turn on journal write failure', async () => {
+test('Chat rejects stale proposals and does not start a turn on journal write failure', async () => {
   const f = proposal();
-  f.chat.setAccess({mode:'read'});
+  f.chat.setAccess({web:false});
   await assert.rejects(f.tasks.run(f.request));
   assert.equal(f.calls.length,0);
   const second = proposal();

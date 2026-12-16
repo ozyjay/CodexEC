@@ -27,7 +27,10 @@
       </button>
     </div>
   </header>
-  <div id="route"><span id="route-label" role="status"></span> <button id="suggest-access" hidden></button></div>
+  <div id="route"><span id="route-label" role="status"></span><div id="file-choice" hidden>
+    Allow Chat to send file names, search matches and excerpts from this folder to OpenAI?
+    <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
+  </div></div>
   <div id="codex-status" class="codex-status" hidden>
     <p id="codex-notice" role="status"></p>
     <p id="codex-task-status" role="status" hidden></p>
@@ -118,10 +121,7 @@
       <details id="reply-settings" open hidden>
         <summary>Chat</summary>
         <div id="research" hidden>
-          <label class="model-field">Chat access
-            <select id="access"><option value="chat">Chat only</option><option value="read">Read</option><option value="act">Act</option></select>
-          </label>
-          <div id="permissions" hidden>
+          <div id="permissions">
             <label><input id="access-web" type="checkbox"> Web search</label>
             <label><input id="access-files" type="checkbox"> Workspace files</label>
             <p id="access-hint"></p>

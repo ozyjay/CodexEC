@@ -17,7 +17,7 @@ test('recognises the sample requests and respects available efforts', () => {
     mode: 'chat',
     model,
   }).effort, 'medium');
-  assert.equal(assessDraft({ draft: rename, mode: 'chat', model }), null);
+  assert.match(assessDraft({ draft: rename, mode: 'chat', model }).work, /proposal for review/);
   assert.equal(assessDraft({ draft: 'Find out', mode: 'codex', model }), null);
   assert.equal(assessDraft({
     draft: diagnose,

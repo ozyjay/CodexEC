@@ -613,17 +613,15 @@ test('brief settings stay separate from replies and discard stale generation and
   assert.equal(brief.value, 'Keep my edits');
 });
 
-test('Act reviews the Codex effort independently and can run during an on-demand check', async t => {
+test('Chat reviews the Codex effort independently and can run during an on-demand check', async t => {
   const {messages,receive,element,sol,change} = await openSidebar(t, {chat:'high', ['codex.' + 'gpt-6.2-sol']:'low'});
   const panel = element('task');
   panel.showModal = () => {panel.open = true;};
   panel.close = () => {panel.open = false; panel.onclose();};
   element('handover').close = () => {};
-  change(element('access'),'act');
-  assert.deepEqual(messages.at(-1),{type:'chatAccess',mode:'act',web:false,files:false});
   receive({type:'codexState',model:sol,entries:[],historyRevision:0,busy:false});
   receive({type:'chatState',entries:[{draft:'Fix it',reply:'Add tests',proposal:true,status:'completed'}],
-    access:{mode:'act'},workspaceAvailable:true,historyRevision:1,busy:false});
+    access:{web:true,files:false},workspaceAvailable:true,historyRevision:1,busy:false});
   document.querySelector('.research-result button').click();
   assert.equal(messages.at(-1).action,'review');
   receive({type:'taskPreview',id:'task',attachment:{id:'a',text:'Selected'},model:sol,draft:'Add tests',cwd:'/repo',destination:'New'});
@@ -649,7 +647,7 @@ test('Settings open from the header and preserve the draft and effort', async t 
   };
   const length = element('response-length');
   assert.equal(panel.open, false);
-  for (const id of ['access', 'chat-model', 'codex-model', 'assessment-source', 'usage']) {
+  for (const id of ['access-web', 'access-files', 'chat-model', 'codex-model', 'assessment-source', 'usage']) {
     assert.ok(panel.contains(element(id)));
   }
   assert.equal(element('reply-settings').hidden, false);
@@ -671,19 +669,17 @@ test('Settings open from the header and preserve the draft and effort', async t 
   assert.equal(element('reply-settings').hidden, true);
 });
 
-test('Guided keeps Chat routing during a check and requires explicit access selection',async t => {
+test('Guided keeps Chat routing during a check and leaves permissions unchanged',async t => {
   const {messages,receive,element,edit,state} = await openSidebar(t,{localTrigger:'manual'});
   receive({...state,enabled:false});
-  receive({type:'chatState',entries:[],busy:false,access:{mode:'chat'},historyRevision:1});
+  receive({type:'chatState',entries:[],busy:false,access:{web:true,files:false},historyRevision:1});
   document.querySelector('input[name="mode"][value="auto"]').click();
-  assert.equal(element('route-label').textContent, 'Sends to Chat · Chat only · Suggests next steps');
+  assert.equal(element('route-label').textContent, 'Sends to Chat · Web search · Suggests next steps');
   edit('Rename the Retry button to Try again in the failed-job dialog.');
   element('effort-check').click();
   await new Promise(setImmediate);
-  assert.equal(element('route-label').textContent, 'Sends to Chat · Chat only · Codex task suggested');
+  assert.equal(element('route-label').textContent, 'Sends to Chat · Web search · Codex task suggested');
   assert.ok(!messages.some(m => m.type === 'chatAccess' || m.type === 'codexSend'));
-  element('suggest-access').click();
-  assert.deepEqual(messages.at(-1),{type:'chatAccess',mode:'act',files:false,web:false});
   receive({...state,enabled:true});
   element('effort-check').click();
   assert.equal(messages.at(-1).type,'assessmentRequest');
@@ -751,11 +747,24 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   assert.equal(element('effort-details').hidden,true);
   assert.equal(document.activeElement,chip);
   const entries = [{draft:'Question',reply:'Reply',status:'completed',effort:'medium'}];
-  receive({type:'chatState',entries,busy:false,access:{mode:'chat'}});
+  receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
   assert.match(document.querySelector('.turn-meta').textContent,/Cona · ChatGPT/);
   document.querySelector('input[name="mode"][value="codex"]').click();
   receive({type:'codexState',model:astra,entries,busy:false});
   assert.match(document.querySelector('.turn-meta').textContent,/Cona · Codex/);
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
   assert.equal(element('send').getAttribute('aria-label'),'Send to Codex');
+});
+
+test('Chat offers a folder choice independently of web search', async t => {
+  const {messages, receive, element} = await openSidebar(t);
+  receive({type:'chatState', entries:[], access:{web:true,files:false}, root:'/repo',
+    workspaceAvailable:true, askFiles:true, busy:false});
+  assert.equal(element('file-choice').hidden,false);
+  element('deny-files').click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',root:'/repo',files:false,web:true});
+  element('allow-files').click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',root:'/repo',files:true,web:true});
+  element('access-web').click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',web:false});
 });

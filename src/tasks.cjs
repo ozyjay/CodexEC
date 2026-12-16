@@ -49,9 +49,9 @@ class TaskCoordinator {
 
   review(index) {
     const entry = this.chat.entries[index];
-    if (this.chat.access.mode !== 'act' || !Number.isSafeInteger(index) || !entry?.proposal ||
+    if (!Number.isSafeInteger(index) || !entry?.proposal ||
         entry.status !== 'completed' || this.tasks.some(t => t.chat === this.handover.stores.chat.activeId && t.index === index))
-      throw Error('Choose an available Act proposal.');
+      throw Error('Choose an available Chat reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
     this.handover.review('chat', 'act', index);
   }
@@ -59,7 +59,7 @@ class TaskCoordinator {
   prepare(message) {
     const h = this.handover;
     const {option, sourceId, items, text, index, inline} = h.selection(message);
-    if (!inline || this.chat.access.mode !== 'act' || (option.replace && !message.replace)) throw Error('Review this proposal again.');
+    if (!inline || (option.replace && !message.replace)) throw Error('Review this proposal again.');
     const brief = message.format === 'brief';
     if (brief && (typeof message.brief !== 'string' || !message.brief.trim())) throw Error('Enter a brief.');
     const attachment = {id:randomUUID(), source:'chat', sourceId, destinationId:option.id,

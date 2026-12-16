@@ -1,31 +1,31 @@
 import { Composer } from './composer.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
-import { effortLabels } from './assessment.mjs';
+import { effortLabels, interactionFor } from './assessment.mjs';
 
 export function createResearch(post, nextId, handover, preferences, getAssessment) {
   const el = id => document.getElementById(id);
-  const mode = el('access'), web = el('access-web'), files = el('access-files');
+  const web = el('access-web'), files = el('access-files');
   const panel = el('task'), draft = el('task-draft'), effort = el('task-effort');
   const checks = new AssessmentController(post, nextId);
   const task = (action, fields) => post({type:'task', action, ...fields});
   let preview, editor, sending;
-  for (const field of [mode,web,files]) field.onchange = () => {
-    post({type:'chatAccess', mode:mode.value, web:web.checked, files:files.checked});
-  };
-
   function render(chat, codex, connected) {
     el('research').hidden = !connected;
-    mode.value = chat.access?.mode ?? 'chat';
+    const choose = files => post({type:'chatAccess', web:web.checked, files, root:chat.root});
+    web.onchange = () => post({type:'chatAccess', web:web.checked});
+    files.onchange = () => choose(files.checked);
+    el('file-choice').hidden = !connected || !chat.askFiles || chat.busy;
+    el('allow-files').onclick = () => choose(true);
+    el('deny-files').onclick = () => choose(false);
     web.checked = !!chat.access?.web;
     files.checked = !!chat.access?.files;
-    mode.disabled = web.disabled = chat.busy;
+    web.disabled = chat.busy;
     files.disabled = chat.busy || !chat.workspaceAvailable;
-    el('permissions').hidden = mode.value === 'chat';
     el('access-hint').textContent = [
       'Web search depends on account and model support.',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
-      files.checked && 'ChatGPT receives file excerpts. Replies may quote them.',
-      mode.value === 'act' && (codex.error || (codex.needsLogin ? 'Sign in to Codex to run tasks.' :
+      chat.workspaceAvailable && 'Workspace reads share names, matches and excerpts with OpenAI.',
+      (codex.error || (codex.needsLogin ? 'Sign in to Codex to run tasks.' :
         'Review each task before running. Codex uses its own workspace permissions.')),
     ].filter(Boolean).join(' ');
   }
@@ -33,10 +33,9 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   function result(container, entry, index, chat, codex) {
     const record = chat.tasks?.find(t => t.index === index);
     const canReview = entry.proposal && entry.status === 'completed';
-    const authorised = chat.access?.mode === 'act';
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
     const signature = JSON.stringify([record, entry.dismissed, activity.length, activity.at(-1)?.status,
-      entry.references, canReview, authorised, chat.busy, codex.busy, codex.needsLogin, codex.model?.id,
+      entry.references, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
       codex.cwd, record?.live && codex.taskStatus, !!handover.attachment]);
     if (container.renderKey === signature) return;
     container.renderKey = signature;
@@ -65,7 +64,8 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         } else add('p',ref.action === 'web' ? 'Web search' : ref.action + ' · ' + ref.directory, details);
       }
     }
-    container.classList.toggle('task-card', !!record || canReview);
+    const suggested = canReview && interactionFor(entry.draft) === 'execute';
+    container.classList.toggle('task-card', !!record || suggested);
     if (record) {
       add('strong','Codex · ' + (record.live ? codex.taskStatus || 'Starting…' : record.state));
       if (record.model) add('small', [record.destination, record.model, effortLabels[record.effort]].filter(Boolean).join(' · '));
@@ -98,25 +98,25 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
       }
       else if (!record.summary) add('button','Refresh result').onclick = () => task('refresh',{id:record.id});
     } else if (canReview) {
-      const dismissed = entry.dismissed;
-      add('strong', dismissed ? 'Codex task · Dismissed' : 'Cona’s Codex proposal · Awaiting review');
-      if (dismissed) {
+      if (entry.dismissed) {
         add('button','Restore proposal').onclick = () => task('dismiss',{index, dismissed:false});
         return;
       }
-      add('p',[codex.cwd, codex.model?.name, 'Returns a summary unless excluded'].filter(Boolean).join(' · '));
-      if (!authorised) {
-        const choose = add('button','Choose Act to review');
-        choose.disabled = chat.busy;
-        choose.onclick = () => post({type:'chatAccess',mode:'act',web:!!chat.access?.web,files:!!chat.access?.files});
+      const controls = suggested ? container : add('details','');
+      if (!suggested) add('summary','Codex task',controls);
+      if (codex.needsLogin || !codex.model) {
+        if (codex.error) add('p',codex.error,controls);
+        const connect = add('button',codex.needsLogin ? 'Sign in to Codex' : 'Connect to review in Codex',controls);
+        connect.disabled = chat.busy || codex.loading;
+        connect.onclick = () => post({type:codex.needsLogin ? 'codexSignIn' : 'codexConnect'});
         return;
       }
-      const button = add('button',codex.busy ? 'Codex busy · Review later' : 'Review Codex task');
+      const button = add('button',codex.busy ? 'Codex busy · Review later' : 'Review Codex task',controls);
       button.disabled = chat.busy || codex.busy || !codex.model || !!codex.needsLogin || !!handover.attachment;
       if (button.disabled) button.title = handover.attachment ? 'Remove attached context first.' :
         chat.busy || codex.busy ? 'Wait for the current task or reply to finish.' : 'Connect to Codex and sign in first.';
       button.onclick = () => task('review',{index});
-      add('button','Dismiss').onclick = () => task('dismiss',{index, dismissed:true});
+      if (suggested) add('button','Dismiss').onclick = () => task('dismiss',{index, dismissed:true});
     }
   }
 

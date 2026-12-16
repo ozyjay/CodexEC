@@ -29,9 +29,9 @@ Chat resets its two-minute inactivity timer on each response event. Effort Check
 
 ### Chat research and delegation
 
-Read and Act expose independent web and workspace permissions to the reply path. The host delegates public web searches to a separate request containing only the generated query. The host limits research excerpts to 16 KiB, cumulative research results to 128 KiB, directory or search results to 50 and tool use to eight rounds. File reads require regular UTF-8 files of at most 1 MiB. Results and encrypted reasoning remain in the active stateless continuation only. Chat retains references and final prose.
+Chat and Guided share independent web and file permissions in workspace state. Web defaults on. File reads require a matching trusted folder and explicit consent. The host delegates public web searches to a separate request containing only the generated query. The host limits research excerpts to 16 KiB, cumulative research results to 128 KiB, directory or search results to 50 and tool use to eight rounds. File reads require regular UTF-8 files of at most 1 MiB. Results and encrypted reasoning remain in the active stateless continuation only. Chat retains references and final prose.
 
-TaskCoordinator binds Act to a reviewed handover selection and one CodexSession. It persists a workspace journal before dispatch, records the thread before turn submission and supplies a unique client message ID. After a disconnect, it matches the turn ID or the user message client ID in thread history. On restart, a dispatch interrupted before the thread checkpoint releases the proposal for manual review. Ambiguous results and incomplete history remain unknown. Recovery writes the reconstructed exchange before publishing it. It advances a link only if both endpoints still match the dispatch snapshot. Older journal entries without snapshots leave links unchanged. Refreshing the card reconciles history or derives a fresh local summary without executing a task. Summaries enter Chat history separately from raw Codex output.
+TaskCoordinator binds each inline task to a reviewed handover selection and one CodexSession. It persists a workspace journal before dispatch, records the thread before turn submission and supplies a unique client message ID. After a disconnect, it matches the turn ID or the user message client ID in thread history. On restart, a dispatch interrupted before the thread checkpoint releases the proposal for manual review. Ambiguous results and incomplete history remain unknown. Recovery writes the reconstructed exchange before publishing it. It advances a link only if both endpoints still match the dispatch snapshot. Older journal entries without snapshots leave links unchanged. Refreshing the card reconciles history or derives a fresh local summary without executing a task. Summaries enter Chat history separately from raw Codex output.
 
 ## Conversation history
 
@@ -75,7 +75,7 @@ Conatus asks users to review data sharing before connecting to ChatGPT, includin
 
 ## Unified timeline and routing
 
-Auto is a webview preference whose execution mode is Chat. The access controls remain authoritative. The suggestion button requests an explicit change of access and preserves existing tool choices. The only submission destinations are Chat and Codex. A task preview operates on its own composer and validated model and effort.
+Auto is a webview preference whose execution mode is Chat. The access controls remain authoritative. Suggestions leave both permissions unchanged. The only submission destinations are Chat and Codex. A task preview operates on its own composer and validated model and effort.
 
 The Chat timeline projects saved turns and task journal records, joined by the originating conversation and turn ID. New turns have UUIDs. Older entries acquire stable IDs from the conversation and original position on restore. Existing journal entries fall back to their stored index. Each approved proposal has one task ID, also used as its client message ID. The task journal owns the return policy and result. No additional transcript is stored for the timeline.
 

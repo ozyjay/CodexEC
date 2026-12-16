@@ -270,11 +270,11 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
   if (result && mode === 'chat' && access?.web && /\b(web|sources?|search)\b/i.test(prompt)) {
     result = {...result, work:'Check relevant web sources and cite the findings.'};
   }
-  if (!result && mode === 'chat' && (automatic || access?.mode === 'act') && interactionFor(prompt) !== 'discuss') {
+  if (!result && mode === 'chat' && interactionFor(prompt) !== 'discuss') {
     const task = assessCodex(prompt);
     if (task?.question) return task;
     if (task) result = advice(task.effort,task.purpose,
-      access?.mode === 'act' ? 'Prepare a proposal for review before execution.' :
+      interactionFor(prompt) === 'execute' ? 'Prepare a proposal for review before execution.' :
         'Explain the approach within the current Chat permissions.', task.reason);
   }
   return result && model.efforts.includes(result.effort) ? result : null;

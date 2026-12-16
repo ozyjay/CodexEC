@@ -55,31 +55,30 @@ class ChatSession {
     this.onSave = onSave;
     this.onFailure = onFailure;
     this.log = log;
-    this.access = {mode:'chat', web:false, files:false};
+    this.access = {web:true, files:false};
     this.attempt = 0;
     this.entries = [];
     this.historyRevision = 0;
     this.conversationRevision = 0;
   }
 
-  setAccess({mode, files, web}) {
-    if (this.active || !['chat','read','act'].includes(mode)) {
-      this.log('Chat access ignored', {reason:this.active ? 'busy' : 'invalid', ...this.access});
-      return false;
-    }
-    const previous = this.access.mode;
-    this.access = {mode, web:mode !== 'chat' && web === true,
-      files:mode !== 'chat' && files === true && !!this.workspace?.()};
-    this.log('Chat access selected', {previous, ...this.access, requestedFiles:files === true,
-      workspaceAvailable:!!this.workspace?.()});
+  setAccess({web, files, root}) {
+    if (this.active || typeof web !== 'boolean') return false;
+    const folder = this.workspace?.();
+    if (files !== undefined && (typeof files !== 'boolean' || !folder || root !== folder)) return false;
+    this.access = {web, files:files ?? this.access.files};
+    if (files !== undefined) this.chosenRoot = folder;
+    this.log('Chat access selected', this.access);
     this.onChange();
     return true;
   }
 
   resetAccess(reason) {
-    const previous = this.access.mode;
-    this.access = {mode:'chat', web:false, files:false};
-    this.log('Chat access reset', {reason, previous, ...this.access});
+    const folder = this.workspace?.();
+    const saved = this.preferences?.();
+    this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
+    this.access = {web:saved?.web !== false, files:!!this.chosenRoot && saved.files === true};
+    this.log('Chat access reset', {reason, ...this.access});
   }
 
   get continuationId() {
@@ -90,8 +89,10 @@ class ChatSession {
   }
 
   snapshot() {
+    const root = this.workspace?.() || undefined;
     return {
-      type: 'chatState', access:this.access, workspaceAvailable:!!this.workspace?.(), tasks:this.tasks?.(),
+      type: 'chatState', access:this.access, root, workspaceAvailable:!!root,
+      askFiles:!!root && this.chosenRoot !== root, tasks:this.tasks?.(),
       continuationId: this.continuationId,
       entries: this.entries,
       historyRevision: this.historyRevision,
@@ -102,7 +103,7 @@ class ChatSession {
   }
 
   send(draft, effort, attachment, _task, options) {
-    return this.start({ id: randomUUID(), draft, ...(this.access.mode === 'act' && {proposal:true}), ...(attachment && { attachment }), reply: '' }, effort, false, options);
+    return this.start({ id: randomUUID(), draft, proposal:true, ...(attachment && { attachment }), reply: '' }, effort, false, options);
   }
 
   continueReply({ continuationId, modelId, effort }) {
@@ -154,7 +155,7 @@ class ChatSession {
       const access = this.access;
       const root = this.workspace?.();
       const research = continuationRevision !== undefined ? undefined :
-        new Research(access, root, () => this.access === access && (!access.files || (!!root && this.workspace() === root)), ref => {
+        new Research(access, root, () => this.access === access && (!access.files || (!!root && root === this.chosenRoot && this.workspace() === root)), ref => {
           if (signal.aborted) return;
           entry.references ??= [];
           if (!entry.references.some(r => JSON.stringify(r) === JSON.stringify(ref))) {

@@ -120,6 +120,8 @@ function activate(context) {
     (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details));
   chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
+  const accessKey = 'chat.permissions';
+  chat.preferences = () => context.workspaceState.get(accessKey);
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
     { chat, codex: session }, () => log.warn('Could not save conversation links.'));
   const tasks = new TaskCoordinator(context.workspaceState, handover, message => void vscode.window.showWarningMessage(message));
@@ -144,7 +146,7 @@ function activate(context) {
         modal: true,
         detail: [
           'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
-          'Read and Act can send file excerpts to OpenAI and use web search when you enable those permissions. Act includes a summary in future Chat requests unless you opt out before running.',
+          'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI. A reviewed Codex task includes a summary in future Chat requests unless you opt out before running.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -331,8 +333,11 @@ function activate(context) {
             void session.connect();
             break;
           case 'chatAccess':
-            if (chat.setAccess(message)) cancelAssessment('access changed');
-            if (chat.access.mode === 'act') void session.connect();
+            if (chat.setAccess(message)) {
+              cancelAssessment('access changed');
+              void context.workspaceState.update(accessKey, {...chat.access, root:chat.chosenRoot}).then(
+                undefined, () => vscode.window.showWarningMessage('Could not save Chat permissions. Check them when reopening this workspace.'));
+            } else chat.onChange();
             break;
           case 'chatSync':
             if (context.workspaceState.get('clearedLegacyHistory')) {
@@ -475,7 +480,7 @@ function activate(context) {
     log,
     session,
     { dispose() { chat.stop(); assessment.disconnect(); } },
-    vscode.workspace.onDidGrantWorkspaceTrust(() => chat.onChange()),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => { chat.resetAccess('trust granted'); chat.onChange(); }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       chat.stop();
       chat.resetAccess('workspace changed');

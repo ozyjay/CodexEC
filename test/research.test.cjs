@@ -60,14 +60,14 @@ test('Read does not persist raw results, web is independent and reopening resets
     return 'A concise reply.';
   }},()=>{},record=>{saved=structuredClone(record);});
   chat.workspace=()=>root;
-  chat.setAccess({mode:'read',files:true});
+  chat.setAccess({root,web:false,files:true});
   chat.send('Explain','');
   while (chat.active) await new Promise(resolve=>setImmediate(resolve));
   assert.doesNotMatch(JSON.stringify(saved),/source text/);
   assert.equal(saved.entries[0].references[0].file,'main.js');
   chat.restoreConversation(saved);
-  assert.equal(chat.access.mode,'chat');
-  chat.setAccess({mode:'read',web:true});
+  assert.deepEqual(chat.access,{web:true,files:false});
+  chat.setAccess({web:true});
   assert.deepEqual(new Research(chat.access).tools.map(t => t.name), ['conatus_clock','web']);
 });
 
@@ -103,16 +103,16 @@ test('Chat diagnostics distinguish disabled, unused and invoked tools without re
     assert.ok(chat.send('private draft',''));
     while (chat.active) await new Promise(resolve => setImmediate(resolve));
   }
-  chat.setAccess({mode:'read'});
+  chat.setAccess({web:false});
   await send();
-  chat.setAccess({mode:'read',files:true});
+  chat.setAccess({root,web:false,files:true});
   await send();
   invoke = true;
   await send();
   chat.restoreConversation({entries:[]});
   const starts = events.filter(e => e.event === 'Chat reply started');
-  assert.deepEqual(starts.map(e => [e.mode,e.tools]), [
-    ['read',['local_time']], ['read',['local_time','workspace']], ['read',['local_time','workspace']],
+  assert.deepEqual(starts.map(e => e.tools), [
+    ['local_time'], ['local_time','workspace'], ['local_time','workspace'],
   ]);
   const tools = events.filter(e => e.event === 'Chat research tool');
   assert.ok(tools.every(e => e.attempt === starts[2].attempt));
@@ -121,7 +121,7 @@ test('Chat diagnostics distinguish disabled, unused and invoked tools without re
   ]);
   assert.deepEqual(events.filter(e => e.event === 'Chat reply finished').map(e => e.toolCalls),[0,0,3]);
   assert.deepEqual(events.at(-1), {event:'Chat access reset', reason:'conversation restored',
-    previous:'read', mode:'chat', web:false, files:false});
+    web:true, files:false});
   assert.doesNotMatch(JSON.stringify(events), /conatus-read-|main\.js|private|source text|untrusted-name/);
 });
 
@@ -176,7 +176,7 @@ test('Chat logs only safe HTTP and stream failure fields through the SDK', async
   const chat = new ChatSession(connection, () => {}, undefined,
     (reason, attempt, details) => failures.push({reason,...details}));
   chat.workspace = () => 'fixture';
-  chat.setAccess({mode:'read', web:true, files:true});
+  chat.setAccess({root:'fixture', web:true, files:true});
   const unsupported = {code:'subscription_sharing_unsupported_capability', param:'input[0].tools[0]', message:'private draft'};
   const stream = event => new Response(event ? 'data: ' + JSON.stringify(event) + '\n\n' : 'data: [DONE]\n\n',
     {headers:{'content-type':'text/event-stream'}});
@@ -204,7 +204,7 @@ test('Chat logs only safe HTTP and stream failure fields through the SDK', async
   ]);
 });
 
-test('Chat only reads the local clock when called and keeps the reading out of saved history', async t => {
+test('Chat reads the local clock only when called and keeps the reading out of saved history', async t => {
   const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
   const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
   connection.chatModel = {id:'fixture', efforts:[]};
@@ -225,7 +225,7 @@ test('Chat only reads the local clock when called and keeps the reading out of s
   while (chat.active) await new Promise(resolve => setImmediate(resolve));
   assert.equal(chat.entries[0].status, 'completed');
   assert.equal(requestBodies.length, 2);
-  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['conatus_clock']);
+  assert.deepEqual(requestBodies[0].tools.map(t => t.name), ['conatus_clock','web']);
   assert.doesNotMatch(JSON.stringify(requestBodies[0]), /2026-12-16/);
   const [clock, invalid, file] = requestBodies[1].input.slice(-3);
   assert.equal(clock.type, 'function_call_output');
@@ -255,4 +255,29 @@ test('initial tools rejection retries once without the clock and retains selecte
     assert.equal(result, 'OK');
     assert.equal(requests, files ? 3 : 2);
   }
+});
+
+test('file consent applies only to the chosen trusted folder and survives web changes', () => {
+  const chat = new ChatSession({}, () => {});
+  let root = '/first';
+  chat.workspace = () => root;
+  assert.deepEqual(chat.access, {web:true, files:false});
+  assert.equal(chat.snapshot().askFiles, true);
+  assert.equal(chat.setAccess({web:true,files:true,root}), true);
+  assert.equal(chat.setAccess({web:false}), true);
+  assert.deepEqual(chat.access, {web:false,files:true});
+  const saved = {...chat.access,root};
+  chat.preferences = () => saved;
+  chat.restoreConversation();
+  assert.equal(chat.snapshot().askFiles, false);
+  assert.deepEqual(chat.access, {web:false,files:true});
+  root = '/second';
+  chat.resetAccess('workspace changed');
+  assert.equal(chat.setAccess(saved), false);
+  assert.equal(chat.snapshot().askFiles, true);
+  assert.deepEqual(chat.access, {web:false,files:false});
+  root = undefined;
+  chat.resetAccess('workspace changed');
+  assert.equal(chat.snapshot().askFiles, false);
+  assert.equal(chat.setAccess({web:false,files:true}), false);
 });
