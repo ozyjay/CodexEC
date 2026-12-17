@@ -1185,6 +1185,37 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.equal(element('draft').value,'Keep this');
 });
 
+test('attached context overrides the milestone for display, pending checks and Send', async t => {
+  const { receive, messages, element, astra, edit } = await openSidebar(t, { chat: 'low' });
+  const plan = title => receive({ type: 'workflowState', version: 2, active: true, env: { model: astra.id },
+    workflow: { id: 'one', stage: 'approval', goal: 'Clean up', plan: { completed: [], pending: [title] } } });
+  plan('Check retries');
+  const phrase = 'Next step';
+  edit(phrase);
+  assert.match(element('plan-context').textContent, /Check retries/);
+  const attachment = { id: 'approved', source: 'codex', text: 'Review the changes', format: 'brief' };
+  receive({ type: 'handoverAttached', mode: 'chat', attachment });
+  assert.equal(element('plan-context').hidden, true);
+  element('effort-check').click();
+  const check = messages.at(-1);
+  assert.equal(check.type, 'assessmentRequest');
+  assert.equal(check.draft, phrase);
+  assert.equal(check.attachmentId, attachment.id);
+  plan('Update docs');
+  assert.equal(messages.at(-1), check);
+  assert.equal(element('plan-context').hidden, true);
+  element('send').click();
+  const sent = messages.at(-1);
+  assert.equal(sent.type, 'chatSend');
+  assert.equal(sent.draft, phrase);
+  assert.equal(sent.attachmentId, attachment.id);
+  assert.equal(sent.effort, 'low');
+  receive({ type: 'submission', requestId: sent.requestId, accepted: false });
+  element('remove-context').click();
+  assert.equal(messages.some(m => m.type === 'assessmentCancel' && m.requestId === check.requestId), true);
+  assert.match(element('plan-context').textContent, /Update docs/);
+});
+
 test('plan progress, export and next-step checks follow the active pair without stale advice or automatic sends',async t => {
   const {receive,messages,element,astra,edit} = await openSidebar(t,{chat:'low'});
   const workflow = {id:'one',task:'t',stage:'approval',count:3,goal:'Clean up',effort:'low',plan:{

@@ -84,10 +84,10 @@ export class Composer {
     this.scheduleAssessment();
   }
 
-  /** @param {number} requestId @param {string} [attachmentId] */
-  prepareSubmission(requestId, attachmentId) {
+  /** @param {number} requestId @param {{draft:string, attachmentId?:string}} [submission] */
+  prepareSubmission(requestId, { draft, attachmentId } = { draft: this.draft }) {
     if (this.pendingSubmission || !this.draft.trim()) return null;
-    const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
+    const turn = { mode: this.mode, draft, effort: this.effort };
     this.pendingSubmission = {
       requestId, turn, attachmentId, correction: this.correction,
       revision: this.revision, effortRevision: this.effortRevision,

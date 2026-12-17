@@ -4,6 +4,15 @@ Conatus is a desktop VS Code extension with a shared chat view for general conve
 
 Work mode uses a direct JSON-RPC connection from the Node extension host to the local Codex App Server over stdio. Guide uses the Responses API. See the [integration decision and refactor plan](app-server-refactor.md) for the rationale and proposed changes to runtime packaging and Guide access.
 
+## Sidebar responsibilities
+
+`media/view.mjs` binds controls, renders state and coordinates webview messages, persistence and focus. Two controllers run independently of the DOM.
+
+- `session-controller.mjs` tracks Guide, Work and assessment provider state. It restores effort preferences by destination, tracks model changes and invalidates advice when the active model, permissions or completed history change. Background session updates leave the active draft alone.
+- `draft-controller.mjs` uses the shared draft context for the milestone display, Effort Check and Send. It routes Guide to `chatSend` and Work to `codexSend`. Send uses the selected effort even during a check. Only a matching acknowledgement can finish a pending submission, and acceptance consumes only the submitted attachment if it is still current.
+
+The composer owns the correction selection and tracks draft and effort revisions separately. The assessment controller handles provider requests and cancellation.
+
 ## VS Code and Codex
 
 - Use a VS Code Webview View for the composer and conversation. Keep workspace access and the Codex process in the extension host. Use VS Code theme tokens and validate messages crossing the view boundary. [VS Code Webview API](https://code.visualstudio.com/api/extension-guides/webview)
@@ -52,6 +61,10 @@ Brief generation uses an explicit provider and a three-minute deadline. The host
 Link creation and replacement take effect after completion. Rejected submissions retain pending context. Failed or interrupted entries keep a reviewable snapshot for retry. Unlinking deletes only the relationship. Linking never schedules background model calls.
 
 ## Draft assessment
+
+`media/draft-context.mjs` derives the milestone shown above the draft, the text for Effort Check and the submission snapshot from the same draft, pending milestone and attachment. An explicit next-step request uses the first pending milestone of an active plan awaiting approval. Effort Check assesses the milestone alone. Send keeps the original wording and appends the milestone. An attachment takes precedence and keeps the draft unchanged.
+
+Workflow updates invalidate advice only when the effective milestone changes. The sidebar looks up the latest completed reply in the selected mode only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
 
 On Apple silicon with macOS 26 or later, the extension can launch a bundled Swift helper from the extension directory. The helper checks system model availability and uses a fresh Foundation Models session with guided generation. The host passes inputs through stdin, validates the result against the target model and terminates the process on cancellation. Apple checks have their own timing preference and use local classification hints.
 

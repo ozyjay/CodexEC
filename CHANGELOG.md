@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Separated sidebar session and draft decisions from control binding and rendering, preserving Guide and Work routing and effort selection.
+
+- Centralised how Effort Check, the milestone display and Send interpret next-step requests and attached context.
+
 - Added living Markdown plans in `docs/plans/`, a Plans picker and a shorter milestone review dialog. Project evidence survives conversation clearing and distinguishes recognised command exits from reported test results.
 
 - Resume can reconcile interrupted reviews and later direct Work, recording verified milestones in order before proposing the next task. Direct Work summaries are optional and previewed.

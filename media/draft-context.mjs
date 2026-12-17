@@ -1,0 +1,37 @@
+const nextStep = /^(?:please )?(?:continue with |proceed (?:to|with) |do |start )?(?:the )?next (?:step|milestone)[.!?]?$/i;
+
+/** @param {{active?:boolean, workflow?:{stage:string, plan?:{pending:string[]}}}} state */
+export function approvalMilestone({ active, workflow }) {
+  return active && workflow?.stage === 'approval' ? workflow.plan?.pending[0] ?? '' : '';
+}
+
+/** @param {string} draft @param {string} pending @param {{id:string}} [attachment] */
+export function draftContext(draft, pending, attachment) {
+  const milestone = pending && !attachment && nextStep.test(draft.trim()) ? pending : '';
+  return {
+    milestone,
+    attachment,
+    assessmentDraft: milestone || draft,
+    submission: {
+      draft: milestone ? draft + '\n\nCurrent milestone · ' + milestone : draft,
+      attachmentId: attachment?.id,
+    },
+  };
+}
+
+/** Only look up conversation history when a check actually starts.
+ * @param {ReturnType<typeof draftContext>} context
+ * @param {{mode:string, model:object}} target
+ * @param {{entries:{status:string, reply:string}[], access?:object}} chat
+ * @param {{entries:{status:string, reply:string}[]}} codex
+ * @param {boolean} correction
+ */
+export function assessmentInputs(context, { mode, model }, chat, codex, correction) {
+  const session = mode === 'chat' ? chat : codex;
+  const previous = !context.attachment && session.entries?.findLast(entry => entry.status === 'completed');
+  return {
+    mode, model, draft: context.assessmentDraft, correction,
+    history: previous ? [{ assistant: previous.reply }] : [],
+    access: mode === 'chat' ? chat.access : undefined,
+  };
+}
