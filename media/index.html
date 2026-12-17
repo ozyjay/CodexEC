@@ -374,7 +374,13 @@
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>
-        <p>Guide reviews shared results with the tools above. You approve every Work run.</p>
+        <label class="model-field" id="flow-policy-field">Work approvals
+          <select id="flow-policy">
+            <option value="review">Review each task</option>
+            <option value="complete">Run until complete</option>
+          </select>
+        </label>
+        <p id="flow-policy-info"></p>
         <p id="flow-check-info"></p>
       </div>
     </div>

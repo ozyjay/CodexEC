@@ -92,7 +92,7 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
+  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, runUntilComplete?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
   async run({id, draft, effort, automation, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
     if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
@@ -102,6 +102,32 @@ class TaskCoordinator {
     const previous = this.workflow?.validate(automation,share,p.attachment.destinationId,source);
     this.preview = undefined;
     this.handover.clear();
+    this.dispatch(p,{id,draft,effort,automation,guidance,share,recommendation,applied,checkId},previous);
+  }
+
+  continuePlan(w, review, previous) {
+    const h = this.handover;
+    h.idle();
+    const index = this.chat.entries.indexOf(review);
+    const {model, cwd, threadId} = this.codex;
+    if (index < 0 || index !== this.chat.entries.length - 1 || review.dismissed ||
+        review.reviewTask !== previous.id || this.tasks.some(t => t.origin === review.id) ||
+        h.pending || h.preview || h.link('chat')?.codex !== w.codex ||
+        !threadId || threadId !== previous.threadId || cwd !== previous.cwd ||
+        !model || model.id !== previous.model || this.codex.needsLogin || !this.codex.canUseWorkspace(cwd))
+      throw Error('Check the linked Work session.');
+    // Only the approved checklist supplies the request. Guide's suggestion is background.
+    const attachment = {id:randomUUID(),source:'chat',sourceId:w.chat,destinationId:w.codex,
+      format:'original',text:review.instructions,indices:[index],position:index+1};
+    const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
+      planTask:w.task,version:this.workflow?.version,runUntilComplete:true};
+    this.workflow?.validate(automation,true,w.codex);
+    this.dispatch({index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
+      {id:randomUUID(),draft:w.plan.pending[0],effort:previous.effort,automation,guidance:false,share:true},w);
+  }
+
+  dispatch(p, request, previous) {
+    const {id,draft,effort,automation,guidance,share,recommendation,applied,checkId} = request;
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
       links:this.handover.linkSnapshot(chat,codex), share, guidance, model:p.model.id, effort, destination:p.destination};

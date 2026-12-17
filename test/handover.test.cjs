@@ -1134,3 +1134,75 @@ test('resuming a legacy paused plan migrates reviewed progress and records a fai
   assert.equal(doc.plan.last?.evidence,'Check failed');
   assert.equal(f.calls.length,1);
 });
+
+test('run until complete chains verified milestones in the same thread without inheriting guidance approval', async t => {
+  const f = projectFixture(t);
+  const plan = trackerPlan();
+  plan.pending.push('Verify the tracker');
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
+    ...(f.calls.length === 3 ? {decision:'complete',instructions:''} : {decision:'propose',instructions:'Check accessibility.'})});
+  await f.tasks.run({...f.request,guidance:true,automation:{...f.config,plan,runUntilComplete:true}});
+  await finish();
+  const w = f.workflow.state;
+  assert.equal(w.stage,'complete');
+  assert.equal(w.count,3);
+  assert.equal(f.calls.length,3);
+  assert.deepEqual(f.codex.entries.slice(-2).map(e=>e.draft),plan.pending.slice(1));
+  assert.match(f.calls[1].input[0].text,/Check accessibility/);
+  assert.match(f.calls[1].input[0].text,/edits are not approved/);
+  assert.ok(f.tasks.tasks.every(r=>r.threadId === 'thread' && r.effort === 'low' && r.share));
+  assert.equal(f.plans.read(w.project.name).plan.completed.length,3);
+  assert.equal(f.workflow.runUntilComplete,false);
+});
+
+test('automatic continuation requires a plan and verified forward progress', async () => {
+  for (const decision of ['propose','correct','blocked']) {
+    const f = automated();
+    const config = {...f.config,runUntilComplete:true};
+    await assert.rejects(f.tasks.run({...f.request,automation:config}),/milestone plan/);
+    f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,milestoneMet:false,decision,
+      review:'Needs work.',instructions:decision === 'blocked' ? '' : 'Try again.'});
+    await f.tasks.run({...f.request,automation:{...config,plan:trackerPlan()}});
+    await finish();
+    assert.equal(f.workflow.runUntilComplete,false);
+    assert.equal(f.workflow.state.stage,decision === 'blocked' ? 'paused' : 'approval');
+    assert.equal(f.calls.length,1);
+  }
+});
+
+test('pause or a changed Work model between review and dispatch stops continuation', async () => {
+  for (const pause of [true,false]) {
+    const f = automated();
+    f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show items.'});
+    f.workflow.publish = ({workflow}) => {
+      if (workflow?.stage !== 'continuing') return;
+      if (pause) f.workflow.pause();
+      else f.codex.model = {id:'different',efforts:['low']};
+    };
+    await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+    await finish();
+    assert.equal(f.calls.length,1);
+    assert.equal(f.workflow.state.stage,'paused');
+    assert.equal(f.workflow.runUntilComplete,false);
+  }
+});
+
+test('failed verification stops automatic advancement before Guide marks the milestone met', async () => {
+  const f = automated();
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  f.codex.entries.at(-1).activities.push({kind:'command',lines:['npm test'],status:'failed',exitCode:1});
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.match(f.workflow.state.reason,/verification/);
+  assert.equal(f.reviews.length,0);
+});
+
+test('verification considers the latest exit for each recognised check and reported failures', () => {
+  const {failedVerification} = require('../src/task-result.cjs');
+  const check = (command,exitCode) => ({kind:'command',lines:[command],status:'completed',exitCode});
+  const activities = [check('npm test',1),check('npm run typecheck',0)];
+  assert.equal(failedVerification({activities}),true);
+  activities.push(check('npm test',0));
+  assert.equal(failedVerification({activities}),false);
+  assert.equal(failedVerification({activities,status:'completed',reply:'Tests: 14 passed, 1 failed'}),true);
+});

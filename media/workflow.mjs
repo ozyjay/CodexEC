@@ -7,6 +7,7 @@ function stageLabel(w) {
     (plan.completed.length + plan.pending.length) : '';
   switch (w.stage) {
     case 'working': return 'Work is implementing ' + (step || 'the task');
+    case 'continuing': return 'Starting ' + step;
     case 'waiting': return 'Work finished · Waiting for Guide to start reviewing';
     case 'checking': return 'Guide is preparing to review Work’s results';
     case 'reviewing': return 'Guide is reviewing ' + (step || 'Work’s results');
@@ -39,6 +40,7 @@ function nextAction(w, task, review) {
 export function workflowControls(post, assessment, preferences, update, invalidateTask) {
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
+  const policy = el('flow-policy');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing, imported;
   let guide, mode;
@@ -79,6 +81,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   }
   const action = (action, config) => post({type:'workflow',action,id:state.workflow.id,config});
   const config = () => ({version, goal:editing?.project ? editing.goal : goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
+    ...(policy.value === 'complete' && {runUntilComplete:true}),
     ...(editing?.plan && {planTask:editing.task}),
     ...(remaining().length && {plan:{pending:remaining(),notes:editing?.project ? editing.plan.notes : notes.value.trim()}})});
   const valid = () => version === state?.version && !!state?.env.model && !!goal.value.trim() && !planError();
@@ -94,6 +97,14 @@ export function workflowControls(post, assessment, preferences, update, invalida
     fields.hidden = !dialog.open && !toggle.checked;
     effort.setAttribute('aria-label', adaptive.checked ? 'Fallback effort' : 'Guide review effort');
     el('flow-effort-label').textContent = adaptive.checked ? 'Fallback effort' : 'Guide review effort';
+    const canContinue = !dialog.open && toggle.checked && remaining().length > 0;
+    el('flow-policy-field').hidden = !canContinue;
+    if (!canContinue) policy.value = 'review';
+    const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
+    el('project-step').textContent = editing?.project ? editing.project.name + ' · ' + steps : '';
+    el('flow-policy-info').textContent = policy.value === 'complete'
+      ? 'After Guide verifies each milestone, Work starts the next one in this thread with the same model and effort. Corrections need review. Codex permissions still apply.'
+      : 'Guide reviews shared results. You approve every Work run.';
     el('project-notice').hidden = !remaining().length;
     el('plan-warning').textContent = planError();
     el('plan-count').textContent = remaining().length ? '· ' + remaining().length + ' remaining' : '· Optional';
@@ -110,10 +121,10 @@ export function workflowControls(post, assessment, preferences, update, invalida
   }
 
   function setup(w, initial, proposal = '') {
+    policy.value = 'review';
     editing = w;
     el('goal-field').hidden = el('plan-editor').hidden = !!w?.project;
     el('project-step').hidden = !w?.project;
-    el('project-step').textContent = w?.project ? w.project.name + ' · ' + w.plan?.pending[0] : '';
     const suggested = proposal.split(/\r?\n/).filter(line => /^\s*[-*] \[ \] +/.test(line));
     pending.value = w?.plan?.pending.join('\n') ?? (suggested.length > 1 ? suggested.join('\n') : '');
     notes.value = w?.plan?.notes ?? '';
@@ -163,7 +174,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     draft.dispatchEvent(new window.Event('input'));
     draft.focus();
   };
-  toggle.onchange = adaptive.onchange = goal.oninput = pending.oninput = notes.oninput = refresh;
+  policy.onchange = toggle.onchange = adaptive.onchange = goal.oninput = pending.oninput = notes.oninput = refresh;
   function renderPlan(w) {
     const plan = w?.plan;
     if (panel.dataset.workflow !== w?.id) panel.open = false;
@@ -247,7 +258,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
       stage.dataset.stage = w.stage;
       const label = stageLabel(w);
       if (stage.textContent !== label) stage.textContent = label;
-      el('flow-info').textContent = [w.reason, w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
+      el('flow-info').textContent = [w.reason, data.runUntilComplete && 'Run until complete', w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
       el('flow-pause').textContent = w.stage === 'paused' ? (/retry/i.test(w.reason) ? 'Retry review' : 'Resume') : 'Pause';
       el('flow-pause').hidden = !!w.unavailable || w.stage === 'complete';
       el('flow-edit').hidden = !w.project && w.stage === 'complete';

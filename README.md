@@ -130,11 +130,11 @@ With **Settings → Guide → Workspace files** enabled, Guide can discover AGEN
 
 Work uses Codex’s project guidance and checks whether the change affects user or developer documentation. In a delegated task, review any proposed AGENTS.md or skill edits in **Instructions** and tick the separate approval for that run. Otherwise Work is instructed to recommend those changes separately. This instruction does not change Codex filesystem permissions.
 
-### Automate the next review
+### Automate reviews and milestone plans
 
 In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
 
-After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Every Work run needs your approval.** You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
+After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Review each task** is the default. You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
 
 Watch the automation status in either mode. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
 
@@ -150,11 +150,15 @@ Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milest
 
 Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
 
+To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model and effort. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
+
+Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
+
 When you approve the first task, Conatus creates a Markdown file in `docs/plans/`. It records shared Work results, recognised checks and exit codes, reported test results, Guide findings and proposed corrections. The sidebar shows progress and the next milestone. **Open plan** opens the file in VS Code. A finished Work run leaves the milestone open until Guide verifies it.
 
 To continue in a fresh conversation or after clearing history, choose **Plans**, select the file and choose **Continue in Guide**. Review the proposed milestone, keep **Automate** selected and choose **Run in Codex**. Completed plans open for reading. Conatus never runs a task just because you opened a file.
 
-If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Review and approve each new Work task yourself.
+If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Choose the approval mode again when reviewing the next task.
 
 While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
 

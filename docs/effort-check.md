@@ -29,7 +29,9 @@ Changing a research permission invalidates advice. Repository skills requires au
 
 ### Supervised automation
 
-**Automate** requires sharing the result and confirming a goal and Guide effort. **Run in Codex** approves one task. When it finishes, Guide can review with existing research permissions. It proposes one next action, asks for input or reports completion. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
+**Automate** requires sharing the result and confirming a goal and Guide effort. With **Review each task** (the default), **Run in Codex** approves one task. When it finishes, Guide can review with existing research permissions. It proposes one next action, asks for input or reports completion. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
+
+For a milestone plan, **Run until complete** also authorises the remaining checklist in order. The same Work model and effort apply to each subsequent run. Guide must verify progress before Work continues. Corrections require review. Pausing or restarting clears this choice. The composer draft and selected effort stay independent.
 
 The status in both modes names the active stage and shows milestone progress when available. While Guide prepares or performs an automatic review, a non-empty Work draft shows an interruption warning. Typing and switching modes leave the review running. Sending remains available.
 

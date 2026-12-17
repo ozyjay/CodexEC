@@ -1168,6 +1168,10 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('automate').click();
   assert.equal(element('plan-editor').open,true);
   assert.equal(element('plan-pending').value,instructions);
+  assert.equal(element('flow-policy').value,'review');
+  element('flow-policy').value='complete';
+  element('flow-policy').dispatchEvent(new window.Event('change'));
+  assert.match(element('flow-policy-info').textContent,/same model and effort/);
   assert.equal(element('task-guidance').checked,false);
   element('task-guidance').click();
   element('task-draft').value='Extract selection and run tests';
@@ -1180,6 +1184,7 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('plan-pending').dispatchEvent(new window.Event('input'));
   assert.ok(!element('task-run').disabled);
   element('task-run').click();
+  assert.equal(messages.at(-1).automation.runUntilComplete,true);
   assert.deepEqual(messages.at(-1).automation.plan,{pending:['Extract selection and run tests','Check README'],notes:''});
   assert.ok(!messages.at(-1).guidance);
   assert.equal(element('draft').value,'Keep this');
@@ -1395,6 +1400,13 @@ test('project plans keep the checklist in Markdown and confirm only the next tas
   assert.equal(element('plan-editor').hidden,true);
   assert.equal(element('goal-field').hidden,true);
   assert.match(element('project-step').textContent,/storage.md · 2. Restore/);
+  assert.equal(element('flow-policy-field').hidden,false);
+  element('flow-policy').value='complete';
+  element('flow-policy').dispatchEvent(new window.Event('change'));
+  assert.match(element('project-step').textContent,/2. Restore → Export/);
+  element('automate').click();
+  element('automate').click();
+  assert.equal(element('flow-policy').value,'review');
   assert.equal(element('automate').checked,true);
   assert.ok(!messages.some(m => m.action === 'run'));
   element('task-run').click();

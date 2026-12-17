@@ -33,7 +33,24 @@ function verification(activity) {
   const shell = /^\/(?:usr\/)?bin\/(?:bash|zsh|sh) -lc (['"])([^'"\r\n]+)\1$/.exec(raw);
   const command = shell?.[2] ?? raw;
   if (!/^(?:npm (?:run (?:check|typecheck|test|lint|build)|test)|node --test|git diff --check|cargo (?:test|check)|go test \.\/\.\.|python3 -m (?:pytest|unittest)|pytest)$/.test(command)) return;
-  return command + ' · exit ' + activity.exitCode + (activity.status === 'failed' ? ' (failed)' : '');
+  return command;
+}
+
+function verificationLine(activity) {
+  const command = verification(activity);
+  return command && command + ' · exit ' + activity.exitCode + (activity.status === 'failed' ? ' (failed)' : '');
+}
+
+// A successful rerun supersedes an earlier failure of the same check.
+function failedVerification(entry) {
+  const latest = new Map();
+  for (const activity of entry.activities ?? []) {
+    const check = verification(activity);
+    if (!check) continue;
+    latest.set(check,activity.status === 'failed' || activity.exitCode !== 0);
+  }
+  const report = testReport(entry) ?? '';
+  return [...latest.values()].some(Boolean) || /Tests failed|[1-9]\d* failed/i.test(report);
 }
 
 function summary(entry) {
@@ -52,7 +69,7 @@ function summary(entry) {
     if (target && !target.split('/').includes('..') && !files.has(target)) files.set(target, 'Shell write to');
   }
   const report = testReport(entry);
-  const checks = activities.map(verification).filter(Boolean).slice(-12);
+  const checks = activities.map(verificationLine).filter(Boolean).slice(-12);
   return [
     'Codex task · ' + entry.status,
     files.size ? 'Recorded changes · ' + files.size + (files.size === 1 ? ' file' : ' files') +
@@ -67,4 +84,4 @@ function summary(entry) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = {activityCounts, summary};
+module.exports = {activityCounts, summary, failedVerification};

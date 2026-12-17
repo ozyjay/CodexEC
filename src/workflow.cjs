@@ -1,4 +1,4 @@
-const {summary} = require('./task-result.cjs');
+const {summary, failedVerification} = require('./task-result.cjs');
 const {randomUUID} = require('node:crypto');
 const {recentAssessmentHistory} = require('./assessment-history.cjs');
 
@@ -47,9 +47,10 @@ function parseReview(entry, plan, recovering = false) {
   }
 }
 
-// This coordinator can request a Guide review. It has no Work dispatch path.
+// Live consent is never restored from workspace state.
 class WorkflowCoordinator {
   /** @type {Promise<any>} */ tail = Promise.resolve();
+  runUntilComplete = false;
   version = 0;
   check = Number.MAX_SAFE_INTEGER;
   constructor(options) {
@@ -151,7 +152,7 @@ class WorkflowCoordinator {
     if (this.authorised && (!active || (w.link && w.link !== this.h.link('chat')?.id)))
       return this.pause('The linked conversation changed.');
     const followUps = active ? this.followUps(w).map(summary) : [];
-    const snapshot = {type:'workflowState', followUps, version:this.version, env, workflow:active ? w : undefined, active:!!active};
+    const snapshot = {type:'workflowState', runUntilComplete:this.runUntilComplete, followUps, version:this.version, env, workflow:active ? w : undefined, active:!!active};
     const serial = JSON.stringify(snapshot);
     if (serial !== this.last) {
       this.last = serial;
@@ -191,6 +192,7 @@ class WorkflowCoordinator {
   pause(reason = 'Paused') {
     this.recovery = undefined;
     this.authorised = false;
+    this.runUntilComplete = false;
     this.controller?.abort();
     if (this.state?.stage === 'reviewing' && this.chat.entries.at(-1)?.reviewTask === this.state.task) this.chat.stop();
     if (this.state && this.state.stage !== 'complete') this.set('paused', reason);
@@ -228,6 +230,8 @@ class WorkflowCoordinator {
         throw Error('The project plan changed. Reopen it before continuing.');
     }
     validatePlan(config.plan,previous?.plan);
+    if (config.runUntilComplete !== undefined && (config.runUntilComplete !== true || !config.plan))
+      throw Error('Run until complete requires a milestone plan.');
     if (!share || config.version !== this.version || typeof config.goal !== 'string' ||
         !config.goal.trim() || config.goal.length > 4000 || typeof config.adaptive !== 'boolean' ||
         !supported(this.chat.connection.chatModel,config.effort))
@@ -259,6 +263,7 @@ class WorkflowCoordinator {
     this.state = {id:same ? old.id : randomUUID(), chat, codex, task, goal:config.goal.trim(),
       adaptive:config.adaptive, effort:config.effort, count:same ? old.count : 0,
       plan:editPlan(config.plan,same ? old.plan : undefined),...prepared};
+    this.runUntilComplete = config.runUntilComplete === true;
     this.authorised = true;
     this.set('working');
   }
@@ -284,6 +289,10 @@ class WorkflowCoordinator {
     if (recovered || w.stage !== 'working' || !this.authorised) return;
     if (record.state !== 'completed' || !record.share || !record.summary)
       return this.pause('Check the Work outcome before continuing.');
+    if (this.runUntilComplete) {
+      const entry = this.work.entries.find(e => e.taskId === record.id);
+      if (!entry || failedVerification(entry)) return this.pause('Check verification in Work before continuing.');
+    }
     w.link = this.h.link('chat',w.chat)?.id;
     if (!w.link) return this.pause('Review the conversation link.');
     this.set('waiting');
@@ -355,6 +364,19 @@ class WorkflowCoordinator {
     return {checkId,recommendation,question:advice?.question};
   }
 
+  async advance(w, review, record, signal) {
+    const revision = this.h.revision();
+    try {
+      await Promise.all([this.set('continuing'), this.h.stores.chat.flush()]);
+      this.sync();
+      if (signal.aborted || this.state !== w || !this.runUntilComplete || w.stage !== 'continuing') return;
+      if (revision !== this.h.revision()) return this.pause('Conversation changed before the next task.');
+      this.tasks.continuePlan(w,review,record);
+    } catch {
+      if (!signal.aborted && this.state === w) this.pause('Could not start the next milestone. Check the plan and linked Work session.');
+    }
+  }
+
   async review(signal) {
     const w = this.state;
     const record = this.tasks.tasks.find(t => t.id === w.task);
@@ -408,8 +430,16 @@ class WorkflowCoordinator {
           Object.assign(w,updated);
         } else recordReview(w,review);
         if (review.decision === 'blocked') this.pause('Guide needs your input.');
-        else if (review.decision === 'complete') { this.authorised = false; this.set('complete','Goal met'); }
-        else this.set('approval');
+        else if (review.decision === 'complete') {
+          this.authorised = this.runUntilComplete = false;
+          this.set('complete','Goal met');
+        } else if (this.runUntilComplete && review.decision === 'propose' &&
+            w.plan.completed.at(-1)?.review === review.id && w.plan.pending.length) {
+          void this.advance(w,review,record,signal);
+        } else {
+          this.runUntilComplete = false;
+          this.set('approval');
+        }
       }};
     if (!this.chat.start(review,check.recommendation ?? w.effort,false,options)) this.pause('Guide is unavailable.');
   }

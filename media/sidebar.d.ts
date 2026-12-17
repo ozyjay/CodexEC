@@ -175,6 +175,9 @@ interface SidebarElements {
   'flow-effort-label': HTMLElementTagNameMap['span'];
   'flow-effort': HTMLElementTagNameMap['select'];
   'flow-access': HTMLElementTagNameMap['p'];
+  'flow-policy-field': HTMLElementTagNameMap['label'];
+  'flow-policy': HTMLElementTagNameMap['select'];
+  'flow-policy-info': HTMLElementTagNameMap['p'];
   'flow-check-info': HTMLElementTagNameMap['p'];
   'task-error': HTMLElementTagNameMap['p'];
   'task-cancel': HTMLElementTagNameMap['button'];
