@@ -152,6 +152,10 @@ Edit the first task’s instructions before running. Add any decisions and depen
 
 To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model and effort. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
 
+Select **Commit each verified milestone locally, including the plan** in task review to create one Git commit after Guide verifies the milestone. With **Run until complete**, Conatus commits before starting the next milestone and includes the final plan in the last commit. With **Review each task**, select the checkbox for each task you want committed.
+
+Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use a dedicated working tree or avoid concurrent edits. **All changes Git can stage, including new non-ignored files and the plan’s review history, can enter the commit.** Conatus uses your Git identity and hooks and never pushes. If Git fails, check the plan, Git history and staged changes before continuing. Pause or restart clears commit permission. A Git command already in progress may finish.
+
 Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
 
 When you approve the first task, Conatus creates a Markdown file in `docs/plans/`. It records shared Work results, recognised checks and exit codes, reported test results, Guide findings and proposed corrections. The sidebar shows progress and the next milestone. **Open plan** opens the file in VS Code. A finished Work run leaves the milestone open until Guide verifies it.

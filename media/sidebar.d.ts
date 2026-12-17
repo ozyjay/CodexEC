@@ -178,6 +178,8 @@ interface SidebarElements {
   'flow-policy-field': HTMLElementTagNameMap['label'];
   'flow-policy': HTMLElementTagNameMap['select'];
   'flow-policy-info': HTMLElementTagNameMap['p'];
+  'flow-commit-field': HTMLElementTagNameMap['label'];
+  'flow-commit': HTMLElementTagNameMap['input'];
   'flow-check-info': HTMLElementTagNameMap['p'];
   'task-error': HTMLElementTagNameMap['p'];
   'task-cancel': HTMLElementTagNameMap['button'];

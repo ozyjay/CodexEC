@@ -92,7 +92,7 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, runUntilComplete?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
+  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, runUntilComplete?:boolean, commitMilestones?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
   async run({id, draft, effort, automation, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
     if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
@@ -100,9 +100,15 @@ class TaskCoordinator {
       throw Error('Proposal changed. Review the task again.');
     const source = automation && this.workflow?.projectFor(this.chat.entries[p.index]);
     const previous = this.workflow?.validate(automation,share,p.attachment.destinationId,source);
+    let git;
+    if (automation?.commitMilestones) {
+      git = await this.workflow?.startGit(p.cwd);
+      if (!git || !this.valid(p)) throw Error('Proposal changed. Review the task again.');
+      this.workflow?.validate(automation,share,p.attachment.destinationId,source);
+    }
     this.preview = undefined;
     this.handover.clear();
-    this.dispatch(p,{id,draft,effort,automation,guidance,share,recommendation,applied,checkId},previous);
+    this.dispatch(p,{id,draft,effort,automation,guidance,share,recommendation,applied,checkId},previous,git);
   }
 
   continuePlan(w, review, previous) {
@@ -120,13 +126,13 @@ class TaskCoordinator {
     const attachment = {id:randomUUID(),source:'chat',sourceId:w.chat,destinationId:w.codex,
       format:'original',text:review.instructions,indices:[index],position:index+1};
     const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
-      planTask:w.task,version:this.workflow?.version,runUntilComplete:true};
+      planTask:w.task,version:this.workflow?.version,runUntilComplete:true,commitMilestones:this.workflow?.git ? true : undefined};
     this.workflow?.validate(automation,true,w.codex);
     this.dispatch({index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
-      {id:randomUUID(),draft:w.plan.pending[0],effort:previous.effort,automation,guidance:false,share:true},w);
+      {id:randomUUID(),draft:w.plan.pending[0],effort:previous.effort,automation,guidance:false,share:true},w,this.workflow?.git);
   }
 
-  dispatch(p, request, previous) {
+  dispatch(p, request, previous, git) {
     const {id,draft,effort,automation,guidance,share,recommendation,applied,checkId} = request;
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
@@ -138,7 +144,7 @@ class TaskCoordinator {
     const prepared = this.workflow?.prepare(automation,previous);
     this.tasks.push(record);
     const task = {
-      id, guidance, planFile:prepared?.project?.name, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
+      id, guidance, commitMilestones:!!git, planFile:prepared?.project?.name, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;
@@ -169,7 +175,7 @@ class TaskCoordinator {
       this.tasks.pop();
       throw Error('Codex is busy. Review the task again.');
     }
-    this.workflow?.accepted(record,automation,prepared);
+    this.workflow?.accepted(record,automation,prepared,git);
     if (automation) Object.assign(task,{workflow:this.workflow?.state.id,
       correction:this.chat.entries[p.index].decision === 'correct' ? this.chat.entries[p.index].reviewTask : undefined});
     this.chat.onChange();

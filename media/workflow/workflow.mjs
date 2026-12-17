@@ -7,6 +7,7 @@ function stageLabel(w) {
     (plan.completed.length + plan.pending.length) : '';
   switch (w.stage) {
     case 'working': return 'Work is implementing ' + (step || 'the task');
+    case 'committing': return 'Committing the verified milestone locally';
     case 'continuing': return 'Starting ' + step;
     case 'waiting': return 'Work finished · Waiting for Guide to start reviewing';
     case 'checking': return 'Guide is preparing to review Work’s results';
@@ -40,7 +41,7 @@ function nextAction(w, task, review) {
 export function workflowControls(post, assessment, preferences, update, invalidateTask) {
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
-  const policy = el('flow-policy');
+  const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing, imported;
   let guide, mode;
@@ -81,6 +82,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   }
   const action = (action, config) => post({type:'workflow',action,id:state.workflow.id,config});
   const config = () => ({version, goal:editing?.project ? editing.goal : goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
+    ...(commit.checked && {commitMilestones:true}),
     ...(policy.value === 'complete' && {runUntilComplete:true}),
     ...(editing?.plan && {planTask:editing.task}),
     ...(remaining().length && {plan:{pending:remaining(),notes:editing?.project ? editing.plan.notes : notes.value.trim()}})});
@@ -99,6 +101,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('flow-effort-label').textContent = adaptive.checked ? 'Fallback effort' : 'Guide review effort';
     const canContinue = !dialog.open && toggle.checked && remaining().length > 0;
     el('flow-policy-field').hidden = !canContinue;
+    el('flow-commit-field').hidden = !canContinue;
+    if (!canContinue) commit.checked = false;
     if (!canContinue) policy.value = 'review';
     const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
     el('project-step').textContent = editing?.project ? editing.project.name + ' · ' + steps : '';
@@ -122,6 +126,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
 
   function setup(w, initial, proposal = '') {
     policy.value = 'review';
+    commit.checked = false;
     editing = w;
     el('goal-field').hidden = el('plan-editor').hidden = !!w?.project;
     el('project-step').hidden = !w?.project;
@@ -258,7 +263,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
       stage.dataset.stage = w.stage;
       const label = stageLabel(w);
       if (stage.textContent !== label) stage.textContent = label;
-      el('flow-info').textContent = [w.reason, data.runUntilComplete && 'Run until complete', w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
+      el('flow-info').textContent = [w.reason, w.lastCommit && 'Committed ' + w.lastCommit, data.commitMilestones && 'Local commits on', data.runUntilComplete && 'Run until complete', w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
       el('flow-pause').textContent = w.stage === 'paused' ? (/retry/i.test(w.reason) ? 'Retry review' : 'Resume') : 'Pause';
       el('flow-pause').hidden = !!w.unavailable || w.stage === 'complete';
       el('flow-edit').hidden = !w.project && w.stage === 'complete';

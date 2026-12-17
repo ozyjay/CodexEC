@@ -1244,3 +1244,103 @@ test('a failed bundle still pauses automation despite other successes or compoun
   assert.equal(f.reviews.length,0);
   assert.doesNotMatch(f.tasks.tasks.at(-1).summary,/bundle · exit 0|true/);
 });
+
+function gitFixture(t) {
+  const f = projectFixture(t);
+  const root = f.plans.root();
+  const git = (...args) => require('node:child_process').execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
+  git('init','-q');
+  git('config','user.name','Conatus Test');
+  git('config','user.email','test@example.invalid');
+  git('config','commit.gpgSign','false');
+  git('config','core.hooksPath','.git/test-hooks');
+  git('commit','--allow-empty','-qm','Initial');
+  assert.ok(f.tasks.preview);
+  f.codex.cwd = f.tasks.preview.cwd = root;
+  const automation = {...f.config,plan:trackerPlan(),runUntilComplete:true,commitMilestones:true};
+  const run = () => f.tasks.run({...f.request,automation});
+  const wait = async () => {
+    for (let i=0;i<500;i++) {
+      if (['paused','approval','complete'].includes(f.workflow.state?.stage)) return;
+      await new Promise(resolve => setTimeout(resolve,20));
+    }
+    assert.fail('Git workflow timed out at ' + f.workflow.state?.stage);
+  };
+  return {...f,root,git,run,wait};
+}
+
+test('opt-in Git commits include each verified milestone and its plan before the next run', async t => {
+  const f = gitFixture(t);
+  const path = require('node:path');
+  f.chat.connection.reply = async () => {
+    const first = f.calls.length === 1;
+    f.fs.writeFileSync(path.join(f.root,first ? 'schema.txt' : 'list.txt'),'done');
+    return JSON.stringify({...trackerEvidence,review:'Verified.',
+      ...(first ? {decision:'propose',instructions:'Show items.'} : {decision:'complete',instructions:''})});
+  };
+  await f.run();
+  await f.wait();
+  const w = f.workflow.state;
+  assert.equal(w.stage,'complete',w.reason);
+  assert.equal(f.calls.length,2);
+  assert.match(f.calls[1].input[0].text,/Conatus will commit/);
+  assert.equal(f.git('log','-2','--format=%s'),'Milestone: Show saved items in list\nMilestone: Create schema and test migration');
+  const plan = 'docs/plans/' + w.project.name;
+  assert.match(f.git('show','HEAD^:' + plan),/- \[ \] Show saved items/);
+  assert.match(f.git('show','HEAD:' + plan),/Plan complete/);
+  assert.deepEqual(f.git('ls-tree','-r','--name-only','HEAD^').split('\n'),[plan,'schema.txt']);
+  assert.equal(f.git('status','--porcelain'),'');
+  assert.equal(w.lastCommit,f.git('rev-parse','HEAD').slice(0,8));
+  assert.equal(f.workflow.git,undefined);
+});
+
+test('milestone commits refuse pre-existing edits before creating a plan or starting Work', async t => {
+  const f = gitFixture(t);
+  f.fs.writeFileSync(require('node:path').join(f.root,'mine.txt'),'private');
+  await assert.rejects(f.run(),/Commit or stash/);
+  assert.equal(f.calls.length,0);
+  assert.deepEqual(f.plans.list(),[]);
+  assert.equal(f.git('status','--porcelain'),'?? mine.txt');
+});
+
+test('a rejected Git commit preserves the verified plan and stops the next milestone', async t => {
+  const f = gitFixture(t);
+  const hooks = require('node:path').join(f.root,'.git','test-hooks');
+  f.fs.mkdirSync(hooks);
+  f.fs.writeFileSync(hooks + '/pre-commit','#!/bin/sh\nexit 1\n',{mode:0o755});
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',decision:'propose',instructions:'Continue.'});
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.match(f.workflow.state.reason,/Git commit failed/);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.plans.read(f.workflow.state.project.name).plan.completed.length,1);
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.workflow.git,undefined);
+});
+
+test('changing branch during Work stops milestone commits before staging', async t => {
+  const f = gitFixture(t);
+  f.chat.connection.reply = async () => {
+    f.git('switch','-q','-c','different');
+    return JSON.stringify({...trackerEvidence,review:'Verified.',decision:'propose',instructions:'Continue.'});
+  };
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.match(f.workflow.state.reason,/branch or HEAD changed/);
+  assert.equal(f.git('diff','--cached','--name-only'),'');
+  assert.equal(f.calls.length,1);
+});
+
+test('blocked reviews leave the plan uncommitted and revoke Git permission', async t => {
+  const f = gitFixture(t);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,milestoneMet:false,
+    review:'Need input.',decision:'blocked',instructions:''});
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.git('diff','--cached','--name-only'),'');
+  assert.equal(f.workflow.git,undefined);
+});

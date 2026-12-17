@@ -157,6 +157,7 @@ function activate(context) {
     });
   workflow = tasks.workflow = new WorkflowCoordinator({
     storage:context.workspaceState, tasks, plans,
+    dirtyWorkspace:() => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
     checker:() => localChecker ?? (!local && assessment.assessmentEnabled ?
       {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined),
     publish:data => currentView?.webview.postMessage(data),

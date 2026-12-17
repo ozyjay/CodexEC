@@ -290,7 +290,8 @@ class CodexSession {
     const reference = task?.planFile
       ? 'Use docs/plans/' + task.planFile + ' as background only. Conatus maintains this record. Leave it unchanged.'
       : '';
-    const prompt = task ? [turnText(entry),boundary,reference,permission].filter(Boolean).join('\n\n') : turnText(entry);
+    const git = task?.commitMilestones ? 'Conatus will commit this verified milestone. Leave Git staging, commits and branch management to Conatus.' : '';
+    const prompt = task ? [turnText(entry),boundary,reference,git,permission].filter(Boolean).join('\n\n') : turnText(entry);
     void this.runTurn(active, prompt, effort);
     return true;
   }

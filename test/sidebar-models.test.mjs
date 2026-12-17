@@ -1177,6 +1177,9 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('automate').click();
   assert.equal(element('plan-editor').open,true);
   assert.equal(element('plan-pending').value,instructions);
+  assert.equal(element('flow-commit-field').hidden,false);
+  assert.equal(element('flow-commit').checked,false);
+  element('flow-commit').click();
   assert.equal(element('flow-policy').value,'review');
   element('flow-policy').value='complete';
   element('flow-policy').dispatchEvent(new window.Event('change'));
@@ -1194,6 +1197,7 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.ok(!element('task-run').disabled);
   element('task-run').click();
   assert.equal(messages.at(-1).automation.runUntilComplete,true);
+  assert.equal(messages.at(-1).automation.commitMilestones,true);
   assert.deepEqual(messages.at(-1).automation.plan,{pending:['Extract selection and run tests','Check README'],notes:''});
   assert.ok(!messages.at(-1).guidance);
   assert.equal(element('draft').value,'Keep this');

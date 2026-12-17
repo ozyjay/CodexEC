@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added optional local Git commits for verified milestones, including the updated project plan.
+
 - Fixed milestone reviews missing `npm run bundle` results and flagging earlier failures after a successful rerun.
 
 - Grouped host and sidebar modules by feature and added a test for circular dependencies between modules and feature directories.
