@@ -911,3 +911,114 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   assert.equal(f.tasks.storage.get('guide.workflow'),undefined);
   assert.equal(f.calls.length,1);
 });
+
+test('Resume reconciles a paused plan and later direct Work without replaying tasks or sharing raw exchanges', async () => {
+  const f = automated();
+  const plan = trackerPlan();
+  plan.pending.push('Export list');
+  await f.tasks.run({...f.request,automation:{...f.config,plan}});
+  f.workflow.pause();
+  await finish();
+  const {id,task} = f.workflow.state;
+  f.chat.entries.push({reviewTask:task,status:'interrupted',draft:'Review',reply:''});
+  f.codex.entries.push(
+    {...completed('private','private'),id:'other',taskId:'unshared',activities:[{kind:'files',status:'completed',lines:['private.js']}]},
+    {...completed('private','private'),id:'broken',status:'failed'},
+    {...completed('private draft','private reply'),id:'direct',activities:[
+      {kind:'command',status:'completed',exitCode:0,lines:['private command']},
+      {kind:'files',status:'completed',lines:['list.js']}]});
+  const snapshots = [];
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,
+    publish:s => snapshots.push(s),warn:assert.fail});
+  restored.sync();
+  const {followUps,version} = snapshots.at(-1);
+  assert.equal(followUps.length,1);
+  assert.match(followUps[0],/list.js/);
+  assert.doesNotMatch(followUps[0],/private/);
+  const config = {...f.config,adaptive:false,version,plan,planTask:task};
+  restored.handle({action:'resume',id,config:{...config,followUps:['wrong']}});
+  assert.match(restored.state.reason,/Work changed/);
+  const prompts = [];
+  f.chat.connection.reply = async (_,history) => {
+    prompts.push(history.at(-1).content);
+    return JSON.stringify({decision:'propose',review:'Two done',instructions:'Export list',nextTitle:plan.pending[2],
+      milestones:plan.pending.slice(0,2).map(title => ({title,...trackerEvidence}))});
+  };
+  restored.handle({action:'resume',id,config:{...config,followUps}});
+  await finish();
+  assert.match(prompts[0],/list.js/);
+  assert.doesNotMatch(prompts[0],/private/);
+  assert.equal(restored.state.stage,'approval');
+  assert.deepEqual(restored.state.plan.pending,['Export list']);
+  assert.equal(restored.state.plan.completed.length,2);
+  assert.match(restored.exportPlan(id) ?? '',/\[x\] Show saved items/);
+  restored.pause();
+  restored.handle({action:'resume',id,config:{...config,plan:restored.state.plan}});
+  await finish();
+  assert.equal(prompts.length,1);
+  assert.equal(restored.state.plan.completed.length,2);
+  assert.equal(f.calls.length,1);
+});
+
+test('a later direct turn allows a fresh review after approval without sharing its summary by default', async () => {
+  const f = automated();
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await finish();
+  const {id,task,plan} = f.workflow.state;
+  f.workflow.pause();
+  f.codex.entries.push({...completed('secret','Tests passed.'),id:'later',activities:[{kind:'files',status:'completed',lines:['secret.js']}]});
+  let prompt = '';
+  f.chat.connection.reply = async (_,history) => {
+    prompt = history.at(-1).content;
+    return JSON.stringify({decision:'complete',review:'Done',instructions:'',milestones:[{title:plan.pending[0],...trackerEvidence}]});
+  };
+  f.workflow.handle({action:'resume',id,config:{...f.config,planTask:task,plan}});
+  await finish();
+  assert.match(prompt,/Reconcile/);
+  assert.doesNotMatch(prompt,/secret|Tests passed/);
+  assert.equal(f.workflow.state.stage,'complete');
+  assert.equal(f.workflow.state.plan.completed.length,2);
+  assert.equal(f.calls.length,1);
+});
+
+test('recovery rejects skipped milestones, unsupported evidence and mismatched next tasks atomically', () => {
+  const {parseReview} = require('../src/workflow.cjs');
+  const plan = trackerPlan();
+  const [a,b] = plan.pending.map(title => ({title,...trackerEvidence}));
+  for (const result of [
+    {milestones:[b]}, {milestones:[a,a]}, {milestones:[a,{...b,evidence:''}]},
+    {milestones:[a,{...b,documentation:''}]}, {milestones:[{...a,milestoneMet:false},b]},
+    {milestones:[a]}, {milestones:[a],decision:'propose',instructions:'Skip',nextTitle:a.title},
+  ]) {
+    const entry = {reply:JSON.stringify({decision:'complete',review:'Done',instructions:'',...result}),decision:''};
+    parseReview(entry,plan,true);
+    assert.equal(entry.decision,'');
+  }
+});
+
+test('a blocked recovery keeps verified progress and retries only outstanding milestones', async () => {
+  const f = automated();
+  const config = {...f.config,plan:trackerPlan()};
+  await f.tasks.run({...f.request,automation:config});
+  f.workflow.pause();
+  await finish();
+  const w = f.workflow.state;
+  const resume = () => f.workflow.handle({action:'resume',id:w.id,config:{...config,planTask:w.task,plan:w.plan}});
+  f.chat.connection.reply = async () => JSON.stringify({decision:'blocked',review:'Which list?',instructions:'',
+    milestones:[{title:w.plan.pending[0],...trackerEvidence},
+      {title:w.plan.pending[1],...trackerEvidence,milestoneMet:false,evidence:'List unavailable'}]});
+  resume();
+  await finish();
+  assert.equal(w.stage,'paused');
+  assert.equal(w.plan.completed.length,1);
+  assert.equal(w.plan.last.evidence,'List unavailable');
+  f.chat.connection.reply = async () => JSON.stringify({decision:'complete',review:'Verified',instructions:'',
+    milestones:[{title:w.plan.pending[0],...trackerEvidence}]});
+  resume();
+  await finish();
+  assert.equal(w.stage,'complete');
+  assert.equal(w.plan.last,undefined);
+  assert.equal(w.plan.completed.length,2);
+  assert.equal(f.calls.length,1);
+});

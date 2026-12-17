@@ -94,6 +94,13 @@
   <dialog id="flow-dialog" aria-labelledby="flow-heading">
     <h2 id="flow-heading">Resume automation</h2>
     <div id="flow-edit-fields"></div>
+    <section id="flow-recovery" hidden>
+      <p>When a review is unfinished or there’s new Work, Guide checks remaining milestones in order using shared evidence and permitted workspace reads.</p>
+      <div id="flow-follow-ups" hidden>
+        <label><input type="checkbox" id="flow-share-later"> Share these direct Work summaries with Guide for this review</label>
+        <pre id="flow-summaries"></pre>
+      </div>
+    </section>
     <div class="handover-actions">
       <button id="flow-cancel">Cancel</button>
       <button id="flow-resume" class="primary">Resume</button>

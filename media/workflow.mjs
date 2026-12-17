@@ -124,11 +124,19 @@ export function workflowControls(post, assessment, preferences, update, invalida
     refresh();
   }
 
+  function previewFollowUps() {
+    el('flow-share-later').checked = false;
+    el('flow-recovery').hidden = !editing.plan;
+    el('flow-follow-ups').hidden = !state.followUps?.length;
+    el('flow-summaries').textContent = state.followUps?.join('\n\n') ?? '';
+  }
+
   function edit() {
     if (state.workflow.stage !== 'paused') action('pause');
     el('flow-edit-fields').append(fields);
     dialog.showModal();
     setup(state.workflow,'');
+    previewFollowUps();
     goal.focus();
   }
   el('flow-edit').onclick = edit;
@@ -136,7 +144,9 @@ export function workflowControls(post, assessment, preferences, update, invalida
   el('flow-end').onclick = () => action('end');
   el('flow-cancel').onclick = () => dialog.close();
   el('flow-resume').onclick = () => {
-    if (valid()) { action('resume',config()); dialog.close(); }
+    if (!valid()) return;
+    action('resume',{...config(), ...(el('flow-share-later').checked && {followUps:state.followUps})});
+    dialog.close();
   };
   dialog.onclose = () => { el('automation').append(fields); fields.hidden = true; };
   el('plan-export').onclick = () => action('export');
@@ -209,7 +219,10 @@ export function workflowControls(post, assessment, preferences, update, invalida
       showResult(guide,mode);
       const w = data.active ? data.workflow : undefined;
       el('workflow').hidden = !w || !data.active;
-      if (dialog.open && (!data.active || data.version !== version)) dialog.close();
+      if (dialog.open) {
+        if (!w || data.version !== version || w.id !== editing?.id || w.task !== editing?.task) dialog.close();
+        else if ((data.followUps?.join('\n\n') ?? '') !== el('flow-summaries').textContent) previewFollowUps();
+      }
       if (el('task').open && version !== data.version) {
         toggle.checked = false;
         toggle.disabled = true;

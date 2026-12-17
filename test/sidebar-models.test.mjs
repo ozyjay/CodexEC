@@ -1327,3 +1327,21 @@ test('automation names the active reviewer in both modes and warns only for inte
   assert.ok(element('review-warning').hidden && element('workflow').hidden);
   assert.equal(element('draft').value,'proceed');
 });
+
+test('Resume previews optional direct Work summaries and resets consent on reopening', async t => {
+  const {receive,messages,element,astra} = await openSidebar(t,{chat:'low'});
+  const workflow = {id:'one',task:'t',stage:'paused',count:1,goal:'Clean up',effort:'low',
+    plan:{completed:[],pending:['Check retry handling'],notes:''}};
+  const followUps = ['Changed list.js'];
+  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'rules'},active:true,workflow,followUps});
+  element('flow-pause').click();
+  assert.equal(element('flow-summaries').textContent,followUps[0]);
+  assert.equal(element('flow-share-later').checked,false);
+  element('flow-share-later').click();
+  element('flow-resume').click();
+  assert.equal(messages.at(-1).action,'resume');
+  assert.deepEqual(messages.at(-1).config.followUps,followUps);
+  element('flow-pause').click();
+  element('flow-resume').click();
+  assert.equal(messages.at(-1).config.followUps,undefined);
+});

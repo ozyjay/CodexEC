@@ -150,7 +150,9 @@ Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milest
 
 Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
 
-Expand progress in Guide or Work to see completed milestones, evidence, documentation findings and the next step. Guide can advance one milestone after a review. A finished Work run alone leaves the milestone open. **Edit plan** pauses coordination while you revise outstanding work. Reopening the same pair of conversations restores its plan, paused after a restart.
+Expand progress in Guide or Work to see completed milestones, evidence, documentation findings and the next step. An ordinary review can advance one milestone. A finished Work run alone leaves the milestone open. **Edit plan** pauses coordination while you revise outstanding work. Reopening the same pair of conversations restores its plan, paused after a restart.
+
+If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Review and approve each new Work task yourself.
 
 While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
 

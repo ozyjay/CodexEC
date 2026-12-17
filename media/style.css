@@ -805,6 +805,7 @@ select {
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
+#flow-summaries { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
 #flow-dialog, #settings, #task, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;

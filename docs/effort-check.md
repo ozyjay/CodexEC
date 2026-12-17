@@ -37,7 +37,7 @@ The optional adaptive policy authorises the selected Effort Check provider to as
 
 ### Plan context
 
-**Milestones** accepts an optional ordered list of verifiable outcomes and notes for Guide. Reviewed Work and its task assessment include the first outstanding milestone. Automatic review checks use that milestone with the goal, instructions and result. Guide reviews evidence and documentation impact before advancing. A correction or blocker keeps the current milestone open.
+**Milestones** accepts an optional ordered list of verifiable outcomes and notes for Guide. Reviewed Work and its task assessment include the first outstanding milestone. Automatic review checks use that milestone with the goal, instructions and result. Guide reviews evidence and documentation impact before advancing. On Resume, Guide can verify several consecutive milestones in one review. A correction or blocker keeps the first outstanding milestone open. Approval uses the updated first outstanding milestone. Optional direct Work summaries go to Guide for that review only.
 
 When the plan is awaiting approval and no context is attached, an explicit next-step phrase such as “Continue with the next step” shows the milestone above the draft. Effort Check assesses that outcome and Send includes it with the phrase. Changing the effective milestone invalidates pending advice and leaves selected effort alone. **Use next step** fills only an empty draft. Neither action starts Work automatically.
 

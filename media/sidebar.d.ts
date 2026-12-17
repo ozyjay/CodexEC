@@ -52,6 +52,10 @@ interface SidebarElements {
   'flow-dialog': HTMLElementTagNameMap['dialog'];
   'flow-heading': HTMLElementTagNameMap['h2'];
   'flow-edit-fields': HTMLElementTagNameMap['div'];
+  'flow-recovery': HTMLElementTagNameMap['section'];
+  'flow-follow-ups': HTMLElementTagNameMap['div'];
+  'flow-share-later': HTMLElementTagNameMap['input'];
+  'flow-summaries': HTMLElementTagNameMap['pre'];
   'flow-cancel': HTMLElementTagNameMap['button'];
   'flow-resume': HTMLElementTagNameMap['button'];
   'linked': HTMLElementTagNameMap['details'];
