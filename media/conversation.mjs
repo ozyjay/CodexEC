@@ -53,7 +53,9 @@ function renderActivity(details, activities) {
 export function createConversation({composer, handover, research, draftField, persist, isPending, post}) {
   const conversation = byId('conversation');
   const turns = byId('turns');
-  turns.addEventListener('click', event => {
+  const other = byId('other-conversation');
+  const otherTurns = byId('other-turns');
+  byId('panes').addEventListener('click', event => {
     const link = /** @type {HTMLAnchorElement} */ (/** @type {Element} */ (event.target).closest('a[data-workspace-file]'));
     if (!link) return;
     event.preventDefault();
@@ -66,7 +68,7 @@ export function createConversation({composer, handover, research, draftField, pe
   const welcomeDescription = byId('welcome-description');
   const starters = byId('starters');
   let renderedMode;
-  let renderedConversation;
+  let renderedConversation, otherRevision;
 
   function updateControls() {
     for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (turns.querySelectorAll('.restore-draft:not([hidden])'))) {
@@ -75,11 +77,19 @@ export function createConversation({composer, handover, research, draftField, pe
     starters.hidden = !!composer.draft.trim();
   }
 
-  function renderConversation({chat, codex, legacyChatEntries}) {
+  function renderConversation({chat, codex, legacyChatEntries, split}) {
     const isCodex = composer.mode === 'codex';
     const session = isCodex ? codex : chat;
     const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
-    const latestProposal = isCodex ? -1 : entries.findLastIndex(e => e.proposal && e.status === 'completed');
+    const activeName = isCodex ? 'Work' : 'Guide';
+    const otherName = isCodex ? 'Guide' : 'Work';
+    byId('other-pane').hidden = byId('active-title').hidden = byId('send-target').hidden = !split;
+    byId('panes').dataset.mode = composer.mode;
+    byId('active-title').textContent = activeName;
+    byId('send-target').textContent = 'Send to ' + activeName;
+    byId('switch-pane').textContent = otherName + ' · Switch here';
+    other.setAttribute('aria-label', otherName + ' conversation');
+    conversation.setAttribute('aria-label', activeName + ' conversation');
     const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
     const modeChanged = renderedMode !== composer.mode;
     const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
@@ -109,41 +119,60 @@ export function createConversation({composer, handover, research, draftField, pe
       }
     }
 
-    if (conversationChanged || turns.children.length > entries.length) turns.replaceChildren();
-    for (const [index, entry] of entries.entries()) {
-      let item = /** @type {HTMLElement} */ (turns.children[index]);
-      if (!item) {
-        item = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (turnTemplate.content.firstElementChild).cloneNode(true));
-        turns.append(item);
-      }
-      handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
-      const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
-      const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
-      if (draft.textContent !== display) draft.textContent = display;
-      item.dataset.status = entry.status ?? '';
-      const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
-        : turnPhases[entry.status] ?? 'Saved locally';
-      const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
-      const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
-      if (metadata.textContent !== label) metadata.textContent = label;
-      renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-      renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
-      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, index === latestProposal);
-      const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
-      if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
-      error.hidden = !entry.error;
-      const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
-      restore.hidden = !isCodex || entry.status !== 'failed';
-      restore.disabled = !!composer.draft.trim() || !!isPending();
-      restore.onclick = restore.hidden ? null : () => {
-        if (composer.draft.trim() || isPending()) return;
-        draftField.value = entry.draft;
-        draftField.focus();
-        composer.edit(entry.draft);
-        persist();
-      };
-    }
+    renderTurns(turns, entries, isCodex, conversationChanged, true);
     if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
+    if (!split) {
+      otherTurns.replaceChildren();
+      otherRevision = undefined;
+      return;
+    }
+    const background = isCodex ? chat : codex;
+    const history = isCodex ? [...legacyChatEntries, ...chat.entries] : codex.entries;
+    const changed = modeChanged || background.conversationRevision !== otherRevision || !otherTurns.children.length;
+    const follow = other.scrollHeight - other.scrollTop - other.clientHeight < 32;
+    otherRevision = background.conversationRevision;
+    byId('other-empty').hidden = history.length > 0;
+    renderTurns(otherTurns, history, !isCodex, changed, false);
+    if (changed || follow) other.scrollTop = other.scrollHeight;
+
+    function renderTurns(turns, entries, isCodex, changed, active) {
+      const latestProposal = active && !isCodex ? entries.findLastIndex(e => e.proposal && e.status === 'completed') : -1;
+      if (changed || turns.children.length > entries.length) turns.replaceChildren();
+      for (const [index, entry] of entries.entries()) {
+        let item = /** @type {HTMLElement} */ (turns.children[index]);
+        if (!item) {
+          item = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (turnTemplate.content.firstElementChild).cloneNode(true));
+          turns.append(item);
+        }
+        if (active) handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
+        const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
+        const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
+        if (draft.textContent !== display) draft.textContent = display;
+        item.dataset.status = entry.status ?? '';
+        const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
+          : turnPhases[entry.status] ?? 'Saved locally';
+        const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
+        const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
+        if (metadata.textContent !== label) metadata.textContent = label;
+        renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
+        renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
+        if (active && !isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, index === latestProposal);
+        const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
+        if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
+        error.hidden = !entry.error;
+        if (!active) continue;
+        const restore = /** @type {HTMLButtonElement} */ (item.querySelector('.restore-draft'));
+        restore.hidden = !isCodex || entry.status !== 'failed';
+        restore.disabled = !!composer.draft.trim() || !!isPending();
+        restore.onclick = restore.hidden ? null : () => {
+          if (composer.draft.trim() || isPending()) return;
+          draftField.value = entry.draft;
+          draftField.focus();
+          composer.edit(entry.draft);
+          persist();
+        };
+      }
+    }
   }
 
   return {renderConversation, updateControls};

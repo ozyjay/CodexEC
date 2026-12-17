@@ -12,8 +12,8 @@
   <header class="header">
     <div class="destinations">
       <fieldset class="mode" aria-label="Conversation mode">
-        <label><input type="radio" name="mode" value="chat" checked><span>Guide</span></label>
-        <label><input type="radio" name="mode" value="codex"><span>Work</span></label>
+        <label><input type="radio" name="mode" value="chat" checked><span>Guide<small id="guide-live" hidden>Active</small></span></label>
+        <label><input type="radio" name="mode" value="codex"><span>Work<small id="work-live" hidden>Active</small></span></label>
       </fieldset>
       <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
     </div>
@@ -50,7 +50,7 @@
     <button id="usage-settings" type="button">Usage settings</button>
   </main>
   <div id="workspace">
-  <div id="route"><button id="bring" hidden></button><span id="route-label" role="status"></span><div id="file-choice" hidden>
+  <div id="route"><button id="split" type="button" aria-pressed="false" aria-controls="panes" title="Show Guide and Work together">Split view</button><button id="bring" hidden></button><span id="route-label" role="status"></span><div id="file-choice" hidden>
     Allow Guide to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
     <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
   </div></div>
@@ -65,13 +65,14 @@
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
   <section id="workflow" hidden aria-label="Automation">
+    <div id="flow-stage" role="status"></div>
     <div class="flow-row">
       <strong id="flow-title"></strong>
       <button id="flow-pause">Pause</button>
       <button id="flow-edit">Edit plan</button>
       <button id="flow-end">End</button>
     </div>
-    <div id="flow-stage" role="status"></div>
+    <div id="flow-info"></div>
     <div id="flow-result" hidden>
       <details id="flow-details">
         <summary>Latest Work · <span id="flow-outcome"></span></summary>
@@ -109,17 +110,29 @@
       <button data-link="unlink">Unlink conversations</button>
     </div>
   </details>
-  <main id="conversation" aria-label="Conversation">
-    <div class="welcome" id="welcome">
-      <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>
-      <h1 id="welcome-title"></h1>
-      <p id="welcome-description"></p>
-      <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
+  <div id="panes">
+    <section id="other-pane" hidden>
+      <button id="switch-pane" type="button"></button>
+      <div id="other-conversation" tabindex="0">
+        <p id="other-empty">No messages yet.</p>
+        <ol id="other-turns"></ol>
+      </div>
+    </section>
+    <div id="active-pane">
+      <strong id="active-title" hidden></strong>
+      <main id="conversation" aria-label="Conversation">
+        <div class="welcome" id="welcome">
+          <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>
+          <h1 id="welcome-title"></h1>
+          <p id="welcome-description"></p>
+          <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
+        </div>
+        <ol id="turns"></ol>
+        <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guide</button>
+        <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
+      </main>
     </div>
-    <ol id="turns"></ol>
-    <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guide</button>
-    <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
-  </main>
+  </div>
   <section id="live-rates" aria-label="Estimated output speed" hidden></section>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
@@ -129,6 +142,8 @@
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
     <p id="plan-context" hidden></p>
+    <label id="send-target" for="draft" hidden></label>
+    <p id="review-warning" role="status" hidden>Sending in Work now will interrupt Guide’s review and pause automation.</p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
       <select id="effort" aria-label="Thinking effort" hidden></select>

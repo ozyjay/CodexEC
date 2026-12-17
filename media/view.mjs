@@ -24,8 +24,9 @@ const assessmentMessages = {
   'invalid-response': 'ChatGPT returned an unreadable check. You can check again.',
   unavailable: 'ChatGPT could not assess the draft. You can check again or send with your current effort.',
 };
-const saved = /** @type {{mode?:string, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
+const saved = /** @type {{mode?:string, split?:boolean, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
+let split = saved.split === true;
 let nextMilestone = '';
 function planStep(draft) {
   return !handover.attachment && /^(?:please )?(?:continue with |proceed (?:to|with) |do |start )?(?:the )?next (?:step|milestone)[.!?]?$/i.test(draft.trim())
@@ -172,7 +173,8 @@ const composer = new Composer({
 const timeline = createConversation({composer, handover, research, draftField, persist,
   isPending:() => !!composer.pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
-  timeline.renderConversation({chat, codex, legacyChatEntries});
+  byId('split').setAttribute('aria-pressed', String(split));
+  timeline.renderConversation({chat, codex, legacyChatEntries, split});
 }
 
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
@@ -196,6 +198,8 @@ function render() {
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
+  byId('guide-live').hidden = !chat.busy;
+  byId('work-live').hidden = !codex.busy;
   renderRoute({modeInputs, correction, composer, chat, codex});
   usage.activity(chat.busy, codex.busy);
   const planContext = byId('plan-context');
@@ -326,7 +330,7 @@ function checkedModelLabel() {
 
 function persist() {
   vscode.setState({
-    mode: composer.mode,
+    mode: composer.mode, split,
     draft: composer.draft,
     briefSettings: handover.preferences,
     conversations: { chat: legacyChatEntries },
@@ -470,8 +474,8 @@ window.addEventListener('message', ({ data }) => {
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });
     vscode.postMessage({ type: 'chatSync' });
-    if (composer.mode === 'codex') connect();
-    else vscode.postMessage({ type: 'chatRestore' });
+    if (split || composer.mode === 'codex') connect();
+    if (split || composer.mode === 'chat') vscode.postMessage({ type: 'chatRestore' });
   } else if (data?.type === 'clearLegacyHistory') {
     legacyChatEntries = [];
     persist();
@@ -537,7 +541,11 @@ window.addEventListener('message', ({ data }) => {
       !data.tasks?.some(t => t.id === correction.id));
     chat = data;
     rates.observe('Guide',chat);
-    if (composer.mode !== 'chat') return render();
+    if (composer.mode !== 'chat') {
+      render();
+      if (split) renderConversation();
+      return;
+    }
     if (unlinked) composer.setCorrection(undefined);
     else if (accessChanged || historyChanged) composer.scheduleAssessment();
     else render();
@@ -567,6 +575,15 @@ function switchMode(nextMode) {
   else if (!assessment.chatModel) vscode.postMessage({ type: 'chatRestore' });
   renderConversation();
 }
+
+byId('split').onclick = () => {
+  split = !split;
+  if (split && composer.mode === 'chat' && !codex.model) connect();
+  if (split && composer.mode === 'codex' && !assessment.chatModel) vscode.postMessage({type:'chatRestore'});
+  renderConversation();
+  persist();
+};
+byId('switch-pane').onclick = () => switchMode(composer.mode === 'chat' ? 'codex' : 'chat');
 
 byId('show-usage').onclick = () => {
   if (openAdvice) closeAdvice(false);

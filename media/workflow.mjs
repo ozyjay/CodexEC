@@ -1,8 +1,21 @@
 import {byId as el} from './sidebar.mjs';
 import {effortLabels} from './assessment.mjs';
 
-const stages = {working:'Working',waiting:'Waiting for Guide',checking:'Preparing review',
-  reviewing:'Reviewing',approval:'Awaiting approval',paused:'Paused',complete:'Complete'};
+function stageLabel(w) {
+  const plan = w.plan;
+  const step = plan?.pending.length ? 'milestone ' + (plan.completed.length + 1) + ' of ' +
+    (plan.completed.length + plan.pending.length) : '';
+  switch (w.stage) {
+    case 'working': return 'Work is implementing ' + (step || 'the task');
+    case 'waiting': return 'Work finished · Waiting for Guide to start reviewing';
+    case 'checking': return 'Guide is preparing to review Work’s results';
+    case 'reviewing': return 'Guide is reviewing ' + (step || 'Work’s results');
+    case 'approval': return 'Awaiting your approval · Review the task in Guide';
+    case 'paused': return 'Automation paused';
+    case 'complete': return plan ? 'All milestones complete' : 'Goal complete';
+    default: return '';
+  }
+}
 
 function excerpt(text) {
   const line = text.replace(/\s+/g,' ').trim();
@@ -28,10 +41,13 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing;
-  let guide;
-  function showResult(chat) {
+  let guide, mode;
+  function showResult(chat, currentMode) {
     guide = chat;
+    mode = currentMode;
     const w = state?.active && state.workflow;
+    const warning = el('review-warning');
+    warning.hidden = mode !== 'codex' || !['checking','reviewing'].includes(w?.stage) || !el('draft').value.trim();
     const task = w && chat?.tasks?.find(t => t.id === w.task && t.share);
     const result = el('flow-result'), details = el('flow-details');
     result.hidden = !task || task.live || ['dispatching','running'].includes(task.state);
@@ -190,7 +206,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     fields:() => toggle.checked ? {automation:config()} : {},
     receive(data) {
       state = data;
-      showResult(guide);
+      showResult(guide,mode);
       const w = data.active ? data.workflow : undefined;
       el('workflow').hidden = !w || !data.active;
       if (dialog.open && (!data.active || data.version !== version)) dialog.close();
@@ -203,7 +219,11 @@ export function workflowControls(post, assessment, preferences, update, invalida
       renderPlan(w);
       if (!w) return;
       el('flow-title').textContent = el('flow-title').title = w.goal;
-      el('flow-stage').textContent = [w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed'),stages[w.stage],w.reason].filter(Boolean).join(' · ');
+      const stage = el('flow-stage');
+      stage.dataset.stage = w.stage;
+      const label = stageLabel(w);
+      if (stage.textContent !== label) stage.textContent = label;
+      el('flow-info').textContent = [w.reason, w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
       el('flow-pause').textContent = w.stage === 'paused' ? (/retry/i.test(w.reason) ? 'Retry review' : 'Resume') : 'Pause';
       el('flow-edit').hidden = el('flow-pause').hidden = w.stage === 'complete';
     },

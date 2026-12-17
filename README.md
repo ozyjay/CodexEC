@@ -18,6 +18,8 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 - **Usage** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
+Guide and Work can run at the same time. Each busy tab shows **Active**. Choose **Split view** to follow both conversations side by side, or stacked in a narrow sidebar. Select a tab or **Switch here** to move the shared composer. Your draft stays editable and the label above it shows where it will go.
+
 ## Get started
 
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
@@ -133,6 +135,8 @@ Work uses Codex’s project guidance and checks whether the change affects user 
 In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
 
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Every Work run needs your approval.** You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
+
+Watch the automation status in either mode. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
 
 When you return to Guide, **Latest Work** shows the most recent automated task’s status or review. Expand it to see the shared summary of changes, commands and reported checks. **Next** suggests what to do, such as reviewing a correction or answering a question.
 

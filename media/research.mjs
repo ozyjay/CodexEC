@@ -15,7 +15,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     if (preview) editor?.scheduleAssessment();
   });
   function render(chat, codex, connected, mode) {
-    flow.showResult(mode === 'chat' ? chat : undefined);
+    flow.showResult(mode === 'chat' ? chat : undefined, mode);
     el('research').hidden = !connected;
     const choose = files => post({type:'chatAccess', web:web.checked, files, root:chat.root});
     web.onchange = () => post({type:'chatAccess', web:web.checked});

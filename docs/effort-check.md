@@ -6,6 +6,8 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 New sidebars open in **Guide**. The **Guide | Work** picker changes routes immediately, keeps the draft, and invalidates previous advice. Guide supports ordinary conversation, planning, web search where available and authorised workspace reads. Work sends directly to the displayed Codex workspace and thread. The routing line identifies the provider.
 
+Both tabs show live activity independently. **Split view** keeps both conversations visible with one composer. Selecting **Switch here** follows the same routing and assessment rules as selecting a tab. Viewing both conversations does not share their content.
+
 The expanded control shows effort, purpose, work, interaction and supporting factors. **Link next correction** adds a local hint for an explicitly unsuccessful result. It can move a suggestion one supported step towards High and leaves the selection untouched. Tool failures, connection errors and authentication issues alone never raise effort.
 
 - **Guide** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
@@ -28,6 +30,8 @@ Changing a research permission invalidates advice. Repository skills requires au
 ### Supervised automation
 
 **Automate** requires sharing the result and confirming a goal and Guide effort. **Run in Codex** approves one task. When it finishes, Guide can review with existing research permissions. It proposes one next action, asks for input or reports completion. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
+
+The status in both modes names the active stage and shows milestone progress when available. While Guide prepares or performs an automatic review, a non-empty Work draft shows an interruption warning. Typing and switching modes leave the review running. Sending remains available.
 
 The optional adaptive policy authorises the selected Effort Check provider to assess each automatic review independently. A supported recommendation applies to that review alone. Unavailable advice uses the confirmed fallback, labelled in the timeline. A question pauses the review. Manual sends and reviewed Work tasks keep their independent effort and trigger settings.
 

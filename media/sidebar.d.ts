@@ -1,5 +1,7 @@
 // Generated from media/index.html by node scripts/sidebar-types.cjs.
 interface SidebarElements {
+  'guide-live': HTMLElementTagNameMap['small'];
+  'work-live': HTMLElementTagNameMap['small'];
   'show-usage': HTMLElementTagNameMap['button'];
   'open-settings': HTMLElementTagNameMap['button'];
   'conversation-history': HTMLElementTagNameMap['button'];
@@ -13,6 +15,7 @@ interface SidebarElements {
   'usage-settings': HTMLElementTagNameMap['button'];
   'workspace': HTMLElementTagNameMap['div'];
   'route': HTMLElementTagNameMap['div'];
+  'split': HTMLElementTagNameMap['button'];
   'bring': HTMLElementTagNameMap['button'];
   'route-label': HTMLElementTagNameMap['span'];
   'file-choice': HTMLElementTagNameMap['div'];
@@ -28,11 +31,12 @@ interface SidebarElements {
   'chat-notice': HTMLElementTagNameMap['p'];
   'chat-connect': HTMLElementTagNameMap['button'];
   'workflow': HTMLElementTagNameMap['section'];
+  'flow-stage': HTMLElementTagNameMap['div'];
   'flow-title': HTMLElementTagNameMap['strong'];
   'flow-pause': HTMLElementTagNameMap['button'];
   'flow-edit': HTMLElementTagNameMap['button'];
   'flow-end': HTMLElementTagNameMap['button'];
-  'flow-stage': HTMLElementTagNameMap['div'];
+  'flow-info': HTMLElementTagNameMap['div'];
   'flow-result': HTMLElementTagNameMap['div'];
   'flow-details': HTMLElementTagNameMap['details'];
   'flow-outcome': HTMLElementTagNameMap['span'];
@@ -52,6 +56,14 @@ interface SidebarElements {
   'flow-resume': HTMLElementTagNameMap['button'];
   'linked': HTMLElementTagNameMap['details'];
   'linked-title': HTMLElementTagNameMap['p'];
+  'panes': HTMLElementTagNameMap['div'];
+  'other-pane': HTMLElementTagNameMap['section'];
+  'switch-pane': HTMLElementTagNameMap['button'];
+  'other-conversation': HTMLElementTagNameMap['div'];
+  'other-empty': HTMLElementTagNameMap['p'];
+  'other-turns': HTMLElementTagNameMap['ol'];
+  'active-pane': HTMLElementTagNameMap['div'];
+  'active-title': HTMLElementTagNameMap['strong'];
   'conversation': HTMLElementTagNameMap['main'];
   'welcome': HTMLElementTagNameMap['div'];
   'welcome-icon': HTMLElementTagNameMap['span'];
@@ -69,6 +81,8 @@ interface SidebarElements {
   'review-context': HTMLElementTagNameMap['button'];
   'remove-context': HTMLElementTagNameMap['button'];
   'plan-context': HTMLElementTagNameMap['p'];
+  'send-target': HTMLElementTagNameMap['label'];
+  'review-warning': HTMLElementTagNameMap['p'];
   'draft': HTMLElementTagNameMap['textarea'];
   'effort': HTMLElementTagNameMap['select'];
   'effort-check': HTMLElementTagNameMap['button'];

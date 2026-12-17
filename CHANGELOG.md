@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added live activity on both tabs, optional split view and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.
+
 - Moved Guide and Work message dispatch into the submission module. Handover supplies reviewed context only when requested.
 
 - Added the latest automated Work outcome and a next-step hint to Guide.
