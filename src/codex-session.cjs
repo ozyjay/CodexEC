@@ -2,7 +2,7 @@ const { asError } = require('./errors.cjs');
 const {activityCounts} = require('./task-result.cjs');
 const { randomUUID } = require('node:crypto');
 const { difference } = require('./metrics.cjs');
-const diagramInstructions = require('./diagram-instructions.cjs');
+const {workInstructions} = require('./project-guidance.cjs');
 const { turnText } = require('./handover.cjs');
 const { AppServer } = require('./app-server.cjs');
 const { CodexClient, validEvent } = require('./codex-client.cjs');
@@ -178,7 +178,7 @@ class CodexSession {
   async refresh() {
     const client = this.client;
     const { config } = await client.config(this.cwd);
-    this.developerInstructions = [config.developer_instructions, diagramInstructions].filter(Boolean).join('\n\n');
+    this.developerInstructions = [config.developer_instructions, workInstructions].filter(Boolean).join('\n\n');
     if (this.ollama) {
       const providers = config.model_providers;
       const provider = providers && typeof providers === 'object' && !Array.isArray(providers)
@@ -281,7 +281,14 @@ class CodexSession {
     this.saveConversation();
     this.error = '';
     this.onChange();
-    void this.runTurn(active, turnText(entry), effort);
+    const permission = task?.guidance === true
+      ? 'The user approved changes to agent instructions or skills specifically described in this task.'
+      : 'Agent instruction and skill edits are not approved for this delegated task. Recommend them separately.';
+    const boundary = task?.milestone
+      ? 'Limit this run to the current milestone within the reviewed instructions. Do not start later steps. Current milestone: ' + JSON.stringify(task.milestone)
+      : '';
+    const prompt = task ? [turnText(entry),boundary,permission].filter(Boolean).join('\n\n') : turnText(entry);
+    void this.runTurn(active, prompt, effort);
     return true;
   }
 
@@ -321,7 +328,7 @@ class CodexSession {
         if (active.cancelled) return this.finish(active, 'interrupted');
       }
       if (!this.threadId) {
-        const result = await client.start(this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
+        const result = await client.start(this.cwd, active.model.id, this.developerInstructions ?? workInstructions);
         if (this.active !== active) return;
         this.checkProvider(result);
         this.threadId = result.thread.id;
@@ -330,7 +337,7 @@ class CodexSession {
         this.threadLoaded = true;
         this.saveConversation();
       } else if (!this.threadLoaded) {
-        const result = await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? diagramInstructions);
+        const result = await client.resume(this.threadId, this.cwd, active.model.id, this.developerInstructions ?? workInstructions);
         if (this.active !== active) return;
         this.checkProvider(result);
         this.threadLoaded = true;

@@ -92,25 +92,25 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, automation?:object, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
-  async run({id, draft, effort, automation, share = true, recommendation, applied, checkId}) {
+  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
+  async run({id, draft, effort, automation, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
-    if (typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
+    if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
-    this.workflow?.validate(automation,share);
+    this.workflow?.validate(automation,share,p.attachment.destinationId);
     this.preview = undefined;
     this.handover.clear();
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
-      links:this.handover.linkSnapshot(chat,codex), share, model:p.model.id, effort, destination:p.destination};
+      links:this.handover.linkSnapshot(chat,codex), share, guidance, model:p.model.id, effort, destination:p.destination};
     const store = this.handover.stores.codex;
     const target = store.records.get(codex);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
     if (target?.cwd && target.cwd !== p.cwd) throw Error('Open the original workspace first.');
     this.tasks.push(record);
     const task = {
-      id, origin:record.origin, recommendation, applied, checkId,
+      id, guidance, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;

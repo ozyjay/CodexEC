@@ -122,11 +122,33 @@ Choose **Review task →** under a Guide reply. Connect to Codex if prompted. Th
 
 Keep chatting while Work runs. **Stop task** interrupts Codex independently. **Open in Work** opens the thread. For an unknown outcome, use **Refresh result** and inspect the thread. **Review Work results** on a Guide card or **Finish and return to Guide** in Work lets you select additional exchanges. **Attach and continue** leaves the draft editable until you send it.
 
+### Project guidance
+
+With **Settings → Guide → Workspace files** enabled, Guide can discover AGENTS.md, README, changelog, Markdown docs and plans, then read relevant excerpts. To include `.agents/skills/*/SKILL.md`, enable **Repository skills** separately. This setting is off by default. Guide treats retrieved material as reference information. Choose only files you can share with your Guide provider.
+
+Work uses Codex’s project guidance and checks whether the change affects user or developer documentation. In a delegated task, review any proposed AGENTS.md or skill edits in **Instructions** and tick the separate approval for that run. Otherwise Work is instructed to recommend those changes separately. This instruction does not change Codex filesystem permissions.
+
 ### Automate the next review
 
 In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
 
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Every Work run needs your approval.** You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
+
+#### Track a multi-step plan
+
+Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Use one verifiable outcome per line, as in this refactoring plan.
+
+- [ ] Extract history selection and pass the unit tests.
+- [ ] Verify that switching providers preserves each conversation.
+- [ ] Update the documented history behaviour and run the full suite.
+
+Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
+
+Expand progress in Guide or Work to see completed milestones, evidence, documentation findings and the next step. Guide can advance one milestone after a review. A finished Work run alone leaves the milestone open. **Edit plan** pauses coordination while you revise outstanding work. Reopening the same pair of conversations restores its plan, paused after a restart.
+
+While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
+
+**Export Markdown** opens an editable snapshot in VS Code. Save it under `docs/plans/` to share it with other sessions. Later changes stay local until you export again. **End** removes the current workflow and plan. Export first if you want to keep a copy.
 
 **Let Effort Check choose Guide review effort** is a separate opt-in. It uses your current checker for each automatic review, even if ordinary draft checks are on demand. The effort you confirm is the fallback. Clarification pauses the workflow. Neither selection changes your next draft. Guide reviews and remote checks can consume plan usage.
 

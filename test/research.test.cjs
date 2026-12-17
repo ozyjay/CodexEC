@@ -152,7 +152,7 @@ test('combined research isolates a single web lookup from workspace context and 
       const cite = {type:'url_citation',url:'https://example.org/',title:'Example'};
       return {text:'public result',output:[{type:'message',content:[{annotations:[cite]}]}]};
     }
-    assert.deepEqual(params.tools.map(t => t.name), ['local_time','workspace_list','workspace_search','workspace_read', ...(round < 2 ? ['lookup_web'] : [])]);
+    assert.deepEqual(params.tools.map(t => t.name), ['local_time','workspace_project','workspace_list','workspace_search','workspace_read', ...(round < 2 ? ['lookup_web'] : [])]);
     assert.equal(onDelta, delta);
     if (round++ === 0) return {text:'',output:[readCall('main.js')]};
     if (round === 2) {
@@ -253,7 +253,7 @@ test('initial tools rejection retries once without the clock and retains selecte
     let requests = 0;
     const result = await researchReply(async params => {
       if (++requests === 1) throw Object.assign(Error(), {status:400, param:'tools'});
-      assert.deepEqual(params.tools.map(tool => tool.name), files ? ['workspace_list','workspace_search','workspace_read','lookup_web'] : []);
+      assert.deepEqual(params.tools.map(tool => tool.name), files ? ['workspace_project','workspace_list','workspace_search','workspace_read','lookup_web'] : []);
       assert.doesNotMatch(params.instructions, /local_time/);
       if (files && requests === 2) return {text:'', output:[readCall('main.js')]};
       if (files) assert.equal(params.input.at(-1).output, 'source text');
@@ -316,4 +316,51 @@ test('tools rejection after streaming begins never replays the request', async (
     throw error;
   }, {input:[]}, research, signal, undefined, () => {}), error);
   assert.equal(requests, 1);
+});
+
+test('project discovery is bounded and reads only opted-in repository skill instructions', async t => {
+  const root = await fixture(t);
+  const folder = path.join(root,'.agents','skills','review');
+  await fs.mkdir(folder,{recursive:true});
+  await fs.mkdir(path.join(root,'docs','plans'),{recursive:true});
+  await fs.writeFile(path.join(root,'AGENTS.md'),'Project rules');
+  await fs.writeFile(path.join(root,'docs','plans','launch.md'),'Checklist');
+  await fs.writeFile(path.join(folder,'SKILL.md'),'Review workflow');
+  await fs.writeFile(path.join(folder,'other.md'),'Not available');
+  await fs.writeFile(path.join(folder,'..','SKILL.md'),'Parent file');
+  await fs.symlink(folder,path.join(folder,'..','alias'));
+  const skill = '.agents/skills/review/SKILL.md';
+  const project = {namespace:'workspace',name:'project',arguments:'{}'};
+  const run = access => new Research(access,root,()=>true,()=>{});
+  const standard = run({files:true});
+  assert.match(await run({files:false,skills:true}).execute(project,signal),/excluded/);
+  assert.equal(await standard.execute(project,signal),'AGENTS.md\ndocs/plans/launch.md');
+  assert.match(await standard.execute(read(skill),signal),/excluded/);
+  const enabled = run({files:true,skills:true});
+  assert.equal(await enabled.execute(project,signal),skill+'\nAGENTS.md\ndocs/plans/launch.md');
+  assert.equal(await enabled.execute(read(skill),signal),'Review workflow');
+  for (const file of ['.agents/skills/alias/SKILL.md','.agents/skills/review/other.md','.agents/skills/./SKILL.md','.agents/skills/../SKILL.md']) {
+    assert.match(await enabled.execute(read(file),signal),/excluded/);
+  }
+  assert.match(await enabled.execute({...read('.agents/skills'),name:'list'},signal),/excluded/);
+  assert.match(await enabled.execute({...read('.agents/skills'),name:'search',arguments:'{"path":".agents/skills","query":"Review"}'},signal),/excluded/);
+});
+
+test('Guide skill permission requires existing file access and resets on folder or permission changes', () => {
+  const chat = new ChatSession({},()=>{});
+  const root = '/workspace';
+  chat.workspace = () => root;
+  assert.equal(chat.setAccess({web:false,root,skills:true}),false);
+  assert.ok(chat.setAccess({web:false,root,files:true}));
+  assert.equal(chat.setAccess({web:false,root:'/other',skills:true}),false);
+  assert.ok(chat.setAccess({web:false,root,skills:true}));
+  const saved = {root,...chat.access};
+  chat.preferences = () => saved;
+  chat.resetAccess('restore');
+  assert.equal(chat.access.skills,true);
+  chat.setAccess({web:false,root,files:false});
+  assert.ok(!chat.access.skills);
+  chat.workspace = () => '/other';
+  chat.resetAccess('changed');
+  assert.ok(!chat.access.skills);
 });

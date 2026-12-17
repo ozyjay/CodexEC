@@ -33,6 +33,13 @@ interface SidebarElements {
   'flow-edit': HTMLElementTagNameMap['button'];
   'flow-end': HTMLElementTagNameMap['button'];
   'flow-stage': HTMLElementTagNameMap['div'];
+  'plan': HTMLElementTagNameMap['details'];
+  'plan-summary': HTMLElementTagNameMap['summary'];
+  'plan-progress': HTMLElementTagNameMap['progress'];
+  'plan-items': HTMLElementTagNameMap['ol'];
+  'plan-decisions': HTMLElementTagNameMap['p'];
+  'plan-draft': HTMLElementTagNameMap['button'];
+  'plan-export': HTMLElementTagNameMap['button'];
   'flow-dialog': HTMLElementTagNameMap['dialog'];
   'flow-heading': HTMLElementTagNameMap['h2'];
   'flow-edit-fields': HTMLElementTagNameMap['div'];
@@ -56,6 +63,7 @@ interface SidebarElements {
   'attachment': HTMLElementTagNameMap['div'];
   'review-context': HTMLElementTagNameMap['button'];
   'remove-context': HTMLElementTagNameMap['button'];
+  'plan-context': HTMLElementTagNameMap['p'];
   'draft': HTMLElementTagNameMap['textarea'];
   'effort': HTMLElementTagNameMap['select'];
   'effort-check': HTMLElementTagNameMap['button'];
@@ -88,6 +96,7 @@ interface SidebarElements {
   'permissions': HTMLElementTagNameMap['div'];
   'access-web': HTMLElementTagNameMap['input'];
   'access-files': HTMLElementTagNameMap['input'];
+  'access-skills': HTMLElementTagNameMap['input'];
   'access-hint': HTMLElementTagNameMap['p'];
   'chat-model-field': HTMLElementTagNameMap['label'];
   'chat-model': HTMLElementTagNameMap['select'];
@@ -121,6 +130,7 @@ interface SidebarElements {
   'task-context': HTMLElementTagNameMap['p'];
   'task-share': HTMLElementTagNameMap['input'];
   'return-notice': HTMLElementTagNameMap['p'];
+  'task-guidance': HTMLElementTagNameMap['input'];
   'task-effort': HTMLElementTagNameMap['select'];
   'task-advice': HTMLElementTagNameMap['p'];
   'task-check': HTMLElementTagNameMap['button'];
@@ -129,6 +139,11 @@ interface SidebarElements {
   'automate': HTMLElementTagNameMap['input'];
   'flow-fields': HTMLElementTagNameMap['div'];
   'flow-goal': HTMLElementTagNameMap['textarea'];
+  'plan-editor': HTMLElementTagNameMap['details'];
+  'plan-count': HTMLElementTagNameMap['span'];
+  'plan-pending': HTMLElementTagNameMap['textarea'];
+  'plan-notes': HTMLElementTagNameMap['textarea'];
+  'plan-warning': HTMLElementTagNameMap['p'];
   'flow-adaptive': HTMLElementTagNameMap['input'];
   'flow-effort-label': HTMLElementTagNameMap['span'];
   'flow-effort': HTMLElementTagNameMap['select'];

@@ -3,7 +3,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { CodexSession, resolveModel } = require('../src/codex-session.cjs');
 
-const developerInstructions = require('../src/diagram-instructions.cjs');
+const {workInstructions:developerInstructions} = require('../src/project-guidance.cjs');
 const catalogue = [{
   id: 'listed',
   model: 'listed',

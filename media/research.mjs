@@ -10,12 +10,19 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   const checks = new AssessmentController(post, nextId);
   const task = (action, fields) => post({type:'task', action, ...fields});
   let preview, editor, sending;
-  const flow = workflowControls(post,getAssessment,preferences,update);
+  const flow = workflowControls(post,getAssessment,preferences,update,() => {
+    el('task-guidance').checked = false;
+    if (preview) editor?.scheduleAssessment();
+  });
   function render(chat, codex, connected) {
     el('research').hidden = !connected;
     const choose = files => post({type:'chatAccess', web:web.checked, files, root:chat.root});
     web.onchange = () => post({type:'chatAccess', web:web.checked});
     files.onchange = () => choose(files.checked);
+    const skills = el('access-skills');
+    skills.checked = !!chat.access?.skills;
+    skills.disabled = chat.busy || !chat.workspaceAvailable || !chat.access?.files;
+    skills.onchange = () => post({type:'chatAccess', web:web.checked, skills:skills.checked, root:chat.root});
     el('file-choice').hidden = !connected || !chat.askFiles || chat.busy;
     el('allow-files').onclick = () => choose(true);
     el('deny-files').onclick = () => choose(false);
@@ -28,6 +35,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
       chat.ollama ? 'Web search is off for Ollama.' : 'Web search depends on account and model support.',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
       chat.workspaceAvailable && !chat.ollama && 'Workspace reads share names, matches and excerpts with OpenAI.',
+      chat.workspaceAvailable && 'Enabling Repository skills shares .agents/skills/*/SKILL.md with Guide for reading only.',
       (codex.error || (codex.needsLogin ? 'Sign in to Codex to run tasks.' :
         'Review each task before running. Codex uses its own workspace permissions.')),
     ].filter(Boolean).join(' ');
@@ -133,13 +141,15 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     draft.setSelectionRange(0,0);
     el('task-error').textContent = el('task-target').textContent = '';
     el('task-share').checked = true;
-    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '');
+    el('task-guidance').checked = false;
+    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '',data.instructions);
     el('task-share').onchange = () => flow.share(el('task-share').checked);
     el('return-notice').textContent = '';
     panel.showModal();
     panel.scrollTop = draft.scrollTop = 0;
   };
   handover.prepareTask = fields => {
+    el('task-guidance').checked = false;
     const id = ++selectionId;
     preview = undefined;
     el('task-run').disabled = el('task-check').disabled = true;
@@ -166,7 +176,10 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     effort.value = editor.effort;
     el('task-run').disabled = sending || !editor.draft.trim() || !flow.valid();
   }
-  draft.oninput = () => { if (preview) editor.edit(draft.value); };
+  draft.oninput = () => {
+    el('task-guidance').checked = false;
+    if (preview) editor.edit(draft.value);
+  };
   effort.onchange = () => editor?.select(effort.value);
   el('task-check').onclick = () => editor.checkDraft();
   el('task-apply').onclick = () => editor.apply(editor.advice);
@@ -182,6 +195,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     if (sending || !preview) return;
     sending = true;
     task('run',{id:preview.id, ...flow.fields(), draft:editor.draft, effort:editor.effort,
+      ...(el('task-guidance').checked && {guidance:true}),
       ...(!el('task-share').checked && {share:false}),
       ...(editor.advice?.effort && {recommendation:editor.advice.effort, applied:editor.applied, checkId:checks.checkId})});
     update();
@@ -218,10 +232,13 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     };
     el('task-context').textContent = attachment.text;
     effort.replaceChildren(...(model.efforts.length ? model.efforts : ['']).map(e => new Option(effortLabels[e] || 'Default',e)));
-    if (!data.token) draft.value = data.draft;
+    if (!data.token) { draft.value = data.draft; el('task-guidance').checked = false; }
     editor = new Composer({mode:'codex', model, trigger, onChange:update, assess:(context, signal) => {
       const a = getAssessment();
-      return checks.assess(context, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
+      const step = flow.current();
+      const scope = step && step !== context.draft.trim()
+        ? {...context,draft:context.draft + '\n\nCurrent milestone · ' + step} : context;
+      return checks.assess(scope, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
     }});
     editor.select(previousEffort ?? preferences['codex.' + model.id]);
     editor.edit(draft.value);

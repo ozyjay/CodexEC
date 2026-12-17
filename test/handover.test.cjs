@@ -791,3 +791,120 @@ test('context can be brought into an unlinked destination without sending', () =
   assert.equal(f.service.pending.source,'chat');
   assert.equal(f.calls.length,0);
 });
+
+const trackerPlan = () => ({pending:['Create schema and test migration','Show saved items in list'],notes:'SQLite only'});
+const trackerEvidence = {milestoneMet:true,evidence:'Migration test passed.',documentation:'README updated.'};
+
+test('a plan advances one reviewed milestone, survives restart and waits for explicit approval',async () => {
+  const checks = [];
+  const f = automated(async (...args) => { checks.push(args[0]); return {advice:{effort:'low'}}; });
+  const config = {...f.config,plan:trackerPlan()};
+  const results = [];
+  f.chat.connection.reply = async (model,history) => {
+    results.push(history.at(-1).content);
+    return JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show saved items.'});
+  };
+  await f.tasks.run({...f.request,automation:config});
+  await finish();
+  assert.match(f.calls[0].input[0].text,/Create schema and test migration/);
+  assert.doesNotMatch(f.calls[0].input[0].text,/SQLite only|Show saved items in list/);
+  assert.match(f.calls[0].input[0].text,/edits are not approved/);
+  assert.match(checks[0].draft,/Create schema and test migration/);
+  assert.doesNotMatch(checks[0].draft,/SQLite only|Show saved items in list/);
+  assert.match(results[0],/SQLite only/);
+  assert.equal(f.workflow.state.stage,'approval');
+  assert.deepEqual(f.workflow.state.plan.pending,['Show saved items in list']);
+  assert.equal(f.workflow.state.plan.completed[0].evidence,trackerEvidence.evidence);
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,publish:()=>{},warn:assert.fail});
+  restored.sync();
+  assert.equal(restored.state.stage,'paused');
+  assert.deepEqual(restored.state.plan,f.workflow.state.plan);
+  const markdown = restored.exportPlan(restored.state.id);
+  assert.ok(markdown);
+  assert.match(markdown,/\[x\] Create schema/);
+  assert.match(markdown,/\[ \] Show saved items/);
+  assert.match(markdown,/README updated/);
+  assert.equal(restored.exportPlan('other'),undefined);
+  assert.equal(f.calls.length,1);
+  f.tasks.review(3);
+  f.tasks.prepare({token:f.messages.at(-1).token,destination:'current',indices:[3],format:'original'});
+  const next = {...config,planTask:f.workflow.state.task,plan:{pending:['Show saved items in list'],notes:'SQLite only'}};
+  assert.ok(f.tasks.preview);
+  const request = {id:f.tasks.preview.id,draft:'Show saved items.',effort:'low',automation:next};
+  await assert.rejects(f.tasks.run({...request,automation:config}),/plan changed/);
+  assert.equal(f.calls.length,1);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'complete',review:'Complete.',instructions:''});
+  await f.tasks.run(request);
+  await finish();
+  assert.equal(f.workflow.state.stage,'complete');
+  assert.equal(f.workflow.state.plan.completed.length,2);
+  assert.equal(f.workflow.state.plan.pending.length,0);
+  assert.equal(f.calls.length,2);
+});
+
+test('corrections, missing evidence and premature completion leave milestones outstanding',async () => {
+  for (const result of [
+    {...trackerEvidence,decision:'complete',instructions:''},
+    {...trackerEvidence,decision:'propose',evidence:'',instructions:'Skip this step'},
+    {...trackerEvidence,decision:'correct',milestoneMet:false,instructions:'Fix the test'},
+    {...trackerEvidence,decision:'blocked',milestoneMet:false,instructions:''},
+  ]) {
+    const f = automated();
+    f.chat.connection.reply = async () => JSON.stringify({...result,review:'Not finished'});
+    await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+    await finish();
+    assert.equal(f.workflow.state.stage,result.decision === 'correct' ? 'approval' : 'paused');
+    assert.equal(f.workflow.state.plan.completed.length,0);
+    assert.equal(f.workflow.state.plan.pending.length,2);
+    assert.equal(f.workflow.state.count,1);
+    assert.equal(f.calls.length,1);
+  }
+});
+
+test('malformed plans are rejected before dispatch and completed evidence cannot be injected',async () => {
+  const f = automated();
+  for (const pending of [[],[''],['a'.repeat(301)],Array(31).fill('one')]) {
+    await assert.rejects(f.tasks.run({...f.request,automation:{...f.config,plan:{pending,notes:''}}}),/milestones/);
+  }
+  assert.equal(f.calls.length,0);
+  const forged = {...f.config,plan:{...trackerPlan(),completed:['fake']}};
+  await f.tasks.run({...f.request, guidance:true, automation:forged});
+  await finish();
+  assert.equal(f.workflow.state.plan.completed.length,0);
+  assert.match(f.calls[0].input[0].text,/user approved changes/);
+});
+
+test('switching pairs preserves a paused plan and its evidence, without restoring approval',async () => {
+  const f = automated();
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show items.'});
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await finish();
+  const {chat,codex} = f.service.stores;
+  const first = f.workflow.state;
+  chat.activeId = 'second-guide';
+  codex.activeId = 'second-work';
+  f.workflow.sync();
+  f.workflow.accepted({chat:chat.activeId,codex:codex.activeId,id:'second-task'},
+    {...f.config,plan:{pending:['Add a filter'],notes:''}});
+  await f.workflow.tail;
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,publish:()=>{},warn:assert.fail});
+  restored.sync();
+  assert.equal(restored.state.plan.pending[0],'Add a filter');
+  assert.equal(restored.exportPlan(first.id),undefined);
+  chat.activeId = first.chat;
+  codex.activeId = first.codex;
+  restored.sync();
+  assert.equal(restored.state.id,first.id);
+  assert.equal(restored.state.plan.completed[0].evidence,trackerEvidence.evidence);
+  assert.equal(restored.state.stage,'paused');
+  assert.ok(!restored.authorised);
+  restored.handle({action:'end',id:first.id});
+  await restored.tail;
+  chat.activeId = 'second-guide';
+  codex.activeId = 'second-work';
+  restored.sync();
+  assert.equal(restored.state.plan.pending[0],'Add a filter');
+  await restored.clear();
+  assert.equal(f.tasks.storage.get('guide.workflow'),undefined);
+  assert.equal(f.calls.length,1);
+});

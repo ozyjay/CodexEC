@@ -13,6 +13,7 @@ function tool(name, description, properties) {
 }
 const file = {type:'string', description:'Workspace-relative path. Use . for the root directory.'};
 const workspace = {type:'namespace', name:'workspace', description:'Read-only workspace research', tools:[
+  tool('project', 'Discover project guidance, documentation, Markdown plans and permitted skill paths. Read relevant excerpts separately.', {}),
   tool('list', 'List directory entries', {path:file}),
   tool('search', 'Find literal text recursively in a directory', {path:file, query:{type:'string'}}),
   tool('read', 'Read a bounded text excerpt from a one-based line', {path:file, line:{type:'integer'}}),
@@ -47,14 +48,14 @@ class Research {
     if (!this.authorised()) throw Error('Research permissions changed.');
   }
 
-  async resolve(relative, signal) {
+  async resolve(relative, signal, skillPath = false) {
     this.check(signal);
     if (!this.root || typeof relative !== 'string' || !relative || path.isAbsolute(relative)) throw Error(blocked);
     const root = await fs.realpath(this.root);
     let target = root;
     for (const part of relative.split('/')) {
       if (part === '.') continue;
-      if (!safeName(part)) throw Error(blocked);
+      if (!(skillPath && this.access.skills && target === root && part === '.agents') && !safeName(part)) throw Error(blocked);
       target = path.join(target, part);
       if ((await fs.lstat(target)).isSymbolicLink()) throw Error(blocked);
     }
@@ -63,13 +64,15 @@ class Research {
   }
 
   async text(relative, signal) {
-    const target = await this.resolve(relative, signal);
+    const skill = this.access.skills && typeof relative === 'string' &&
+      /^\.agents\/skills\/[^/.][^/]*\/SKILL\.md$/.test(relative);
+    const target = await this.resolve(relative, signal, skill);
     const stat = await fs.lstat(target);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > Math.min(1024 * 1024, this.bytes)) throw Error(blocked);
     const handle = await fs.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const opened = await handle.stat();
-      if (stat.dev !== opened.dev || stat.ino !== opened.ino || await this.resolve(relative, signal) !== target) throw Error(blocked);
+      if (stat.dev !== opened.dev || stat.ino !== opened.ino || await this.resolve(relative, signal, skill) !== target) throw Error(blocked);
       this.bytes -= stat.size;
       const {buffer, bytesRead} = await handle.read(Buffer.alloc(stat.size), 0, stat.size, 0);
       const data = buffer.subarray(0, bytesRead);
@@ -78,7 +81,37 @@ class Research {
     } finally { await handle.close(); }
   }
 
+  // List paths only. Hidden directories remain unavailable to general list/search.
+  async project(signal) {
+    const found = [];
+    for (const dir of ['.', 'docs', 'plans', 'docs/plans', ...(this.access.skills ? ['.agents/skills'] : [])]) {
+      const skills = dir === '.agents/skills';
+      try {
+        const handle = await fs.opendir(await this.resolve(dir,signal,skills));
+        for await (const entry of handle) {
+          this.check(signal);
+          if (--this.scans < 0 || found.length >= 50) break;
+          if (!safeName(entry.name)) continue;
+          const file = path.posix.join(dir,entry.name);
+          if (skills && entry.isDirectory()) {
+            const skill = file + '/SKILL.md';
+            try {
+              const stat = await fs.lstat(await this.resolve(skill,signal,true));
+              if (stat.isFile() && stat.nlink === 1) found.push(skill);
+            } catch { this.check(signal); }
+          } else if (!skills && entry.isFile() && /\.md$/i.test(entry.name) &&
+              (dir !== '.' || /^(?:readme|agents(?:\.override)?|changelog|roadmap|plan[s]?|contributing|tasks)\.md$/i.test(entry.name))) {
+            found.push(file);
+          }
+        }
+      } catch { this.check(signal); }
+    }
+    this.report({directory:'.',action:'Project guidance'});
+    return found.sort().join('\n') || 'No accessible project guidance found.';
+  }
+
   async collect(name, args, signal) {
+    if (name === 'project') return this.project(signal);
     const relative = args.path;
     if (name === 'read') {
       const start = args.line;
@@ -136,7 +169,7 @@ class Research {
       this.logTool(call.name, 'completed');
       return this.clockReading;
     }
-    if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search'].includes(call.name)) {
+    if (!this.access.files || call.namespace !== 'workspace' || !['read','list','search','project'].includes(call.name)) {
       this.logTool('unknown', 'rejected');
       return blocked;
     }

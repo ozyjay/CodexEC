@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
+- Added persistent milestone plans to Automate, with evidence, documentation review, Markdown export and milestone-aware Effort Check.
+
 - Added Usage beside Guide and Work with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
 
 - Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.

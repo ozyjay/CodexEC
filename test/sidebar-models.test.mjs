@@ -1113,3 +1113,72 @@ test('Usage pages large histories and keeps missing counts distinct from zero',a
   receive({...data,rows:[{...rows[0],total:0}]});
   assert.equal(content.querySelector('.token-total')?.textContent,'0');
 });
+
+test('Guide offers a reviewed checklist and per-run guidance approval without replacing the composer', async t => {
+  const {receive,messages,element,sol,astra,edit} = await openSidebar(t);
+  edit('Keep this');
+  receive({type:'codexState',model:sol,entries:[],busy:false});
+  receive({type:'chatState',entries:[],busy:false,root:'/repo',workspaceAvailable:true,access:{web:true,files:true}});
+  element('access-skills').click();
+  assert.deepEqual(messages.at(-1),{type:'chatAccess',web:true,root:'/repo',skills:true});
+  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'rules',files:true,skills:true}});
+  const instructions = '- [ ] Extract selection and run tests\n- [ ] Check README';
+  receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions,
+    source:'chat',dest:'codex',items:[{index:0,text:'User\nExtract selection logic'}],
+    options:[{label:'New',value:'new',position:0}]});
+  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:instructions,
+    attachment:{id:'a',text:'User\nExtract selection logic'},model:sol,cwd:'/repo',destination:'New'});
+  element('automate').click();
+  assert.equal(element('plan-editor').open,true);
+  assert.equal(element('plan-pending').value,instructions);
+  assert.equal(element('task-guidance').checked,false);
+  element('task-guidance').click();
+  element('task-draft').value='Extract selection and run tests';
+  element('task-draft').dispatchEvent(new window.Event('input'));
+  assert.equal(element('task-guidance').checked,false);
+  element('plan-pending').value='x'.repeat(301);
+  element('plan-pending').dispatchEvent(new window.Event('input'));
+  assert.ok(element('task-run').disabled);
+  element('plan-pending').value=instructions;
+  element('plan-pending').dispatchEvent(new window.Event('input'));
+  assert.ok(!element('task-run').disabled);
+  element('task-run').click();
+  assert.deepEqual(messages.at(-1).automation.plan,{pending:['Extract selection and run tests','Check README'],notes:''});
+  assert.ok(!messages.at(-1).guidance);
+  assert.equal(element('draft').value,'Keep this');
+});
+
+test('plan progress, export and next-step checks follow the active pair without stale advice or automatic sends',async t => {
+  const {receive,messages,element,astra,edit} = await openSidebar(t,{chat:'low'});
+  const workflow = {id:'one',task:'t',stage:'approval',count:3,goal:'Clean up',effort:'low',plan:{
+    completed:[{title:'Isolate logic',evidence:'Unit tests passed',documentation:'README current'}],
+    pending:['Check retry handling'],notes:'Preserve behaviour'}};
+  const state = {type:'workflowState',version:2,env:{model:astra.id,checker:'rules'},active:true,workflow};
+  receive(state);
+  assert.match(element('plan-summary').textContent,/1\/2 milestones met/);
+  assert.match(element('plan-items').textContent,/Unit tests passed/);
+  assert.equal(element('plan-progress').value,1);
+  element('plan-export').click();
+  assert.equal(messages.at(-1).action,'export');
+  element('plan-draft').click();
+  assert.equal(element('draft').value,'Check retry handling');
+  edit('Continue with the next step');
+  element('plan-draft').click();
+  assert.equal(element('draft').value,'Continue with the next step');
+  assert.equal(element('plan-context').hidden,false);
+  element('effort-check').click();
+  const pending = messages.at(-1);
+  assert.equal(pending.draft,'Check retry handling');
+  receive({...state,workflow:{...workflow,plan:{...workflow.plan,pending:['Update docs']}}});
+  assert.equal(messages.at(-1).type,'assessmentCancel');
+  receive({type:'assessmentResult',requestId:pending.requestId,result:{advice:{effort:'high'}}});
+  await Promise.resolve();
+  assert.equal(element('effort-check').textContent,'Check draft');
+  assert.equal(messages.some(m => m.type === 'chatSend' || m.type === 'codexSend'),false);
+  element('send').click();
+  assert.match(messages.at(-1).draft,/Current milestone · Update docs/);
+  assert.equal(messages.at(-1).effort,'low');
+  receive({...state,active:false,workflow:undefined});
+  assert.ok(element('workflow').hidden);
+  assert.ok(element('plan-context').hidden);
+});

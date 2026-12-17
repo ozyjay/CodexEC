@@ -56,7 +56,7 @@ class ChatSession {
 
   /** @type {(() => string | false | undefined) | undefined} */
   workspace;
-  /** @type {(() => {web?:boolean, files?:boolean, root?:string}) | undefined} */
+  /** @type {(() => {web?:boolean, files?:boolean, skills?:boolean, root?:string}) | undefined} */
   preferences;
   /** @type {(() => object[]) | undefined} */
   tasks;
@@ -75,6 +75,7 @@ class ChatSession {
     this.onSave = onSave;
     this.onFailure = onFailure;
     this.log = log;
+    /** @type {{web:boolean, files:boolean, skills?:boolean}} */
     this.access = {web:true, files:false};
     this.attempt = 0;
     this.entries = [];
@@ -82,12 +83,16 @@ class ChatSession {
     this.conversationRevision = 0;
   }
 
-  /** @param {{web:boolean, files?:boolean, root?:string}} access */
-  setAccess({web, files, root}) {
+  /** @param {{web:boolean, files?:boolean, skills?:boolean, root?:string}} access */
+  setAccess({web, files, skills, root}) {
     if (this.active || typeof web !== 'boolean') return false;
     const folder = this.workspace?.();
     if (files !== undefined && (typeof files !== 'boolean' || !folder || root !== folder)) return false;
-    this.access = {web:this.connection.local ? false : web, files:files ?? this.access.files};
+    if (skills !== undefined && (typeof skills !== 'boolean' || !folder || root !== folder ||
+        folder !== this.chosenRoot || !this.access.files)) return false;
+    const enabled = files ?? this.access.files;
+    const includeSkills = enabled && folder === this.chosenRoot && (skills ?? this.access.skills);
+    this.access = {web:this.connection.local ? false : web, files:enabled, ...(includeSkills && {skills:true})};
     if (files !== undefined) this.chosenRoot = folder;
     this.log('Chat access selected', this.access);
     this.onChange();
@@ -98,7 +103,8 @@ class ChatSession {
     const folder = this.workspace?.();
     const saved = this.preferences?.();
     this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
-    this.access = {web:!this.connection.local && saved?.web !== false, files:!!this.chosenRoot && saved?.files === true};
+    const files = !!this.chosenRoot && saved?.files === true;
+    this.access = {web:!this.connection.local && saved?.web !== false, files, ...(files && saved?.skills === true && {skills:true})};
     this.log('Chat access reset', {reason, ...this.access});
   }
 

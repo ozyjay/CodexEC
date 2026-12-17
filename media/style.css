@@ -992,3 +992,22 @@ select {
 }
 .rate-row polyline { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .rate-row polyline + polyline { stroke: var(--muted); stroke-dasharray: 4 3; }
+
+#plan { margin-top: 4px; overflow-wrap: anywhere; }
+#plan summary, #plan-editor summary { cursor: pointer; font-weight: 600; }
+#plan-summary { max-height: 3em; overflow: auto; }
+#plan-progress { width: 100%; height: 7px; accent-color: var(--accent); }
+#plan-items { padding-inline-start: 1.8em; margin: 5px 0; }
+#plan-items li + li { margin-top: 6px; }
+#plan-items [aria-current] { font-weight: 600; color: var(--accent); }
+#plan p { white-space: pre-wrap; font-weight: 400; color: var(--muted); }
+#plan-editor { margin: 8px 0; }
+#flow-fields textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+#plan-editor textarea { resize: vertical; border: 1px solid var(--line); padding: 6px; }
+#plan-count { color: var(--muted); font-weight: 400; }
+#plan-editor #plan-warning { color: var(--vscode-errorForeground, var(--text)); }
+#workflow:has(#plan[open]) { max-height: 38vh; overflow: auto; }
+.flow-row { flex-wrap: wrap; }
+#flow-title { min-width: min(6em,100%); }
+
+#plan-context { font-size: .92em; color: var(--accent); padding: 4px; overflow-wrap: anywhere; }

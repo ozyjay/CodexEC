@@ -375,6 +375,14 @@ function activate(context) {
         }
       }
       cancelCurrentCheck = cancelAssessment;
+      async function exportPlan(id) {
+        const content = workflow?.exportPlan(id);
+        if (!content) return;
+        try {
+          const document = await vscode.workspace.openTextDocument({language:'markdown',content});
+          await vscode.window.showTextDocument(document,{preview:false});
+        } catch { void vscode.window.showWarningMessage('Could not open a Markdown copy of this plan.'); }
+      }
       const messages = webview.onDidReceiveMessage(message => {
         if (!message || typeof message !== 'object') return;
         switch (message.type) {
@@ -396,7 +404,8 @@ function activate(context) {
             }
             break;
           case 'workflow':
-            workflow?.handle(message);
+            if (message.action === 'export') void exportPlan(message.id);
+            else workflow?.handle(message);
             break;
           case 'task':
             void tasks.handle(message);

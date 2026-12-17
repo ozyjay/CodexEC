@@ -68,10 +68,20 @@
     <div class="flow-row">
       <strong id="flow-title"></strong>
       <button id="flow-pause">Pause</button>
-      <button id="flow-edit">Edit goal</button>
+      <button id="flow-edit">Edit plan</button>
       <button id="flow-end">End</button>
     </div>
     <div id="flow-stage" role="status"></div>
+    <details id="plan" hidden>
+      <summary id="plan-summary"></summary>
+      <progress id="plan-progress" aria-label="Milestones met"></progress>
+      <ol id="plan-items"></ol>
+      <p id="plan-decisions"></p>
+      <div class="handover-actions">
+        <button id="plan-draft" type="button">Use next step</button>
+        <button id="plan-export" type="button" title="Open an editable Markdown copy in VS Code">Export Markdown</button>
+      </div>
+    </details>
   </section>
   <dialog id="flow-dialog" aria-labelledby="flow-heading">
     <h2 id="flow-heading">Resume automation</h2>
@@ -111,6 +121,7 @@
       <button type="button" id="review-context"></button>
       <button type="button" id="remove-context" aria-label="Remove context" title="Remove context">×</button>
     </div>
+    <p id="plan-context" hidden></p>
     <textarea id="draft" aria-label="Message Cona" rows="3"></textarea>
     <div class="toolbar">
       <select id="effort" aria-label="Thinking effort" hidden></select>
@@ -231,6 +242,7 @@
           <div id="permissions">
             <label><input id="access-web" type="checkbox"> Web search</label>
             <label><input id="access-files" type="checkbox"> Workspace files</label>
+            <label><input id="access-skills" type="checkbox" disabled> Repository skills</label>
             <p id="access-hint"></p>
           </div>
         </div>
@@ -307,6 +319,7 @@
     <p>Codex uses workspace permissions and may ask for approval in VS Code.</p>
     <label><input type="checkbox" id="task-share" checked> Include the result summary in Guide</label>
     <p id="return-notice" role="status"></p>
+    <label><input type="checkbox" id="task-guidance"> Approve AGENTS.md or skill changes described in these instructions for this run</label>
     <label class="model-field">Codex effort<select id="task-effort"></select></label>
     <p id="task-advice" role="status"></p>
     <button id="task-check">Check draft</button>
@@ -315,10 +328,21 @@
       <label><input id="automate" type="checkbox"> Automate</label>
       <div id="flow-fields" hidden>
         <label class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
+        <details id="plan-editor">
+          <summary>Milestones <span id="plan-count"></span></summary>
+          <label class="model-field">Remaining outcomes, in order
+            <textarea id="plan-pending" rows="4" maxlength="10000" placeholder="Extract history selection and pass unit tests&#10;Verify switching providers preserves history"></textarea>
+          </label>
+          <p>One verifiable outcome per line, up to 30 milestones. Work and task checks receive the first remaining milestone with these instructions. Guide reviews it after the run. Completed milestones keep their evidence.</p>
+          <label class="model-field">Decisions and dependencies
+            <textarea id="plan-notes" rows="2" maxlength="2000"></textarea>
+          </label>
+          <p id="plan-warning" role="alert"></p>
+        </details>
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>
-        <p>After each approved task, Guide reviews the instructions and shared result using conversation history and enabled research tools. You approve every Work run. Automation pauses on restart.</p>
+        <p>After each approved task, Guide reviews the goal, plan, instructions and shared result using conversation history and enabled research tools. You approve every Work run. Automation pauses on restart.</p>
         <p id="flow-check-info"></p>
       </div>
     </div>

@@ -27,6 +27,15 @@ const assessmentMessages = {
 const saved = /** @type {{mode?:string, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
 let correction;
+let nextMilestone = '';
+function planStep(draft) {
+  return !handover.attachment && /^(?:please )?(?:continue with |proceed (?:to|with) |do |start )?(?:the )?next (?:step|milestone)[.!?]?$/i.test(draft.trim())
+    ? nextMilestone : '';
+}
+function scopedDraft(draft) {
+  const step = planStep(draft);
+  return step ? draft + '\n\nCurrent milestone · ' + step : draft;
+}
 const post = message => vscode.postMessage(message);
 const {preferences, assessmentTriggers, checkSource, savePreference, restorePreferences} = createPreferences(saved, post);
 let legacyChatEntries = saved.conversations?.chat ?? [];
@@ -155,7 +164,7 @@ const composer = new Composer({
   assess: (context, signal) => {
     if (context.mode === 'chat' && changingChatModel) return;
     const previous = (context.mode === 'chat' ? chat : codex).entries?.findLast(e => e.status === 'completed');
-    return checks.assess({...context, correction:!!correction,
+    return checks.assess({...context, draft:planStep(context.draft) || context.draft, correction:!!correction,
       history:previous && !handover.attachment ? [{assistant:previous.reply}] : [], access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
       assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
   },
@@ -190,6 +199,12 @@ function render() {
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
   renderRoute({modeInputs, correction, composer, chat, codex});
   usage.activity(chat.busy, codex.busy);
+  const planContext = byId('plan-context');
+  const step = planStep(composer.draft);
+  planContext.hidden = !step;
+  planContext.textContent = step ? 'Included in Effort Check and Send · ' + step : '';
+  byId('plan-draft').disabled = !!draftField.value;
+  byId('plan-draft').title = draftField.value ? 'Clear the current draft first' : 'Copy this milestone into your draft';
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -437,6 +452,12 @@ function updateCodexPicker(data) {
 
 window.addEventListener('message', ({ data }) => {
   if (data?.type === 'usageState') return usage.receive(data);
+  if (data?.type === 'workflowState') {
+    const previous = planStep(composer.draft);
+    const w = data.active && data.workflow;
+    nextMilestone = w && w.stage === 'approval' ? w.plan?.pending[0] ?? '' : '';
+    if (previous !== planStep(composer.draft)) composer.scheduleAssessment();
+  }
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
     for (const select of appearance) {
@@ -629,7 +650,7 @@ composerForm.addEventListener('submit', event => {
     requestId,
     ...(correction && {correction}),
     ...(composer.advice?.effort && {recommendation:composer.advice.effort, applied:composer.applied, checkId:checks.checkId}),
-    draft: turn.draft,
+    draft: scopedDraft(turn.draft),
     effort: turn.effort,
   });
   render();
