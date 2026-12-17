@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.
+
 - Added optional text and graph displays for estimated Guide and Work output speed, with a rolling 10-second average.
 
 - Replaced Guided, Chat and Codex tabs with Guide and Work. Switch instantly and bring context across explicitly.

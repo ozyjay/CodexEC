@@ -182,6 +182,12 @@ test('completed Mermaid blocks render isolated diagrams with zoom and source con
   assert.match(svg, /Review/);
   assert.doesNotMatch(svg, /@import/);
   assert.equal(reply.querySelector('svg'), null);
+  const root = window.document.documentElement;
+  root.style.setProperty('--accent','#ffacc8');
+  root.dataset.palette = 'rose';
+  await Promise.resolve();
+  assert.match(decodeURIComponent(image.src), /--accent:#ffacc8/);
+  assert.equal(reply.querySelectorAll('.reply-diagram').length,1);
   Object.defineProperty(image, 'naturalWidth', {value: 500});
   assert.ok(image.parentElement);
   Object.defineProperty(image.parentElement, 'clientWidth', {value: 300});

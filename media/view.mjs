@@ -78,7 +78,7 @@ liveUsage.onchange = () => {
   savePreference('liveUsage', liveUsage.value);
 };
 
-const appearance = /** @type {const} */ (['spacing', 'palette', 'font', 'fontSize']).map(key => {
+const appearance = /** @type {const} */ (['spacing', 'palette', 'intensity', 'font', 'fontSize']).map(key => {
   const select = byId(key);
   select.addEventListener('change', () => {
     document.documentElement.dataset[key] = select.value;

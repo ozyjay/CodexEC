@@ -67,6 +67,8 @@ interface SidebarElements {
   'close-settings': HTMLElementTagNameMap['button'];
   'spacing': HTMLElementTagNameMap['select'];
   'palette': HTMLElementTagNameMap['select'];
+  'intensity': HTMLElementTagNameMap['select'];
+  'intensity-hint': HTMLElementTagNameMap['p'];
   'font': HTMLElementTagNameMap['select'];
   'fontSize': HTMLElementTagNameMap['select'];
   'provider-name': HTMLElementTagNameMap['p'];

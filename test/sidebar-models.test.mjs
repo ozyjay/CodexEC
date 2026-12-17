@@ -659,7 +659,7 @@ test('Chat reviews the Codex effort independently and can run during an on-deman
 test('Appearance restores profile choices and saves changes immediately', async t => {
   const {element, change, messages} = await openSidebar(t, {palette:'ocean', font:'system', fontSize:'16'});
   const root = document.documentElement.dataset;
-  for (const [key, initial, value] of /** @type {const} */ ([['spacing','compact','comfortable'], ['palette','ocean','plum'], ['font','system','mono'], ['fontSize','16','18']])) {
+  for (const [key, initial, value] of /** @type {const} */ ([['spacing','compact','comfortable'], ['palette','ocean','plum'], ['intensity','rich','subtle'], ['font','system','mono'], ['fontSize','16','18']])) {
     assert.equal(root[key], initial);
     assert.equal(element(key).value, initial);
     change(element(key), value);
@@ -668,6 +668,19 @@ test('Appearance restores profile choices and saves changes immediately', async 
   }
   assert.equal(element('open-settings').getAttribute('aria-label'), 'Settings');
   assert.equal(element('open-settings').textContent.trim(), '⚙︎');
+});
+
+test('subtle intensity is restored and retained across palette changes', async t => {
+  const {element,change} = await openSidebar(t,{palette:'lagoon',intensity:'subtle'});
+  const root = document.documentElement.dataset;
+  assert.equal(root.palette,'lagoon');
+  for (const palette of ['forest','ocean','plum','lagoon','indigo','rose','ember','amber','slate']) {
+    change(element('palette'),palette);
+    assert.equal(root.palette,palette);
+    assert.equal(root.intensity,'subtle');
+  }
+  change(element('intensity'),'rich');
+  assert.equal(root.palette,'slate');
 });
 
 test('Settings open from the header and preserve the draft and effort', async t => {

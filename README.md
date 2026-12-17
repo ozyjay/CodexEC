@@ -12,7 +12,7 @@ You decide whether to apply the suggestion. You can always send with your curren
 
 ## Choose how to work
 
-Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appearance** using the gear icon to switch from Compact to Comfortable spacing or choose a palette (Forest, Ocean or Plum), font and font size. Each palette follows VS Code’s light or dark mode. High-contrast themes keep their VS Code colours. The Settings header shows the extension version and build number (UTC build time in `YYYYMMDDhhmmss` format).
+Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appearance** using the gear icon to switch from Compact to Comfortable spacing or choose a font and font size. Under **Colour palette**, choose Forest, Ocean, Plum, Lagoon, Indigo, Rose, Ember, Amber or Slate. Set **Colour intensity** to **Rich** (default) for coloured surfaces or **Subtle** for neutral backgrounds with softer accents. Each palette follows VS Code’s light or dark mode. High-contrast themes keep their VS Code colours. The Settings header shows the extension version and build number (UTC build time in `YYYYMMDDhhmmss` format).
 
 - **Guide** opens by default. Ask Cona questions, research the web, inspect authorised workspace files or plan a change with ChatGPT or Ollama.
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.

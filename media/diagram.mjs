@@ -1,17 +1,25 @@
 import { renderMermaidSVG } from 'beautiful-mermaid';
 
+// Mermaid images are isolated SVGs, so they cannot inherit the sidebar colours.
+const observed = new WeakSet();
+const redraw = new WeakMap();
+
+function watchAppearance(doc) {
+  if (observed.has(doc)) return;
+  const observer = new doc.defaultView.MutationObserver(() => {
+    for (const image of doc.querySelectorAll('.reply-diagram img')) redraw.get(image)?.();
+  });
+  observer.observe(doc.documentElement, {attributes:true,attributeFilter:['data-palette','data-intensity']});
+  observer.observe(doc.body, {attributes:true,attributeFilter:['class','data-vscode-theme-id']});
+  observed.add(doc);
+}
+
 export function showDiagram(code) {
   const source = code.textContent.trim();
   const type = /^(?:%%[^\n]*\s*)*(flowchart|graph|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|xychart(?:-beta)?)\b/i.exec(source)?.[1];
   if (!type || source.length > 12000 || source.split(/[;\n]/).length > 150) return;
 
   const doc = code.ownerDocument;
-  const dark = doc.body.matches('.vscode-dark, .vscode-high-contrast');
-  const colours = dark
-    ? { bg: '#0b211a', fg: '#e6f3eb', accent: '#92dba8', surface: '#15362a', border: '#64be83' }
-    : { bg: '#f4f9f5', fg: '#102e22', accent: '#165b39', surface: '#e1f1e6', border: '#438157' };
-  const svg = renderMermaidSVG(source, { ...colours, padding: 18, font: 'Arial' })
-    .replace(/@import url\([^)]+\);/g, '');
   // Keep generated markup isolated from the webview DOM.
   const image = doc.createElement('img');
   image.alt = type + ' diagram. Select Source for the text version.';
@@ -54,10 +62,21 @@ export function showDiagram(code) {
   });
   resize(1);
   image.onload = () => {
-    if (!pre.parentNode) return;
+    if (!pre.parentNode || pre.parentNode === figure) return;
     pre.replaceWith(figure);
     pre.hidden = true;
     figure.append(bar, viewport, pre);
   };
-  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  function paint() {
+    const style = doc.defaultView.getComputedStyle(doc.documentElement);
+    const colour = key => style.getPropertyValue('--' + key).trim() || undefined;
+    const svg = renderMermaidSVG(source, {
+      bg:colour('surface'), fg:colour('text'), accent:colour('accent'),
+      surface:colour('raised'), border:colour('accent'), padding:18, font:'Arial',
+    }).replace(/@import url\([^)]+\);/g, '');
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  paint();
+  redraw.set(image,paint);
+  watchAppearance(doc);
 }
