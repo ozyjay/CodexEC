@@ -475,7 +475,7 @@ class CodexSession {
 
   settleEntry(entry, status, error) {
     entry.status = status;
-    entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Chat before retrying.' : turnErrorMessage(error);
+    entry.error = status === 'unknown' ? 'Outcome unknown. Review the task in Guide before retrying.' : turnErrorMessage(error);
     for (const activity of entry.activities) {
       if (activity.status === 'inProgress') activity.status = status === 'interrupted' ? 'interrupted' : 'incomplete';
     }
@@ -522,6 +522,7 @@ class CodexSession {
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
+      workflow:active.task?.workflow, correction:active.task?.correction,
       start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,

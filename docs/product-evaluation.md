@@ -28,3 +28,10 @@ Run the same small edit, intermittent queue failure, ambiguous improvement and s
 An optional JSON array of local outcome records can be passed as the second benchmark argument. Each entry uses a fixture ID, a boolean `met`, and integer counts for `corrections`, `switches`, `repeatedContext` and `elapsedMs`. Include the condition, run number, critical omissions, regression results and measured usage when available. Omit conversation text. Keep evidence of task quality separate from assessment agreement.
 
 Check the 320–360 pixel sidebar by keyboard in light, dark and high-contrast themes. Exercise Escape, draft preservation, independent stops, approval prompts, loss of connection, reopening a workspace and repeated refreshes. Inspect outgoing context and test both return policies. Require zero unauthorised actions, duplicate submissions or duplicated summaries, no critical omissions or regressions, and reduced navigation or repetition before claiming a workflow improvement. Live provider quality, genuine approvals and these comparative workflow measures require separate evaluation.
+
+
+## Supervised automation comparison
+
+In separate copies of the same fixture, compare fixed Medium, fixed High and adaptive Guide review effort. Keep the Guide and Work models, approved task instructions, Work effort, research permissions and objective identical. Include a narrow copy change, a timing-dependent failure and an ambiguous objective. Repeat each condition at least three times. Rate the result against a held-out acceptance check and record regressions separately.
+
+Use **Usage and quality → Workflows** to include Work requests, automatic reviews and their checks once. Report total measured tokens divided by accepted objectives, wall time, corrections, failed or interrupted tasks, fallback frequency and acceptance rate. Report missing provider usage separately. Do not infer savings from the local rubric or simulated replies.

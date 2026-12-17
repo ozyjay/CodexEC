@@ -26,7 +26,6 @@ const assessmentMessages = {
 };
 const saved = /** @type {{mode?:string, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
-let automatic = saved.mode === 'auto';
 let correction;
 const post = message => vscode.postMessage(message);
 const {preferences, assessmentTriggers, checkSource, savePreference, restorePreferences} = createPreferences(saved, post);
@@ -120,7 +119,7 @@ const handover = new HandoverView({
       draftField.value = draft;
       composer.edit(draft);
     }
-    if (nextMode === (automatic ? 'auto' : composer.mode)) composer.scheduleAssessment();
+    if (nextMode === composer.mode) composer.scheduleAssessment();
     else switchMode(nextMode);
     persist();
     draftField.focus();
@@ -136,7 +135,7 @@ const composer = new Composer({
   assess: (context, signal) => {
     if (context.mode === 'chat' && changingChatModel) return;
     const previous = (context.mode === 'chat' ? chat : codex).entries?.findLast(e => e.status === 'completed');
-    return checks.assess({...context, automatic, correction:!!correction,
+    return checks.assess({...context, correction:!!correction,
       history:previous && !handover.attachment ? [{assistant:previous.reply}] : [], access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
       assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
   },
@@ -146,7 +145,7 @@ const composer = new Composer({
 const timeline = createConversation({composer, handover, research, draftField, persist,
   isPending:() => !!pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
-  timeline.renderConversation({chat, codex, legacyChatEntries, automatic});
+  timeline.renderConversation({chat, codex, legacyChatEntries});
 }
 
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
@@ -156,16 +155,20 @@ renderConversation();
 function render() {
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
+  const bring = byId('bring');
+  bring.hidden = !(isCodex ? chat : codex).entries.some(e => e.status === 'completed' && e.reply?.trim());
+  bring.textContent = 'Bring context from ' + (isCodex ? 'Guide' : 'Work');
+  bring.disabled = !!(chat.busy || codex.busy || pendingSubmission || handover.pending);
   const finish = byId('finish-guided');
   const taskId = isCodex && codex.entries?.findLast(entry => entry.taskId)?.taskId;
   const task = taskId && chat.tasks?.find(record => record.id === taskId && record.state === 'completed');
   finish.hidden = !task || codex.busy;
-  finish.disabled = chat.busy || !!pendingSubmission || !!handover.attachment;
+  finish.disabled = chat.busy || !!pendingSubmission || !!handover.pending;
   finish.onclick = () => vscode.postMessage({type:'task', action:'finish', id:taskId});
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
-  renderRoute({modeInputs, automatic, correction, composer, chat, codex});
+  renderRoute({modeInputs, correction, composer, chat, codex});
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -283,12 +286,12 @@ function checkedModelLabel() {
   const context = contextTurns === undefined || (!contextTurns && contextSource) ? '' : contextTurns === 0 ? ' · Draft only'
     : ' · ' + contextTurns + (contextTurns === 1 ? ' recent turn' : ' recent turns');
   return attribution + request + context +
-    (contextSource ? ' · Context from ' + (contextSource === 'chat' ? 'Chat' : 'Codex') : '');
+    (contextSource ? ' · Context from ' + (contextSource === 'chat' ? 'Guide' : 'Work') : '');
 }
 
 function persist() {
   vscode.setState({
-    mode: automatic ? 'auto' : composer.mode,
+    mode: composer.mode,
     draft: composer.draft,
     briefSettings: handover.preferences,
     conversations: { chat: legacyChatEntries },
@@ -453,7 +456,10 @@ window.addEventListener('message', ({ data }) => {
     if (!chatModelChanged) data.chatModel = assessment.chatModel;
     handover.setAccount(data);
     assessment = data;
-    if (chatModelChanged && composer.mode === 'chat') useMode('chat');
+    if (chatModelChanged) {
+      research.invalidate();
+      if (composer.mode === 'chat') useMode('chat');
+    }
     if (sourceChanged) {
       research.invalidate();
       const trigger = assessmentTriggers[checkSource(assessment)];
@@ -494,7 +500,7 @@ window.addEventListener('message', ({ data }) => {
     pendingSubmission = undefined;
     if (data.accepted) {
       correction = undefined;
-      if (submission.attachmentId && handover.attachment?.id === submission.attachmentId) {
+      if (submission.attachmentId && handover.pending?.id === submission.attachmentId) {
         handover.attachment = undefined;
         composer.scheduleAssessment();
       }
@@ -509,8 +515,6 @@ window.addEventListener('message', ({ data }) => {
 });
 
 function switchMode(nextMode) {
-  automatic = nextMode === 'auto';
-  if (automatic) nextMode = 'chat';
   correction = undefined;
   research.invalidate();
   useMode(nextMode);
@@ -520,38 +524,9 @@ function switchMode(nextMode) {
   renderConversation();
 }
 
-const modeChoice = byId('mode-choice');
-byId('cancel-switch').onclick = () => modeChoice.close();
-byId('continue').onclick = () => {
-  modeChoice.close();
-  handover.request('continue');
-};
-
+byId('bring').onclick = () => handover.request('bring');
 for (const input of modeInputs) {
-  input.addEventListener('change', () => {
-    if (!input.checked) return;
-    const session = composer.mode === 'chat' ? chat : codex;
-    if (!automatic && input.value !== 'auto' && !chat.busy && !codex.busy &&
-        !pendingSubmission && !handover.attachment && handover.hasUpdates(session.entries)) {
-      // Keep the current route selected until the user commits to a switch.
-      for (const current of modeInputs) {
-        if (current.value === composer.mode) {
-          current.checked = true;
-          current.focus();
-        }
-      }
-      byId('mode-title').textContent = 'Switch to ' + (input.value === 'chat' ? 'Chat' : 'Codex');
-      byId('switch-only').onclick = () => {
-        modeChoice.close();
-        switchMode(input.value);
-        input.focus();
-      };
-      modeChoice.showModal();
-      return;
-    }
-    handover.remove();
-    switchMode(input.value);
-  });
+  input.onchange = () => { if (input.checked) switchMode(input.value); };
 }
 
 draftField.addEventListener('input', () => {
@@ -583,7 +558,7 @@ chip.addEventListener('click', () => {
   else if (!chip.hidden) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && openAdvice && !modeChoice.open) {
+  if (event.key === 'Escape' && openAdvice && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     event.stopPropagation();
     closeAdvice(true);

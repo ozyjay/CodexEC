@@ -7,6 +7,8 @@ const unresolved = new Set(['dispatching', 'running', 'unknown']);
 const {summary} = require('./task-result.cjs');
 
 class TaskCoordinator {
+  /** @type {import('./workflow.cjs').WorkflowCoordinator | undefined} */
+  workflow;
   constructor(storage, handover, warn) {
     this.storage = storage;
     this.handover = handover;
@@ -60,8 +62,9 @@ class TaskCoordinator {
     const entry = this.chat.entries[index];
     if (!Number.isSafeInteger(index) || !entry?.proposal ||
         entry.status !== 'completed' || this.tasks.some(t => t.chat === this.handover.stores.chat.activeId && t.index === index))
-      throw Error('Choose an available Chat reply.');
+      throw Error('Choose an available Guide reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
+    if (this.handover.pending) throw Error('Remove the attached context first.');
     this.handover.review('chat', 'act', index);
   }
 
@@ -78,25 +81,26 @@ class TaskCoordinator {
     if (!this.chat.entries[index]?.proposal || this.tasks.some(t => t.chat === sourceId && t.index === index))
       throw Error('This proposal is no longer available.');
     if (!model || !this.codex.canUseWorkspace(cwd)) throw Error('Codex is unavailable.');
-    h.clear();
-    this.preview = {id:randomUUID(), index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
+    this.preview = {id:randomUUID(), token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
     h.post({type:'taskPreview', id:this.preview.id, attachment, model, cwd, destination:option.label, threadId:this.preview.threadId,
-      draft:this.chat.entries[index].reply});
+      token:message.token, selectionId:message.selectionId, draft:this.chat.entries[index].instructions ?? this.chat.entries[index].reply});
   }
 
   valid(p) {
-    return p && p === this.preview && p.access === this.chat.access && p.revision === this.handover.revision()
+    return p && p === this.preview && p.token === this.handover.preview?.token && p.access === this.chat.access && p.revision === this.handover.revision()
       && p.model === this.codex.model && p.cwd === this.codex.cwd && this.codex.canUseWorkspace(p.cwd)
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
-  async run({id, draft, effort, share = true, recommendation, applied, checkId}) {
+  /** @param {{id:string, draft:string, effort:string, automation?:object, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number}} request */
+  async run({id, draft, effort, automation, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
     if (typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
+    this.workflow?.validate(automation,share);
     this.preview = undefined;
+    this.handover.clear();
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
       links:this.handover.linkSnapshot(chat,codex), share, model:p.model.id, effort, destination:p.destination};
@@ -120,7 +124,11 @@ class TaskCoordinator {
         void this.save();
         this.chat.onChange();
       },
-      finish: (entry, turnId) => this.complete(record, entry, turnId),
+      finish: (entry, turnId) => {
+        this.complete(record, entry, turnId);
+        // The session saves the terminal turn and link after finish returns.
+        queueMicrotask(() => this.workflow?.finished(record));
+      },
     };
     if (store.activeId !== codex) {
       if (target) this.codex.restoreConversation(store.open(codex));
@@ -133,6 +141,9 @@ class TaskCoordinator {
       this.tasks.pop();
       throw Error('Codex is busy. Review the task again.');
     }
+    this.workflow?.accepted(record,automation);
+    if (automation) Object.assign(task,{workflow:this.workflow?.state.id,
+      correction:this.chat.entries[p.index].decision === 'correct' ? this.chat.entries[p.index].reviewTask : undefined});
     this.chat.onChange();
   }
 
@@ -145,7 +156,7 @@ class TaskCoordinator {
     if (record.state !== 'unknown') {
       try {
         record.summary = summary(entry);
-      } catch { this.warn('Task finished. Refresh its summary in Chat.'); }
+      } catch { this.warn('Task finished. Refresh its summary in Guide.'); }
     }
     void this.save();
     if (record.chat === this.handover.stores.chat.activeId) {
@@ -200,7 +211,7 @@ class TaskCoordinator {
       }
       if (message.action === 'review') return this.review(message.index);
       if (message.action === 'prepare') return this.prepare(message);
-      if (message.action === 'cancel') { this.preview = undefined; return; }
+      if (message.action === 'cancel') { if (h.preview?.inline) h.clear(); this.preview = undefined; return; }
       if (message.action === 'run') {
         await this.run(message);
         h.post?.({type:'taskAccepted'});

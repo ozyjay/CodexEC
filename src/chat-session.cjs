@@ -104,7 +104,7 @@ class ChatSession {
 
   get continuationId() {
     const entry = this.entries.at(-1);
-    if (!this.active && ['failed', 'interrupted'].includes(entry?.status) && entry.reply?.trim()) {
+    if (!this.active && !entry?.reviewTask && ['failed', 'interrupted'].includes(entry?.status) && entry.reply?.trim()) {
       return this.attempt;
     }
   }
@@ -133,19 +133,21 @@ class ChatSession {
     return this.start(this.entries.at(-1), effort, true);
   }
 
+  /** @param {any} entry @param {string} effort @param {boolean} continuing @param {any} options */
   start(entry, effort, continuing = false, options = {}) {
     const model = this.connection.chatModel;
     if (!model || this.active) return false;
     if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
 
+    const entryForReview = entry.reviewTask;
     const tasks = this.tasks?.() ?? [];
     const history = this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
       { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
-      ...tasks.filter(task => task.index === index && task.share !== false && task.summary)
+      ...tasks.filter(task => (!entryForReview || task.id !== entryForReview) && task.index === index && task.share !== false && task.summary)
         .map(task => ({role:'assistant',content:'Codex task result · ' + task.summary})),
     ]);
-    history.push({ role: 'user', content: turnText(entry) });
+    history.push({ role: 'user', content: options.reviewPrompt ?? turnText(entry) });
     if (continuing) {
       history.push({ role: 'assistant', content: entry.reply }, {
         role: 'user',
@@ -215,6 +217,7 @@ class ChatSession {
         if (research?.emptyOutput) this.log('Chat empty output', {attempt, types:research.emptyOutput});
         throw Object.assign(new Error('Empty response.'), {event:'response.empty'});
       }
+      options.parseReview?.(entry);
       entry.status = 'completed';
       this.historyRevision++;
     } catch (error) {
@@ -228,7 +231,7 @@ class ChatSession {
           entry.error = 'ChatGPT rejected a tool. Try turning off web search and sending again.';
         }
         if (!entry.ollama && reason === 'response' && details.status === 400 && details.param === 'tools') {
-          entry.error = 'ChatGPT rejected the research tools. Try another Chat model or use Codex to review workspace files.';
+          entry.error = 'ChatGPT rejected the research tools. Try another Guide model or use Codex to review workspace files.';
         }
         this.onFailure(reason, attempt, details);
       }
@@ -240,6 +243,7 @@ class ChatSession {
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});
       this.active = undefined;
       this.onSave({ entries: this.entries }, continuationRevision);
+      options.onReviewed?.();
       this.onChange();
     }
   }

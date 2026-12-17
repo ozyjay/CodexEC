@@ -210,7 +210,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   const checker = element('assessment-model');
   const replyModel = element('chat-model');
   assert.match(checker.labels[0].textContent, /Effort Check model/);
-  assert.match(replyModel.labels[0].textContent, /Chat reply model/);
+  assert.match(replyModel.labels[0].textContent, /Guide reply model/);
   assert.equal(replyModel.value, astra.id);
   assert.equal(checker.value, astra.id);
   assert.equal(element('assessment-source').textContent, 'Effort Check · GPT-6.3 Astra');
@@ -396,52 +396,21 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   assert.equal(picker.options[0].disabled, false);
 });
 
-test('mode choice keeps the current route and draft until confirmed and skips Guided', async t => {
+test('Guide and Work switch instantly and preserve the draft without transferring context', async t => {
   const { receive, messages, edit, element, astra } = await openSidebar(t);
   const entries = [{ status: 'completed', draft: 'Design', reply: 'A ledger' }];
   receive({ type: 'chatState', entries, busy: false });
   receive({ type: 'codexState', entries, model: astra, busy: false });
   edit('Keep this draft');
-  const pick = value => /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=' + value + ']'));
-  const dialog = element('mode-choice');
-  assert.equal(element('conversation').contains(element('continue')), false);
-  pick('auto').click();
-  assert.equal(dialog.open, false);
-  pick('codex').click();
-  assert.equal(dialog.open, false);
-  assert.equal(pick('codex').checked, true);
-  pick('chat').click();
-  assert.equal(dialog.open, true);
-  assert.equal(element('mode-title').textContent, 'Switch to Chat');
-  assert.equal(pick('codex').checked, true);
-  element('cancel-switch').click();
-  assert.equal(dialog.open, false);
-  assert.equal(document.activeElement, pick('codex'));
+  const modes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=mode]'));
+  assert.deepEqual(Array.from(modes, m => m.value), ['chat','codex']);
+  modes[1].click();
   assert.equal(element('send').getAttribute('aria-label'), 'Send to Codex');
-  pick('chat').click();
-  element('switch-only').click();
-  assert.equal(dialog.open, false);
-  assert.equal(pick('chat').checked, true);
+  assert.equal(element('bring').textContent, 'Bring context from Guide');
+  modes[0].click();
   assert.equal(element('draft').value, 'Keep this draft');
-  assert.equal(messages.some(m => m.action === 'continue' || m.action === 'attach'), false);
-});
-
-test('mode choice uses incoming updates at the active destination for a linked pair', async t => {
-  const { receive, element, astra } = await openSidebar(t);
-  const entries = [{ status: 'completed', draft: 'Design', reply: 'A ledger' }];
-  receive({ type: 'chatState', entries, busy: false });
-  receive({ type: 'codexState', entries, model: astra, busy: false });
-  receive({ type: 'handoverState', chat: { id: 'pair', updates: 1 }, codex: { id: 'pair', updates: 0 } });
-  const pick = value => /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=' + value + ']'));
-  pick('codex').click();
-  assert.equal(element('mode-choice').open, false);
-  assert.equal(pick('codex').checked, true);
-  pick('chat').click();
-  assert.equal(element('mode-choice').open, true);
-  element('switch-only').click();
-  receive({ type: 'handoverState', chat: { id: 'pair', updates: 1 }, codex: { id: 'other', updates: 0 } });
-  pick('codex').click();
-  assert.equal(element('mode-choice').open, true);
+  assert.equal(element('bring').textContent, 'Bring context from Work');
+  assert.ok(!messages.some(m => ['bring','continue','attach'].includes(m.action)));
 });
 
 test('handover preview, generation, editing, removal and switching invalidate stale checks', async t => {
@@ -453,11 +422,8 @@ test('handover preview, generation, editing, removal and switching invalidate st
   receive({ type: 'codexState', model: sol, entries: [], busy: false });
   edit('Implement it');
   /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
-  assert.equal(element('mode-choice').open, true);
-  assert.equal(element('mode-title').textContent, 'Switch to Codex');
-  element('continue').click();
-  assert.equal(element('mode-choice').open, false);
-  assert.equal(messages.at(-1).action, 'continue');
+  element('bring').click();
+  assert.equal(messages.at(-1).action, 'bring');
   const preview = {
     type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
     options: [{ label: 'Here', value: 'current', position: 1 }],
@@ -533,7 +499,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   } });
   await Promise.resolve();
   chip.click();
-  assert.match(element('effort-model-used').textContent, /Context from Chat/);
+  assert.match(element('effort-model-used').textContent, /Context from Guide/);
   element('remove-context').click();
   assert.equal(element('effort-details').hidden, true);
   assert.equal(element('attachment').hidden, true);
@@ -737,16 +703,16 @@ test('Settings open from the header and preserve the draft and effort', async t 
   assert.equal(element('reply-settings').hidden, true);
 });
 
-test('Guided keeps Chat routing during a check and leaves permissions unchanged',async t => {
+test('Guide keeps Chat routing during a check and leaves permissions unchanged',async t => {
   const {messages,receive,element,edit,state} = await openSidebar(t,{localTrigger:'manual'});
   receive({...state,enabled:false});
   receive({type:'chatState',entries:[],busy:false,access:{web:true,files:false},historyRevision:1});
-  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="auto"]')).click();
-  assert.equal(element('route-label').textContent, 'Sends to Chat · Web search · Suggests next steps');
+  /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="chat"]')).click();
+  assert.equal(element('route-label').textContent, 'Sends to ChatGPT · Web search · Suggests next steps');
   edit('Rename the Retry button to Try again in the failed-job dialog.');
   element('effort-check').click();
   await new Promise(setImmediate);
-  assert.equal(element('route-label').textContent, 'Sends to Chat · Web search · Codex task suggested');
+  assert.equal(element('route-label').textContent, 'Sends to ChatGPT · Web search · Codex task suggested');
   assert.ok(!messages.some(m => m.type === 'chatAccess' || m.type === 'codexSend'));
   receive({...state,enabled:true});
   element('effort-check').click();
@@ -799,7 +765,7 @@ test('editing during brief generation discards late content and fidelity leaves 
 test('Cona introduces both modes while keeping providers, effort and send destinations explicit', async t => {
   const {element, edit, receive, messages, astra} = await openSidebar(t);
   assert.equal(document.title, 'Conatus');
-  assert.equal(element('welcome-title').textContent, 'Chat with Cona');
+  assert.equal(element('welcome-title').textContent, 'Ask Cona');
   assert.equal(element('draft').placeholder, 'Ask Cona…');
   assert.equal(element('send').getAttribute('aria-label'), 'Send to ChatGPT');
   edit('Compare two options.');
@@ -818,7 +784,6 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
   assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · ChatGPT/);
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
-  element('switch-only').click();
   receive({type:'codexState',model:astra,entries,busy:false});
   assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · Codex/);
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');
@@ -860,7 +825,7 @@ test('Ollama routing keeps the draft and hides cloud-only controls', async t => 
   assert.deepEqual(messages.at(-1),{type:'chooseProvider',ollama:false});
 });
 
-test('Codex offers a reviewed return to Guided with follow-ups, draft and Chat effort intact', async t => {
+test('Codex offers a reviewed return to Guide with follow-ups, draft and Chat effort intact', async t => {
   const {messages, receive, edit, astra} = await openSidebar(t, {chat:'high', selection:'manual'}, {mode:'codex'});
   const entry = {draft:'Implement',reply:'Done',status:'completed'};
   const task = {id:'task',index:0,state:'completed',summary:'2 files',canShare:true};
@@ -877,13 +842,13 @@ test('Codex offers a reviewed return to Guided with follow-ups, draft and Chat e
   receive({type:'handoverPreview',guided:true,source:'codex',dest:'chat',token:'review',taskIndex:0,
     options:[{value:'current',label:'Current conversation',position:0}],
     items:[{index:0,text:'User\nImplement'},{index:1,text:'User\nVerify'}]});
-  assert.equal(element('handover-title').textContent,'Return to Guided');
+  assert.equal(element('handover-title').textContent,'Return to Guide');
   assert.equal(element('exchanges').querySelectorAll('input:checked').length,2);
   element('attach-context').click();
   assert.deepEqual(messages.at(-1).indices,[0,1]);
   receive({type:'handoverAttached',guided:true,mode:'chat',
     attachment:{id:'approved',source:'codex',format:'original',indices:[0,1],text:'Results'}});
-  assert.ok(document.querySelector('input[value="auto"][name="mode"]:checked'));
+  assert.ok(document.querySelector('input[value="chat"][name="mode"]:checked'));
   assert.equal(document.activeElement,element('draft'));
   assert.equal(element('draft').value,'What should we do next?');
   assert.equal(element('effort').value,'high');
@@ -892,4 +857,76 @@ test('Codex offers a reviewed return to Guided with follow-ups, draft and Chat e
   element('send').click();
   assert.equal(messages.at(-1).type,'chatSend');
   assert.equal(messages.at(-1).attachmentId,'approved');
+});
+
+for (const [savedMode, expected] of [['auto','chat'],['chat','chat'],['codex','codex']]) {
+  test('restores saved mode ' + savedMode + ' without rewriting history',async t => {
+    const {element,messages} = await openSidebar(t,{}, {mode:savedMode,draft:'Keep this'});
+    assert.ok(document.querySelector('[name=mode][value='+expected+']:checked'));
+    assert.equal(element('draft').value,'Keep this');
+    assert.ok(!messages.some(m => m.action === 'attach' || m.type.endsWith('Send')));
+  });
+}
+
+test('a conversational follow-up offers one review dialog with independent automation consent', async t => {
+  const {receive,messages,element,change,sol,astra,edit} = await openSidebar(t, {chat:'high'});
+  edit('My unsent question');
+  receive({type:'codexState',model:sol,entries:[],busy:false});
+  receive({type:'chatState',entries:[{draft:"okay what's next?",reply:'Extract history',proposal:true,status:'completed'}],
+    busy:false,access:{web:true,files:true}});
+  receive({type:'workflowState',version:4,env:{model:astra.id,checker:'rules',web:true,files:true}});
+  const review = /** @type {HTMLButtonElement} */ (document.querySelector('.research-result .review-task'));
+  assert.equal(review.closest('details'),null);
+  review.click();
+  assert.equal(messages.at(-1).action,'review');
+  receive({type:'handoverPreview',token:'sel',inline:true,index:0,instructions:'Extract history',
+    source:'chat',dest:'codex',items:[{index:0,text:"User\nokay what's next?"}],
+    options:[{label:'Linked',value:'linked',position:0},{label:'New',value:'new',position:0}]});
+  assert.equal(element('handover').open,false);
+  assert.ok(element('task').open);
+  assert.equal(element('task-draft').value,'Extract history');
+  assert.equal(messages.at(-1).action,'prepare');
+  const preview = {type:'taskPreview',token:'sel',selectionId:messages.at(-1).selectionId,id:'first',
+    draft:'Extract history',attachment:{id:'a',text:"User\nokay what's next?"},model:sol,cwd:'/repo',destination:'Linked'};
+  receive(preview);
+  change(element('task-effort'),'low');
+  element('task-draft').value='Extract and test history';
+  element('task-draft').dispatchEvent(new window.Event('input'));
+  change(element('destination'),'new');
+  const selectionId = messages.at(-1).selectionId;
+  receive(preview);
+  assert.equal(element('task-run').disabled,true);
+  receive({...preview,selectionId,id:'current',destination:'New'});
+  assert.equal(element('task-effort').value,'low');
+  assert.equal(element('task-draft').value,'Extract and test history');
+  assert.equal(element('automate').checked,false);
+  element('automate').click();
+  assert.equal(element('flow-goal').value,'');
+  assert.equal(element('task-run').disabled,true);
+  assert.equal(element('flow-adaptive').checked,false);
+  element('flow-goal').value='Improve maintainability';
+  element('flow-goal').dispatchEvent(new window.Event('input'));
+  element('task-share').click();
+  assert.equal(element('automate').disabled,true);
+  assert.equal(element('automate').checked,false);
+  element('task-share').click();
+  element('automate').click();
+  element('flow-adaptive').click();
+  assert.equal(element('flow-effort').value,'high');
+  assert.equal(element('draft').value,'My unsent question');
+  assert.ok(!messages.some(m => m.action === 'run'));
+  element('task-run').click();
+  assert.deepEqual(messages.at(-1),{type:'task',action:'run',id:'current',draft:'Extract and test history',effort:'low',
+    automation:{version:4,goal:'Improve maintainability',adaptive:true,effort:'high'}});
+});
+
+test('a pending attachment is visible only in its destination across instant switches',async t => {
+  const {receive,element,sol} = await openSidebar(t);
+  receive({type:'codexState',model:sol,entries:[],busy:false});
+  receive({type:'handoverAttached',mode:'codex',attachment:{source:'chat',text:'context',id:'a'}});
+  const modes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=mode]'));
+  modes[0].click();
+  assert.equal(element('attachment').hidden,true);
+  modes[1].click();
+  assert.equal(element('attachment').hidden,false);
 });

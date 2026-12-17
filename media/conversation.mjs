@@ -75,10 +75,11 @@ export function createConversation({composer, handover, research, draftField, pe
     starters.hidden = !!composer.draft.trim();
   }
 
-  function renderConversation({chat, codex, legacyChatEntries, automatic}) {
+  function renderConversation({chat, codex, legacyChatEntries}) {
     const isCodex = composer.mode === 'codex';
     const session = isCodex ? codex : chat;
     const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
+    const latestProposal = isCodex ? -1 : entries.findLastIndex(e => e.proposal && e.status === 'completed');
     const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
     const modeChanged = renderedMode !== composer.mode;
     const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
@@ -87,10 +88,10 @@ export function createConversation({composer, handover, research, draftField, pe
     if (modeChanged) {
       renderedMode = composer.mode;
       welcomeIcon.dataset.mode = renderedMode;
-      welcomeTitle.textContent = isCodex ? 'Work with Cona' : 'Chat with Cona';
+      welcomeTitle.textContent = isCodex ? 'Work with Cona' : 'Ask Cona';
       welcomeDescription.textContent = isCodex
         ? 'Ask about your codebase or describe a change for Codex to make.'
-        : 'Ask a question, explore an idea or work on a draft.';
+        : 'Discuss an idea, research a question or plan a change.';
       starters.replaceChildren();
       for (const [label, draft] of starterDrafts[renderedMode]) {
         const button = document.createElement('button');
@@ -117,16 +118,17 @@ export function createConversation({composer, handover, research, draftField, pe
       }
       handover.turn(item, entry, index - (isCodex ? 0 : legacyChatEntries.length));
       const draft = /** @type {HTMLElement} */ (item.querySelector('.turn-draft'));
-      if (draft.textContent !== entry.draft) draft.textContent = entry.draft;
+      const display = entry.reviewTask ? 'Automatic review · ' + entry.draft : entry.draft;
+      if (draft.textContent !== display) draft.textContent = display;
       item.dataset.status = entry.status ?? '';
       const phase = entry.status === 'completed' ? (entry.ollama ? 'Cona · Ollama · ' + entry.ollama : isCodex ? 'Cona · Codex' : 'Cona · ChatGPT')
         : turnPhases[entry.status] ?? 'Saved locally';
       const metadata = /** @type {HTMLElement} */ (item.querySelector('.turn-meta'));
-      const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort');
+      const label = phase + ' · ' + (effortLabels[entry.effort] ?? 'Default effort') + (entry.fallback ? ' · Fallback effort' : '');
       if (metadata.textContent !== label) metadata.textContent = label;
       renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
-      renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
-      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, automatic);
+      renderReply(item.querySelector('.turn-reply'), entry.reviewTask && entry.status === 'inProgress' ? 'Reviewing progress…' : entry.reply ?? '', entry.status === 'inProgress');
+      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, index === latestProposal);
       const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
       error.hidden = !entry.error;

@@ -37,18 +37,18 @@ export function createPreferences(saved, post) {
   return {preferences, assessmentTriggers, checkSource, savePreference, restorePreferences};
 }
 
-export function renderRoute({modeInputs, automatic, correction, composer, chat, codex}) {
+export function renderRoute({modeInputs, correction, composer, chat, codex}) {
   const isCodex = composer.mode === 'codex';
-  for (const input of modeInputs) input.checked = input.value === (automatic ? 'auto' : composer.mode);
+  for (const input of modeInputs) input.checked = input.value === composer.mode;
   byId('unlink-correction').hidden = !correction;
   const interaction = composer.advice?.interaction;
   const guidedLabel = { discuss: 'Discussion suggested', inspect: 'Research suggested', execute: 'Codex task suggested' };
   const access = chat.access;
   const parts = isCodex
     ? ['Sends to Codex', codex.cwd, codex.threadId || 'New thread']
-    : ['Sends to Chat', !access?.web && !access?.files && 'Web and files off', access?.web && 'Web search',
-      access?.files && 'Workspace files', automatic && (guidedLabel[interaction] ?? 'Suggests next steps')];
-  if (chat.ollama) parts.splice(1, 0, 'Ollama · ' + chat.ollama);
+    : [chat.ollama ? 'Sends to Ollama' : 'Sends to ChatGPT', !access?.web && !access?.files && 'Web and files off', access?.web && 'Web search',
+      access?.files && 'Workspace files', chat.root?.split(/[\\/]/).at(-1), (guidedLabel[interaction] ?? 'Suggests next steps')];
+  if (chat.ollama) parts.splice(1, 0, chat.ollama);
   const routeLabel = byId('route-label');
   const route = parts.filter(Boolean).join(' · ');
   if (routeLabel.textContent !== route) routeLabel.textContent = route;

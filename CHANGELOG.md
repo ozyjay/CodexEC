@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replaced Guided, Chat and Codex tabs with Guide and Work. Switch instantly and bring context across explicitly.
+- Combined task review, context and effort in one dialog, defaulting to the linked Work thread.
+- Added supervised Automate with optional adaptive Guide review effort, pause and resume controls, and workflow usage reporting. Each Work run requires approval.
+
 - Prefer stable standalone Codex installations and skip prereleases unless explicitly selected with `conatus.codexPath`.
 
 - Introduced Cona as the assistant’s nickname in the sidebar, Effort Check and Codex task review.

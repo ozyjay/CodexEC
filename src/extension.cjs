@@ -14,6 +14,7 @@ const apple = require('./apple-assessment.cjs');
 const {localChatModel, replyLocal} = require('./ollama-chat.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { Metrics } = require('./metrics.cjs');
+const { WorkflowCoordinator } = require('./workflow.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
@@ -53,7 +54,13 @@ function activate(context) {
   const localKey = 'ollama.workspaceModel';
   let local = context.workspaceState.get(localKey);
   let currentView;
-  const publish = () => currentView?.webview.postMessage(session.snapshot());
+  /** @type {WorkflowCoordinator | undefined} */
+  let workflow;
+  const syncWorkflow = () => queueMicrotask(() => workflow?.sync());
+  const publish = () => {
+    syncWorkflow();
+    return currentView?.webview.postMessage(session.snapshot());
+  };
   const session = new CodexSession({
     locate: probe => locateCodex(resolver, probe),
     modelPreference: context.globalState.get(codexModelKey, ''),
@@ -114,6 +121,7 @@ function activate(context) {
   });
   let localChecker;
   function publishAssessment() {
+    syncWorkflow();
     const state = assessment.snapshot();
     if (local) {
       Object.assign(state, {chatModel:local, ollama:local.tag, modelOptions:[], enabled:false,
@@ -142,7 +150,7 @@ function activate(context) {
       return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength);
     },
   };
-  const chat = new ChatSession(connection, () => currentView?.webview.postMessage(chat.snapshot()),
+  const chat = new ChatSession(connection, () => { syncWorkflow(); currentView?.webview.postMessage(chat.snapshot()); },
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
     (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details));
@@ -157,6 +165,13 @@ function activate(context) {
     data => { if (showingMetrics && currentView?.visible) void currentView.webview.postMessage(data); },
     () => void vscode.window.showWarningMessage('Could not update local metrics. Check retention or clear metrics again.'));
   chat.metrics = session.metrics = handover.metrics = metrics;
+  workflow = tasks.workflow = new WorkflowCoordinator({
+    storage:context.workspaceState, tasks,
+    checker:() => localChecker ?? (!local && assessment.assessmentEnabled ?
+      {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined),
+    publish:data => currentView?.webview.postMessage(data),
+    warn:message => void vscode.window.showWarningMessage(message),
+  });
   const expiry = setInterval(() => metrics.prune(), 3600000);
   context.subscriptions.push({dispose:() => clearInterval(expiry)});
   // A provider change and conversation writes can finish separately during shutdown.
@@ -176,8 +191,8 @@ function activate(context) {
       const choice = await vscode.window.showInformationMessage('Connect Conatus to ChatGPT?', {
         modal: true,
         detail: [
-          'Chat sends messages, completed Chat history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
-          'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI. A reviewed Codex task includes a summary in future Chat requests unless you opt out before running.',
+          'Guide sends messages, completed Guide history and attached context to OpenAI. Generating a brief with ChatGPT sends selected exchanges. These requests use your ChatGPT plan.',
+          'Web search starts on. Allowing workspace reads shares file excerpts with OpenAI. A reviewed Codex task includes a summary in future Guide requests unless you opt out before running.',
           'Optional ChatGPT Effort Check sends drafts, attached context and excerpts from up to four completed turns. Automatic checks send as you type, before Send.',
           'VS Code stores credentials and account details in local SecretStorage. Conversation text, attachments and command activity stay in workspace history until cleared. Use the Conatus view menu to sign out or clear history.',
         ].join('\n\n'),
@@ -195,7 +210,7 @@ function activate(context) {
     if (assessment.chatModel && !context.globalState.get('chatgpt.welcomed')) {
       await context.globalState.update('chatgpt.welcomed', true);
       const choice = await vscode.window.showInformationMessage('You’re using your ChatGPT plan', {
-        modal: true, detail: 'Chat, ChatGPT briefs and ChatGPT Effort Check use your plan. Manage usage in ChatGPT settings.',
+        modal: true, detail: 'Guide, ChatGPT briefs and ChatGPT Effort Check use your plan. Manage usage in ChatGPT settings.',
       }, 'Got it', 'Manage usage');
       if (choice === 'Manage usage') await manageUsage();
     }
@@ -206,6 +221,7 @@ function activate(context) {
   }
 
   function disconnect() {
+    workflow?.pause('Signed out. Review Guide settings.');
     cancelCurrentCheck?.('signed out');
     chat.stop();
     if (handover.generation?.provider === 'chatgpt') handover.generation.abort();
@@ -230,7 +246,7 @@ function activate(context) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
-      detail: 'This permanently removes local Chat and Codex conversations, links, metrics and attachments. Codex CLI threads are stored separately.',
+      detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Codex CLI threads are stored separately.',
     }, 'Clear history');
     if (choice !== 'Clear history') return;
     if (chat.active || session.active) {
@@ -238,6 +254,7 @@ function activate(context) {
     }
     cancelCurrentCheck?.('history cleared');
     try {
+      await workflow?.clear();
       await handover.clearHistory();
       await tasks.clear();
       await metrics.clear();
@@ -253,7 +270,7 @@ function activate(context) {
     const store = mode === 'chat' ? chatStore : codexStore;
     if (target.active) return;
     const items = historyItems(store.list(), store.activeId, !!local);
-    const name = mode === 'chat' ? 'Chat' : 'Codex';
+    const name = mode === 'chat' ? 'Guide' : 'Work';
     if (!items.length) {
       void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
       return;
@@ -325,7 +342,7 @@ function activate(context) {
           if (useOllama) {
             const names = await listLocalModels();
             if (!names.length) throw Error('No installed models.');
-            const tag = await vscode.window.showQuickPick(names, {title:'Ollama · Chat and Codex', placeHolder:'Choose a local model with tool support for workspace tasks'});
+            const tag = await vscode.window.showQuickPick(names, {title:'Ollama · Guide and Work', placeHolder:'Choose a local model with tool support for workspace tasks'});
             if (!tag) return;
             next = await localChatModel(tag, AbortSignal.timeout(5000));
           }
@@ -376,11 +393,14 @@ function activate(context) {
                 .then(undefined, () => log.warn('Could not save the composer preference.'));
             }
             break;
+          case 'workflow':
+            workflow?.handle(message);
+            break;
           case 'task':
             void tasks.handle(message);
             break;
           case 'handover':
-            if (!local || message.provider !== 'chatgpt') void handover.handle(message, assessment);
+            if (!local || message.provider !== 'chatgpt') void handover.handle(message, assessment).then(syncWorkflow);
             break;
           case 'openReference': {
             const root = chat.workspace?.();
@@ -406,10 +426,11 @@ function activate(context) {
             if (chat.setAccess(message)) {
               cancelAssessment('access changed');
               void context.workspaceState.update(accessKey(), {...chat.access, root:chat.chosenRoot}).then(
-                undefined, () => vscode.window.showWarningMessage('Could not save Chat permissions. Check them when reopening this workspace.'));
+                undefined, () => vscode.window.showWarningMessage('Could not save Guide permissions. Check them when reopening this workspace.'));
             } else chat.onChange();
             break;
           case 'chatSync':
+            if (workflow) { workflow.last = undefined; workflow.sync(); }
             if (context.workspaceState.get('clearedLegacyHistory')) {
               void webview.postMessage({ type: 'clearLegacyHistory' });
             }

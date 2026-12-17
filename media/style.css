@@ -632,14 +632,15 @@ select {
   color: var(--muted);
 }
 #linked { max-height: 25vh; overflow: auto; }
-#linked summary, #continue, #review-context { color: var(--accent); }
+#linked summary, #bring, #review-context { color: var(--accent); }
 #linked summary, .turn-context summary, #exchanges summary { cursor: pointer; }
 #finish-guided, #continue-reply { margin-top: 12px; align-self: flex-start; }
-#continue { background: var(--accent-surface); border-color: var(--accent-line); }
+#bring, .review-task { font-size: inherit; background: transparent; border: none; color: var(--accent); padding: 2px 0; }
+#bring { display: block; }
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
-#mode-choice, #settings, #task, #handover {
+#flow-dialog, #settings, #task, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;
   padding: 13px;
@@ -649,10 +650,7 @@ select {
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
-#mode-choice::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
-#mode-choice { margin: 48px auto auto; max-height: calc(100vh - 54px); width: min(330px, calc(100% - 12px)); }
-#mode-choice .settings-header { padding: 0; border: 0; }
-#mode-choice > button { width: 100%; margin-top: 8px; padding: 8px; white-space: normal; }
+#flow-dialog::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
 #settings { width: min(420px, calc(100% - 12px)); padding: 0; }
 #settings[open] { display: flex; flex-direction: column; }
 .settings-header {
@@ -780,3 +778,23 @@ select {
   & .settings-content > details { padding-block: 6px; }
   & .model-field { margin-top: 4px; }
 }
+
+#workflow {
+  margin: 6px var(--gutter) 0;
+  padding: 7px 9px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--accent-surface);
+  font-size: .94em;
+}
+.flow-row { display: flex; gap: 5px; align-items: center; }
+#flow-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-row button { font-size: inherit; padding: 2px 5px; }
+#flow-stage { color: var(--muted); overflow-wrap: anywhere; max-height: 14vh; overflow: auto; }
+#automation { border-block: 1px solid var(--line); padding-block: 9px; margin-block: 10px; }
+#flow-fields .model-field { grid-template-columns: minmax(0,1fr); margin-bottom: 8px; }
+#flow-fields p, #context-disclosure, #return-notice { color: var(--muted); font-size: .94em; }
+#flow-goal { resize: vertical; border: 1px solid var(--line); }
+#task .handover-actions { position: sticky; bottom: -13px; padding-block: 10px; background: var(--surface); justify-content: flex-end; }
+#task-selection p:empty { display: none; }
+#task-selection p { margin: 6px 0; }

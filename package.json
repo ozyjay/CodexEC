@@ -18,7 +18,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Codex mode requires a trusted local workspace."
+      "description": "Work mode requires a trusted local workspace."
     }
   },
   "main": "./dist/extension.cjs",

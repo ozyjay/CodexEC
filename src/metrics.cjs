@@ -92,10 +92,10 @@ class Metrics {
    * @param {{start?:number, checkId?:number, model?:string, provider?:string, effort?:string,
    *   recommendation?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
-   *   failures?:number, applied?:boolean, changes?:number}} data
+   *   workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
    */
   record(kind, {start, checkId, model, provider, effort, recommendation, status, usage = [], origin, turn, task,
-      correction, chars, commands, failures, applied, changes}) {
+      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
@@ -103,7 +103,8 @@ class Metrics {
       provider, status, effort:effort && efforts.has(effort) ? effort : undefined,
       recommendation:recommendation && efforts.has(recommendation) ? recommendation : undefined,
       applied:applied === true && effort === recommendation, turn, task, correction:!!correction};
-    row.workflow = (correction && this.rows.find(r => r.task === correction)?.workflow)
+    if (automatic) Object.assign(row,{automatic:true, fallback:!!fallback});
+    row.workflow = workflow ?? (correction && this.rows.find(r => r.task === correction)?.workflow)
       ?? (origin && this.rows.find(r => r.turn === origin)?.workflow)
       ?? origin ?? turn ?? row.id;
     for (const [name,value] of Object.entries({chars,commands,failures,changes})) if (count(value)) row[name] = value;
@@ -112,7 +113,10 @@ class Metrics {
     }
     if (row.checkId !== undefined && kind !== 'check') {
       const check = this.rows.findLast(r => r.session === this.session && r.kind === 'check' && r.checkId === row.checkId);
-      if (check) row.assessment = {provider:check.provider, elapsed:check.end-check.start};
+      if (check) {
+        check.workflow = row.workflow;
+        row.assessment = {provider:check.provider, elapsed:check.end-check.start};
+      }
     }
     this.rows.push(row);
     this.update();

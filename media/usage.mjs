@@ -67,13 +67,18 @@ export function usagePanel(post) {
         if (group.length < 2) continue;
         add('strong',new Date(group[0].start).toLocaleString('en-AU'));
         add('p',group.length + ' linked requests · ' + group.filter(r => r.correction).length + ' corrections');
-        add('p',summary(group) + ' · Acceptance ' + (group.at(-1).rating ?? 'unknown'));
+        const linkedChecks = checks.filter(r => r.workflow === group[0].workflow);
+        const work = group.filter(r => r.kind === 'codex');
+        add('p',group.filter(r => r.automatic).length + ' automatic reviews · ' +
+          group.filter(r => r.fallback).length + ' fallbacks · ' + linkedChecks.length + ' checks');
+        add('p',summary([...group,...linkedChecks]) + ' · Acceptance ' + countBy(work.map(r => r.rating)));
+        add('p','Work · ' + countBy(work.map(r => r.status)));
       }
     } else {
       for (const row of [...rows].reverse()) {
         if (report.value === 'tasks' && row.kind !== 'codex') continue;
         const item = add('details','');
-        add('summary',[row.kind,row.status,new Date(row.start).toLocaleString('en-AU')].filter(Boolean).join(' · '),item);
+        add('summary',[row.automatic ? (row.kind === 'check' ? 'Review check' : 'Automatic review') : row.kind,row.fallback && 'Fallback effort',row.status,new Date(row.start).toLocaleString('en-AU')].filter(Boolean).join(' · '),item);
         add('p',[row.provider,row.model,row.effort,row.recommendation && 'Suggested ' + row.recommendation].filter(Boolean).join(' · '),item);
         add('p',summary([row]) + (row.recovered ? ' · Time to disconnect only' : ''),item);
         if (row.assessment) add('p','Effort Check · ' + row.assessment.provider + ' · ' + duration(row.assessment.elapsed),item);

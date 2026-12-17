@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Metrics, difference, responseUsage} from '../src/metrics.cjs';
 import {totals} from '../media/usage.mjs';
-import {explain, assessDraft} from '../media/assessment.mjs';
+import {explain, assessDraft, assessReview} from '../media/assessment.mjs';
 import {compare, fixtures} from '../src/benchmark.cjs';
 import {validEvent} from '../src/codex-client.cjs';
 
@@ -101,4 +101,24 @@ test('storage failures leave measurement and conversation processing available',
   assert.ok(warnings > 0);
   assert.equal(metrics.rows.at(-1).assessment.provider,'rules');
   assert.equal(metrics.rows.at(-1).applied,true);
+});
+
+test('workflow reporting includes review overhead once and keeps task acceptance separate', () => {
+  const metrics = new Metrics({get:()=>undefined,update:async()=>{}},()=>{},assert.fail);
+  metrics.record('check',{checkId:3,usage:[{total:12}]});
+  metrics.record('codex',{workflow:'w',task:'task',checkId:3,usage:[{total:90}]});
+  metrics.record('check',{workflow:'w',automatic:true,checkId:4,status:'fallback',usage:[{total:6}]});
+  metrics.record('chat',{workflow:'w',automatic:true,checkId:4,fallback:true,usage:[{total:40}]});
+  const group = metrics.rows.filter(r => r.workflow === 'w');
+  assert.equal(totals(group).tokens,148);
+  assert.equal(group.filter(r => r.fallback).length,1);
+  assert.equal(group.filter(r => r.automatic).length,2);
+});
+
+test('automatic review effort follows the evidence, uncertainty and objective', () => {
+  const summary = 'Codex reported · Tests passed';
+  const check = (goal, instructions) => assessReview({goal,instructions,model,summary});
+  assert.equal(check('Correct the settings label','Rename the Retry button to Try again')?.effort,'low');
+  assert.equal(check('Find duplicate jobs','Investigate intermittent queue failures')?.effort,'high');
+  assert.ok(check('Improve it','Update the settings')?.question);
 });

@@ -627,3 +627,167 @@ test('restored task summaries distinguish shell writes and reported verification
   const {summary} = require('../src/task-result.cjs');
   assert.match(summary(completed('check','- **Tests:** 128 passed, 1 failed, 0 skipped')),/128 passed, 1 failed/);
 });
+
+const {WorkflowCoordinator} = require('../src/workflow.cjs');
+
+/** @param {Function} [check] */
+function automated(check = async () => ({advice:{effort:'high'}})) {
+  const f = proposal();
+  const chatModel = f.chat.connection.chatModel;
+  f.chat.connection.chatModel = {...chatModel,efforts:['low','high']};
+  const workflow = f.tasks.workflow = new WorkflowCoordinator({
+    storage:f.tasks.storage,tasks:f.tasks,publish:() => {},warn:assert.fail,
+    checker:() => ({model:'reviewer',provider:'local',assess:check}),
+  });
+  workflow.sync();
+  const config = {version:workflow.version,goal:'Implement the tracker',adaptive:true,effort:'low'};
+  const reviews = [];
+  f.chat.connection.reply = async (model, history, effort, signal, delta, research) => {
+    reviews.push({history,effort,access:research.access});
+    return JSON.stringify({decision:'propose',review:'Storage is ready.',instructions:'Add a list view.'});
+  };
+  return {...f, workflow, reviews, config, run:() => f.tasks.run({...f.request,automation:config})};
+}
+
+test('automated Guide review assesses the result once and waits for the next approved Work task',async () => {
+  const f = automated();
+  assert.equal(f.tasks.preview?.attachment.text,'User\nChoose storage');
+  await f.run();
+  await finish();
+  assert.equal(f.workflow.state.stage,'approval');
+  assert.equal(f.reviews.length,1);
+  const review = f.reviews[0];
+  assert.equal(review.effort,'high');
+  assert.deepEqual(review.access,f.chat.access);
+  assert.equal(review.history.filter(m => m.content.includes('Codex task result ·')).length,1);
+  assert.equal(f.chat.entries.at(-1).instructions,'Add a list view.');
+  await f.tasks.handle({action:'refresh',id:f.request.id});
+  f.workflow.sync();
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.calls.length,1);
+  f.tasks.review(3);
+  const preview = f.messages.at(-1);
+  assert.equal(preview.options[0].value,'current');
+  assert.equal(preview.instructions,'Add a list view.');
+  assert.equal(f.calls.length,1);
+  f.tasks.prepare({token:preview.token,destination:'current',indices:[3],format:'original'});
+  f.chat.connection.reply = async () => '{"decision":"complete","review":"Tracker complete.","instructions":""}';
+  await f.tasks.run({id:f.tasks.preview.id,draft:'Add a list view.',effort:'low',automation:f.config});
+  await finish();
+  assert.equal(f.workflow.state.count,2);
+  assert.equal(f.workflow.state.stage,'complete');
+  assert.equal(f.chat.entries.at(-1).proposal,false);
+  assert.equal(f.calls.length,2);
+});
+
+test('review falls back to the confirmed effort, stale permission and private task requests are rejected',async () => {
+  const f = automated(async () => ({advice:{effort:'unsupported'}}));
+  await assert.rejects(f.tasks.run({...f.request,share:false,automation:f.config}));
+  assert.equal(f.calls.length,0);
+  await f.run();
+  await finish();
+  assert.equal(f.reviews[0].effort,'low');
+  assert.equal(f.chat.entries.at(-1).fallback,true);
+  f.chat.access = {...f.chat.access, web:false};
+  f.workflow.sync();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.throws(() => f.workflow.validate(f.config,true));
+});
+
+test('clarification pauses before review and restart never authorises replay',async () => {
+  const f = automated(async () => ({advice:{question:'Which storage format?'}}));
+  await f.run();
+  await finish();
+  assert.equal(f.workflow.state.reason,'Which storage format?');
+  assert.equal(f.reviews.length,0);
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:() => null,publish:() => {},warn:assert.fail});
+  restored.sync();
+  assert.equal(restored.state.stage,'paused');
+  assert.equal(f.calls.length,1);
+});
+
+test('pause invalidates an outstanding adaptive check even if its provider responds late',async () => {
+  /** @type {((value:object)=>void)|undefined} */
+  let release;
+  const f = automated(() => new Promise(done => {release=done;}));
+  await f.run();
+  await finish();
+  f.workflow.pause();
+  assert.ok(release);
+  release({advice:{effort:'high'}});
+  await finish();
+  assert.equal(f.reviews.length,0);
+  assert.equal(f.workflow.state.stage,'paused');
+});
+
+test('invalid automatic review stays visible without authorising a proposal',async () => {
+  const f = automated();
+  f.config.adaptive = false;
+  f.chat.connection.reply = async () => 'Incomplete evidence';
+  await f.run();
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.chat.entries.at(-1).reply,'Incomplete evidence');
+  assert.ok(!f.chat.entries.at(-1).proposal);
+  assert.equal(f.calls.length,1);
+});
+
+test('pausing during Work leaves the task running and resume reviews it exactly once',async () => {
+  const f = automated();
+  await f.run();
+  const id = f.workflow.state.id;
+  f.workflow.handle({action:'pause',id});
+  await finish();
+  assert.equal(f.tasks.visible()[0].state,'completed');
+  assert.equal(f.workflow.state.count,1);
+  assert.equal(f.reviews.length,0);
+  f.workflow.handle({action:'resume',id,config:f.config});
+  await finish();
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.workflow.state.stage,'approval');
+  f.workflow.handle({action:'pause',id});
+  f.workflow.handle({action:'resume',id,config:f.config});
+  await finish();
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.calls.length,1);
+});
+
+test('a failed review can be retried without repeating execution and a blocker pauses it',async () => {
+  const f = automated();
+  f.chat.connection.reply = async () => { throw Error('offline'); };
+  await f.run();
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.chat.entries.at(-1).status,'failed');
+  f.chat.connection.reply = async () => '{"decision":"blocked","review":"Which checks are required?","instructions":""}';
+  f.workflow.handle({action:'resume',id:f.workflow.state.id,config:f.config});
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.chat.entries.at(-1).decision,'blocked');
+  assert.equal(f.calls.length,1);
+});
+
+test('a corrected proposal never runs automatically, including after a restart',async () => {
+  const f = automated();
+  f.chat.connection.reply = async () => '{"decision":"correct","review":"Coverage missing","instructions":"Add tests."}';
+  await f.run();
+  await finish();
+  assert.equal(f.chat.entries.at(-1).decision,'correct');
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:() => null,publish:() => {},warn:assert.fail});
+  restored.sync();
+  assert.equal(restored.state.stage,'paused');
+  restored.handle({action:'resume',id:restored.state.id,config:{...f.config,version:restored.version}});
+  await finish();
+  assert.equal(restored.state.stage,'approval');
+  assert.equal(f.chat.entries.length,4);
+  assert.equal(f.calls.length,1);
+});
+
+test('context can be brought into an unlinked destination without sending', () => {
+  const f = fixture();
+  const selection = f.select('codex','bring');
+  assert.deepEqual(selection.indices,[0,2]);
+  f.service.attach(selection);
+  assert.equal(f.service.pending.source,'chat');
+  assert.equal(f.calls.length,0);
+});

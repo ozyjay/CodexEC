@@ -14,27 +14,26 @@ You decide whether to apply the suggestion. You can always send with your curren
 
 Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appearance** using the gear icon to switch from Compact to Comfortable spacing or choose a palette (Forest, Ocean or Plum), font and font size. Each palette follows VS Code’s light or dark mode. High-contrast themes keep their VS Code colours. The Settings header shows the extension version and build number (UTC build time in `YYYYMMDDhhmmss` format).
 
-- **Chat** starts a conversation with your chosen Chat provider. New sidebars open here.
-- **Guided** sends your message to your chosen Chat provider. Cona can suggest continuing the discussion, doing research or preparing a Codex task for you to review. You control access to the web and workspace files.
-- **Codex** sends a task directly to the workspace and thread shown in the sidebar.
+- **Guide** opens by default. Ask Cona questions, research the web, inspect authorised workspace files or plan a change with ChatGPT or Ollama.
+- **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 
 ## Get started
 
 **Moving from ThinkDial or CodexEC?** VS Code treats Conatus as a separate extension. Your local conversations and preferences stay with the original extension. Sign in again in Conatus and set `conatus.codexPath` if you use a custom CLI path.
 
 1. Install **Conatus** (`crunchycodes.conatus`) in desktop VS Code. For a downloaded VSIX, [choose a build](#preview-and-diagnostic-builds) and run **Extensions: Install from VSIX…**.
-2. Select the **Conatus** icon (a three-part wing) in the Activity Bar. For **Codex**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Chat**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
+2. Select the **Conatus** icon (a three-part wing) in the Activity Bar. For **Work**, open one trusted local folder and choose **Sign in to Codex** if prompted. Conatus reuses an existing Codex sign-in. For **Guide**, choose **Continue with ChatGPT** and review the [privacy notice](PRIVACY.md).
 3. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open the suggestion beside your draft to see Cona’s reasoning. For example, if you see **Suggest High**, choose **Use High** to apply it or press Escape to keep your current setting.
 4. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/effort-check-light.png">
-  <img src="docs/effort-check.png" width="360" alt="In Guided mode, Cona suggests High effort because the queue failure may depend on timing or state across several steps.">
+  <img src="docs/effort-check.png" width="360" alt="In Guide mode, Cona suggests High effort because the queue failure may depend on timing or state across several steps.">
 </picture>
 
-## Reviewing Codex tasks in Chat
+## Reviewing Codex tasks in Guide
 
-The Chat timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Chat** to keep the result Codex only. **Share additional context** opens the specific completed exchange for review. **Link next correction** marks your next Chat request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
+The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposal without losing your draft, or restore it later. Before launch, clear **Include the result summary in Guide** to keep the result Codex only. **Review Work results** opens the specific completed exchange for review. **Link next correction** marks your next Guide request as a correction to the task. Effort Check can suggest a higher supported level for that correction. Remove the link above the draft to discard the hint.
 
 In **Settings**, open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
 
@@ -46,15 +45,15 @@ Use the **preview** for everyday testing. Choose a **diagnostic build** when inv
 | --- | --- | --- |
 | Portable preview | `conatus-<version>.vsix` | Install on desktop VS Code for Windows, Linux or macOS. |
 | Apple silicon preview | `conatus-darwin-arm64-<version>.vsix` | Use the bundled Apple Foundation Models helper on compatible Macs. |
-| Apple silicon diagnostics | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging for Chat access and research tools. |
+| Apple silicon diagnostics | `conatus-diagnostics.vsix` | Reproduce an issue with extra logging for Guide access and research tools. |
 
 All packages use the same extension ID and appear as pre-releases in VS Code. Installing one can replace another with the same version. Keep the preview VSIX so you can switch back.
 
-After switching builds, run **Developer: Reload Window** from the Command Palette and reopen Conatus. To verify that Chat diagnostics are active, open **View → Output**, select **Conatus** and change **Chat access**. Look for a new **Chat access selected** entry before reproducing the issue. To return to the preview, reinstall its VSIX and reload the window again.
+After switching builds, run **Developer: Reload Window** from the Command Palette and reopen Conatus. To verify that Guide diagnostics are active, open **View → Output**, select **Conatus** and change **Guide**. Look for a new **Chat access selected** entry before reproducing the issue. To return to the preview, reinstall its VSIX and reload the window again.
 
 ## Preview compatibility
 
-The portable preview targets desktop VS Code 1.90 or later on Windows, Linux and macOS. We tested the sidebar and model discovery on Apple silicon in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. The Windows, Linux and Intel Mac desktop flows still need live validation. Codex mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Chat is available independently of workspace trust.
+The portable preview targets desktop VS Code 1.90 or later on Windows, Linux and macOS. We tested the sidebar and model discovery on Apple silicon in VS Code 1.90.0 and 1.150.0 with Codex CLI 0.137.0. The Windows, Linux and Intel Mac desktop flows still need live validation. Work mode requires one local folder. Remote windows, multi-root workspaces and Restricted Mode cannot start the agent. Guide is available independently of workspace trust.
 
 Conatus handles command and file approvals, turn-scoped permissions, tool questions and MCP forms or HTTPS requests tied to the active turn. Press Escape to cancel a prompt. Review the entire request before approving. Model availability depends on your CLI, provider and account.
 
@@ -68,10 +67,10 @@ Checks start on demand. **Automatically** checks drafts after a pause and saves 
 
 ### Ollama
 
-Start Ollama on this computer. In **Settings → Chat and Codex provider**, choose **Use Ollama** and select an installed model. Conatus remembers this choice per workspace. Switching providers starts fresh conversations. Switch back to reopen earlier history.
+Start Ollama on this computer. In **Settings → Guide and Work provider**, choose **Use Ollama** and select an installed model. Conatus remembers this choice per workspace. Switching providers starts fresh conversations. Switch back to reopen earlier history.
 
-- **Chat and Guided** stream replies from Ollama. Web search stays off. Allow reads in a trusted folder to let a tool-capable model search files and read excerpts.
-- **Codex** uses the same model through the Codex CLI. Use a model with tool support and an Ollama server supporting the Responses API. Open one trusted local folder. The usual Codex approval and sandbox settings apply. Commands and connected tools may use the network.
+- **Guide** streams replies from Ollama. Web search stays off. Allow reads in a trusted folder to let a tool-capable model search files and read excerpts.
+- **Work** uses the same model through the Codex CLI. Use a model with tool support and an Ollama server supporting the Responses API. Open one trusted local folder. The usual Codex approval and sandbox settings apply. Commands and connected tools may use the network.
 - Local inference needs no ChatGPT sign-in. Conatus stops on local errors without retrying through OpenAI. Effort Check uses local rules unless you select a local checker. Brief generation has a separate local model picker.
 
 #### Optional Ollama draft checks
@@ -80,7 +79,7 @@ Start Ollama on this computer. In **Settings → Chat and Codex provider**, choo
 2. In **Settings**, expand **Effort Check**, select **Choose Ollama model…** and pick an installed model. If ChatGPT checks are active, choose **Use local rules** first.
 3. Write a draft and select **Check draft**. Ollama starts **On demand**. Choose **Automatically** to check after typing pauses. Conatus remembers this timing separately. Use **Choose Ollama model…** to switch models or **Use local rules** to stop model checks.
 
-The local model assesses drafts in both modes. The checker is independent of the model selected for Chat and Codex. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
+The local model assesses drafts in both modes. The checker is independent of the model selected for Guide and Work. A first check may take longer while the model loads. If a check fails, you can retry, switch models or send with your selected effort.
 
 ### Rules and ChatGPT
 
@@ -90,47 +89,53 @@ Use the **…** menu on the Conatus view or search the Command Palette for **Con
 
 Conatus automatically selects stable releases only. It checks standalone installations first, then the CLI from the official Codex extension. It starts its own App Server process with that executable. An explicit `conatus.codexPath` overrides discovery and allows prereleases. Apple silicon Macs can also use the verified local runtime cache.
 
-If no compatible CLI is available on an Apple silicon Mac, choose **Download Codex** to install a verified copy of Codex 0.137.0 from npm (about 83 MiB). The cache is shared across workspaces and extension updates for the same runtime version. Cancel to keep using Chat independently. Choose **Retry connection** to try again.
+If no compatible CLI is available on an Apple silicon Mac, choose **Download Codex** to install a verified copy of Codex 0.137.0 from npm (about 83 MiB). The cache is shared across workspaces and extension updates for the same runtime version. Cancel to keep using Guide independently. Choose **Retry connection** to try again.
 
  **Conatus: Show Codex Diagnostics** lists the selected runtime, startup failures and discovered MCP tools. Set **Conatus: Codex Path** to choose an executable explicitly. Different CLI versions can list different models. Before sending with a fallback, Conatus checks the catalogue again. If the account rejects a model, Conatus removes it for this connection. Review the new selection and retry explicitly. Conatus reads the task model and available effort levels from the App Server and uses the workspace's Codex permissions and approval settings.
 
-In Codex mode, open **Settings** and use **Codex task model** to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Chat and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
+In Work mode, open **Settings** and use **Codex task model** to switch models between tasks. **Automatic** follows your Codex CLI configuration. Conatus remembers an explicit choice across workspaces independently of the Guide and Effort Check models. Switching keeps your draft and conversation, updates the available thinking efforts and clears earlier advice.
 
-For cloud **Chat**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Chat exchanges and the context attached to them.
+For cloud **Guide**, connect your ChatGPT account to send messages and receive streamed replies. Conatus reuses the ChatGPT connection already saved for Effort Check. Follow-ups include completed Guide exchanges and the context attached to them.
 
-### Choose Chat access
+### Choose Guide access
 
-Open **Settings** to change Chat access, the Chat reply model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
+Open **Settings** to change Guide access, the Guide reply model or response length. Choose **Concise**, **Balanced** (default) or **Detailed**. Conatus remembers your preference. You can still ask for a different length in a message. Thinking effort stays independent.
 
-With ChatGPT, web search starts on. In a trusted local folder, choose **Allow reads** or **Keep off**. Conatus remembers these choices per workspace across conversations. Change either permission in Settings. In Chat or Guided, ask “What time is it on this computer?” to use the local clock. The lookup is available even with both permissions off and sends the reading and time zone to ChatGPT for the reply.
+With ChatGPT, web search starts on. In a trusted local folder, choose **Allow reads** or **Keep off**. Conatus remembers these choices per workspace across conversations. Change either permission in Settings. In Guide, ask “What time is it on this computer?” to use the local clock. The lookup is available even with both permissions off and sends the reading and time zone to ChatGPT for the reply.
 
-With web search enabled, Chat can make one separate web lookup per reply using a model-generated query. Search depends on the account and model. Files require one trusted local folder. Chat can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
+With web search enabled, Guide can make one separate web lookup per reply using a model-generated query. Search depends on the account and model. Files require one trusted local folder. Guide can list directories, search text and share excerpts with ChatGPT. Expand **Research** under a reply to see sources. **Continue** resumes prose without calling tools.
 
 To troubleshoot research, open **View → Output** and select **Conatus**. Check **Chat access reset** for restored permissions. **Chat reply started** shows the effective permissions and available tools. Match the `attempt` number to **Chat research tool** and **Chat reply finished**. An empty `tools` list means the request had no tools. A completed reply with `workspace` available and `toolCalls: 0` means the model answered without using tools.
 
-For a workspace change, expand **Codex task** if needed and connect to Codex. Choose **Review Codex task**, select the context and destination, then review the folder, model, instructions and effort. A new conversation is preferred. Confirm any link replacement. **Run in Codex** starts the task under Codex permissions, independently of the Chat file and web settings.
+Choose **Review task →** under a Guide reply. Connect to Codex if prompted. The review opens with editable instructions, the linked Work thread if available (otherwise a new one), the workspace, model and effort. Expand **Customise what to share** to include other exchanges or a brief. The default context includes the originating request. The proposal appears once in the instructions. Confirm any link replacement and choose **Run in Codex**.
 
-Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card labels the summary **Included in Chat** or **Codex only**. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.
+Keep chatting while Work runs. **Stop task** interrupts Codex independently. **Open in Work** opens the thread. For an unknown outcome, use **Refresh result** and inspect the thread. **Review Work results** on a Guide card or **Finish and return to Guide** in Work lets you select additional exchanges. **Attach and continue** leaves the draft editable until you send it.
 
-When the task finishes, choose **Finish and return to Guided** below the Codex replies or on the Guided task card. Review the task summary and completed follow-ups in that thread. Deselect anything you want to leave out, then choose **Attach and continue**. Your draft stays editable in the original Guided conversation. Choose **Send** when ready. To continue with just the included summary, select **Guided** directly.
+### Automate the next review
 
-### Effort Check
+In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
+
+After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Every Work run needs your approval.** You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
+
+**Let Effort Check choose Guide review effort** is a separate opt-in. It uses your current checker for each automatic review, even if ordinary draft checks are on demand. The effort you confirm is the fallback. Clarification pauses the workflow. Neither selection changes your next draft. Guide reviews and remote checks can consume plan usage.
+
+## Effort Check
 
 To get model-based suggestions in either mode, open **Settings**, expand **Effort Check**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.
 
-Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Chat has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
+Applying a suggestion changes the effort for that draft. Choose **Manual** and select an effort directly to remember it across windows in the same VS Code profile. Guide has its own preference and Codex remembers one per task model. If a model cannot use the saved effort, it uses its default. The selector setting and check timing also follow your profile. Each new window starts with local checks.
 
-Expand the activity summary under a Codex task to follow commands and affected files. Chat and Codex conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Chat includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Chat preview entries are displayed as saved locally.
+Expand the activity summary under a Codex task to follow commands and affected files. Guide and Work conversations are saved locally in the workspace. Use **Conversation history** to reopen one in the active mode. **New conversation** starts a fresh conversation and leaves the previous one in history. A reopened Guide includes its completed turns in follow-ups, and a reopened Codex conversation resumes the saved Codex thread. Earlier Guide preview entries are displayed as saved locally.
 
-## Continue a partial Chat reply
+## Continue a partial Guide reply
 
-If the latest Chat reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Chat model and selected effort. Conatus appends the result to the same reply and keeps your next draft intact.
+If the latest Guide reply stops partway through, choose **Continue** below it. ChatGPT receives the original message, its attached context, completed history and the partial reply. The new request uses the current Guide model and selected effort. Conatus appends the result to the same reply and keeps your next draft intact.
 
-Active replies can run beyond two minutes. Chat stops waiting after two minutes without a stream update. You can also choose **Stop** and continue later, before sending another message.
+Active replies can run beyond two minutes. Guide stops waiting after two minutes without a stream update. You can also choose **Stop** and continue later, before sending another message.
 
 ## Continue a conversation in the other mode
 
-The **Guided | Chat | Codex** switch keeps the two histories independent. When switching between Chat and Codex with new completed exchanges, choose **Continue with this conversation…** to review what to share, or **Switch without sharing** to open the other conversation directly. Escape cancels the switch. Switching to or from Guided skips this prompt.
+Switch between **Guide** and **Work** immediately. To transfer completed exchanges, choose **Bring context from Guide** or **Bring context from Work** in the destination.
 
 1. Review the destination and the number of exchanges to share. **Original messages** is the default, with up to eight recent new exchanges selected.
 2. Open **Customise what to share** to review or change the selected exchanges, see the character and estimated token counts, or choose an **Editable brief** or **Structured brief**. Large selections show a warning in the main popup. Implementation, investigation and review templates can cite numbered exchanges. You can write a brief or generate one using **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Local providers generate briefs on your device and work without ChatGPT sign-in. Choose a model and thinking effort where available. The optional fidelity check sends the selection and edited brief to the chosen provider for comparison. Review the brief before continuing. You can edit past the 6,000-character target.
@@ -139,7 +144,7 @@ The **Guided | Chat | Codex** switch keeps the two histories independent. When s
 
 Use the **Linked to** menu to review incoming updates, share changes, open the linked conversation, inspect shared context or unlink. Sharing updates always requires your action. Each conversation has one counterpart. Unlinking stops tracking updates and preserves previously sent messages and context.
 
-Unsent context is temporary. Switching modes independently or starting another conversation drops the pending attachment. If a turn fails or stops, choose **Review and retry with context** on that turn.
+Unsent context is temporary. A pending attachment stays with its destination when switching modes. Changing the conversation can invalidate it. If a turn fails or stops, choose **Review and retry with context** on that turn.
 
 ## Support
 

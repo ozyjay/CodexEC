@@ -11,8 +11,8 @@ function localWorkspace() {
 
 async function locateCodex(resolver, probe) {
   const cwd = localWorkspace();
-  if (!cwd) throw new Error('Open one local folder to use Codex mode.');
-  if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Codex mode.');
+  if (!cwd) throw new Error('Open one local folder to use Work mode.');
+  if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace in VS Code to use Work mode.');
   const configured = vscode.workspace.getConfiguration('conatus').get('codexPath');
   return resolver.resolve(cwd, configured, vscode.extensions.getExtension('openai.chatgpt')?.extensionPath, probe);
 }
@@ -23,7 +23,7 @@ async function offerRuntime(root, cwd, lifetime) {
   if (!available()) return false;
   const answer = await vscode.window.showInformationMessage('No compatible stable Codex CLI was found.', {
     modal:true,
-    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install a stable standalone CLI. Chat works without Codex.',
+    detail:'Conatus can download Codex ' + managed.version + ' for Apple silicon from registry.npmjs.org (83 MiB). It will verify and reuse the runtime across updates. You can also install a stable standalone CLI. Guide works without Codex.',
   }, 'Download Codex');
   if (answer !== 'Download Codex' || !available()) return false;
   return vscode.window.withProgress({location:vscode.ProgressLocation.Notification,

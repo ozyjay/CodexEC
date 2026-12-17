@@ -291,7 +291,7 @@ export function assessDraft({ draft, mode, model, access, history, automatic }) 
     if (task && 'question' in task) return task;
     if (task) result = advice(task.effort,task.purpose,
       interactionFor(prompt) === 'execute' ? 'Prepare a proposal for review before execution.' :
-        'Explain the approach within the current Chat permissions.', task.reason);
+        'Explain the approach within the current Guide permissions.', task.reason);
   }
   return result && model.efforts.includes(result.effort) ? result : null;
 }
@@ -320,4 +320,33 @@ export function explain(advice, {draft, model, correction}) {
     factors.push('You linked this correction to an unsuccessful result. Recheck the earlier approach and verify the fix.');
   }
   return {...advice, interaction:advice.interaction ?? interactionFor(draft), factors, effort};
+}
+
+/**
+ * The reviewer checks the evidence and decides what remains. Recognise bounded
+ * verification separately from the reasoning needed to implement a change.
+ * @param {{goal:string, instructions:string, summary:string, model:{efforts:string[]},
+ *   access?:{web?:boolean,files?:boolean}}} input
+ * @returns {Advice | null}
+ */
+export function assessReview({goal, instructions, summary, model, access}) {
+  const scope = goal + ' ' + instructions;
+  const objective = assessChat(goal.trim());
+  if (objective?.question) return objective;
+  const review = assessDraft({mode:'chat', draft:'Review ' + scope, model, access});
+  if (review?.question || review?.effort === 'high') return review;
+  if (intermittent.test(scope) || /\b(?:concurrency|serialisation|synchronisation|race condition)\b/i.test(scope)) {
+    return model.efforts.includes('high') ? advice('high', 'Check behaviour across timing and state changes.',
+      'Compare the evidence with the failure conditions and identify missing verification.',
+      'One successful run cannot establish that a timing issue is resolved.') : null;
+  }
+  const task = assessCodex(instructions.trim());
+  if (task?.effort === 'low' && model.efforts.includes('low') &&
+      /Codex reported · (?:Tests passed|(?:TypeScript checks passed, )?\d+ (?:tests )?passed)/.test(summary) &&
+      !summary.includes('Outstanding') && !/\b[1-9]\d* (?:failed|unconfirmed)\b/.test(summary)) {
+    return advice('low','Confirm the narrow change against the reported checks.',
+      'Check the result against the goal and flag missing evidence.',
+      'The scope is limited and a successful test result is recorded.');
+  }
+  return review;
 }

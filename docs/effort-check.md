@@ -4,28 +4,36 @@ Effort Check helps users refine the purpose of a draft and decide what type and 
 
 ## Conversation modes
 
-The **Guided | Chat | Codex** picker starts in Chat for new sidebars. Guided sends to Chat with the current Chat access and suggests discussion, research or a reviewed Codex task. The routing line shows the current send destination. Suggestions never change permissions or send anything. Web search starts on. Workspace reads require an explicit choice for the trusted folder. Direct Codex shows the workspace and thread. Changes invalidate advice.
+New sidebars open in **Guide**. The **Guide | Work** picker changes routes immediately, keeps the draft, and invalidates previous advice. Guide supports ordinary conversation, planning, web search where available and authorised workspace reads. Work sends directly to the displayed Codex workspace and thread. The routing line identifies the provider.
 
 The expanded control shows effort, purpose, work, interaction and supporting factors. **Link next correction** adds a local hint for an explicitly unsuccessful result. It can move a suggestion one supported step towards High and leaves the selection untouched. Tool failures, connection errors and authentication issues alone never raise effort.
 
-- **Chat** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
-- **Codex** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
+- **Guide** supports questions, brainstorming and drafting. Effort Check considers the intended answer and the reasoning needed to produce it.
+- **Work** supports agent work in the open repository. Effort Check also considers the work needed to fulfil the request, such as tracing code, editing files or verifying a change.
 
-Both modes share the same compact disclosure and apply action. Switching to or from Guided is immediate. Switching between Chat and Codex offers a choice when both are idle, there is no pending attachment or submission and the source has completed exchanges to share. For a linked pair, only new exchanges trigger the prompt. Escape keeps the current mode and draft. **Switch without sharing** opens the destination without transferring history. **Continue with this conversation…** opens a [handover preview](architecture.md#linked-conversations) with a destination and the number of exchanges selected. **Attach and continue** uses the original messages by default. Open **Customise what to share** to review or change the selection, see the character and estimated token counts, or share an editable free-form or structured brief. At 100,000 characters the main preview warns about model context limits. The optional fidelity check compares numbered source exchanges with the edited brief using the chosen provider. Editing cancels outstanding generation. Generated briefs aim for 6,000 characters or fewer. Longer briefs can be attached and edited.
+Both modes share the compact disclosure and apply action. Switching leaves history separate and keeps a pending attachment with its destination. **Bring context from Guide** and **Bring context from Work** open the [handover preview](architecture.md#linked-conversations) in the destination. Review original exchanges, select a subset or edit a free-form or structured brief. Selections over 100,000 characters warn about context limits. **Attach and continue** prepares context. Sending is separate. Escape cancels review.
 
-Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Chat, Codex and Effort Check. ChatGPT initially uses the Chat reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
+Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Guide, Codex and Effort Check. ChatGPT initially uses the Guide reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 
-**Finish and return to Guided** opens a review of the completed Codex task and follow-ups up to the next delegated task. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guided with the approved context and focuses the draft. Sending remains a separate action.
+**Finish and return to Guide** opens a review of the completed Codex task and follow-ups up to the next delegated task. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guide with the approved context and focuses the draft. Sending remains a separate action.
 
 Attaching, editing or removing context invalidates earlier advice. ChatGPT Effort Check receives the approved attachment separately from the draft and recent history. The disclosure names the source mode. For short follow-ups such as “Go ahead”, local rules can recognise a single specific task in an attached brief. They leave longer briefs and transcripts to model-based checks. The attachment never selects effort or initiates a send.
 
-## Chat access and task review
+## Guide access and task review
 
-Changing either research permission invalidates advice. Chat checks consider available research and task preparation. Checks never invoke research or execution tools. A task preview starts a separate Codex check under the configured trigger and selected task model. The user can apply a supported suggestion, choose another effort or run while checking. The preview leaves the Chat effort and next draft alone. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
+Changing either research permission invalidates advice. Guide checks consider available research and task preparation. Checks never invoke research or execution tools. A task preview starts a separate Codex check under the configured trigger and selected task model. The user can apply a supported suggestion, choose another effort or run while checking. The preview leaves the Guide effort and next draft alone. ChatGPT assessment prefers Luna at Low when the account lists it and no other checker was selected.
+
+**Review task →** is visible under eligible replies, including conversational follow-ups. The single dialog defaults to the linked thread or a new one. The proposal is editable and the originating user request is background. Changing context or destination preserves edits, invalidates advice and requires a fresh validated preview.
+
+### Supervised automation
+
+**Automate** requires sharing the result and confirming a goal and Guide effort. **Run in Codex** approves one task. When it finishes, Guide can review with existing research permissions. It proposes one next action, asks for input or reports completion. Pause cancels automatic coordination independently of execution. Resume after a restart requires fresh consent.
+
+The optional adaptive policy authorises the selected Effort Check provider to assess each automatic review independently. A supported recommendation applies to that review alone. Unavailable advice uses the confirmed fallback, labelled in the timeline. A question pauses the review. Manual sends and reviewed Work tasks keep their independent effort and trigger settings.
 
 ## Composer
 
-Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Chat access remain visible in the sidebar. The Settings popup shows the Effort Check provider and groups the active mode’s options with Effort Check and Usage and quality.
+Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. The Settings popup shows the Effort Check provider and groups the active mode’s options with Effort Check and Usage and quality.
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 
@@ -33,9 +41,9 @@ The Effort Check settings offer **Automatically** and **On demand**. Local rules
 
 ChatGPT checks include excerpts from the last four completed turns in the active conversation. This gives short follow-ups such as “go ahead” enough context to assess the work already discussed. The result shows how many recent turns were used. A newly completed turn clears earlier advice and schedules another check in automatic mode.
 
-Choose the **Codex task model** in **Settings** while in Codex mode. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.
+Choose the **Codex task model** in **Settings** while in Work mode. **Automatic** shows the effective CLI model. A saved choice that is unavailable falls back to Automatic with a notice. Selecting Automatic explicitly clears that saved choice. The picker is locked during submission and while a task runs. Changes keep the conversation and draft, refresh the effort options and invalidate earlier advice.
 
-Open **Settings** in Chat or Guided mode to choose **Web search**, **Workspace files**, the **Chat reply model** and **Response length**. Concise, Balanced (default) and Detailed guide Chat replies independently of the selected effort. Choose **Done** or press Escape to close Settings and return focus to its button. Settings changes apply as you make them. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. In the current build, **Automatic** prefers a mini model when one is available. The planned starting point for ChatGPT-backed checks is **GPT-6 Luna at Low**, independent of the effort recommended for the reply or task. [Checker model and rubric](architecture.md#checker-model-and-recommendation-rubric) The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
+Open **Settings** in Guide mode to choose **Web search**, **Workspace files**, the **Guide reply model** and **Response length**. Concise, Balanced (default) and Detailed guide Guide replies independently of the selected effort. Choose **Done** or press Escape to close Settings and return focus to its button. Settings changes apply as you make them. When ChatGPT assessment is enabled, choose the **Effort Check model** in Effort Check settings. The two pickers use the same account catalogue and save separate preferences. In the current build, **Automatic** prefers a mini model when one is available. The planned starting point for ChatGPT-backed checks is **GPT-6 Luna at Low**, independent of the effort recommended for the reply or task. [Checker model and rubric](architecture.md#checker-model-and-recommendation-rubric) The Effort Check header displays the model selected for the next check. Changing it invalidates earlier suggestions and applies to draft assessment in both modes. The settings and result details show the model reported by ChatGPT for the completed check, including the requested model when it differs.
 
 Opening the chip shows a short read on the purpose and the work involved, with a reason for the effort recommendation. **Use High** applies that recommendation to the active draft. The user can also select an effort directly or continue typing. The disclosure works from the keyboard and closes with Escape.
 
@@ -57,9 +65,9 @@ For debugging, choose **Conatus** in the VS Code **Output** panel. The log recor
 
 | Draft | Purpose and work | Advice |
 | --- | --- | --- |
-| Compare two ways to explain this concept to a beginner. | In Chat, compare the explanations and judge which fits the audience. | Recommend an effort based on the reasoning the comparison calls for. |
-| Draft a short project update covering progress, blockers and next steps. | In Chat, turn the specified points into a concise update. | Lower effort can fit. |
-| Help me write an email. | In Chat, identify the audience and intended outcome. | Ask what the email should accomplish and who will read it. |
+| Compare two ways to explain this concept to a beginner. | In Guide, compare the explanations and judge which fits the audience. | Recommend an effort based on the reasoning the comparison calls for. |
+| Draft a short project update covering progress, blockers and next steps. | In Guide, turn the specified points into a concise update. | Lower effort can fit. |
+| Help me write an email. | In Guide, identify the audience and intended outcome. | Ask what the email should accomplish and who will read it. |
 | Rename the Retry button to Try again in the failed-job dialog. | Adjust a specified label and verify the copy. | Lower effort can fit. |
 | Find out why queue jobs sometimes run twice after a worker restarts. | Trace restart and retry paths and test competing explanations. | Higher effort can fit. |
 | Improve the queue worker. | Establish which outcome the user wants. | Ask whether to prioritise reliability, processing speed or simpler code. |
@@ -69,7 +77,7 @@ For debugging, choose **Conatus** in the VS Code **Output** panel. The log recor
 Codex shows live task status below the task model, including waiting for a response, automatic retries, thinking, writing, tool activity and approval requests. Status clears when the task ends. Stop remains available during automatic retries.
 
 - With a narrow VS Code sidebar, the closed chip shares the composer toolbar with the Send control and the effort selector when visible. Purpose and work are visible on demand.
-- The active mode is visible and determines where Send goes. Chat sends a conversational request. Codex sends a workspace agent request.
+- The active mode is visible and determines where Send goes. Guide sends a conversational request. Work sends a workspace agent request.
 - A changed draft, mode, model or completed conversation history makes older advice ineligible for application. Empty drafts hide the chip.
 - Applying advice updates the effort selector. Keeping the current selection or sending while advice is pending are both valid.
 - Use the same rubric in both modes. A clear task gets the lowest suitable effort supported by the selected reply or task model, with a brief rationale. If its supported levels are unknown, show no effort recommendation. Material ambiguity gets one useful question.

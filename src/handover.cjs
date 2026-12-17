@@ -149,7 +149,7 @@ class Handover {
   review(mode, action, index, taskSource, returnTask) {
     const guided = !!returnTask;
     this.idle();
-    const incoming = action === 'taskReturn' || action === 'updates' || action === 'retry';
+    const incoming = action === 'bring' || action === 'taskReturn' || action === 'updates' || action === 'retry';
     const source = incoming ? opposite[mode] : mode;
     const dest = opposite[source];
     const from = this.stores[source];
@@ -161,7 +161,7 @@ class Handover {
       requireValid(Number.isSafeInteger(index) && ['failed', 'interrupted'].includes(entry?.status) && entry.attachment);
       retry = entry.attachment;
     }
-    const sourceId = incoming ? taskSource ?? retry?.sourceId ?? current?.[source] : from.activeId;
+    const sourceId = action === 'bring' ? from.activeId : incoming ? taskSource ?? retry?.sourceId ?? current?.[source] : from.activeId;
     const record = from.records.get(sourceId);
     // A later delegated task starts a separate review, even in the same thread.
     const nextTask = guided ? record?.entries.findIndex((entry, i) => i > index && entry.taskId) : -1;
@@ -189,13 +189,19 @@ class Handover {
     const inline = action === 'act';
     if (inline) {
       if (!to.activeId) options[0].label = 'New conversation';
-      options.sort((a,b) => Number(a.value !== 'new') - Number(b.value !== 'new'));
+      const target = linked && to.records.get(linked[dest]);
+      const reuse = target && target.threadId && (!target.cwd || target.cwd === this.sessions.codex.cwd);
+      const preferred = reuse ? (linked[dest] === to.activeId ? 'current' : 'linked') : 'new';
+      options.sort((a,b) => Number(a.value !== preferred) - Number(b.value !== preferred));
+      // The assistant's proposal is already in the editable instructions.
+      const origin = items.find(item => item.index === index);
+      if (origin) origin.text = 'User\n' + record.entries[index].draft;
     }
     this.clear();
     const token = randomUUID();
     this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, guided, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
+    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index, instructions:record.entries[index].instructions ?? record.entries[index].reply}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {
@@ -310,7 +316,7 @@ class Handover {
       if (action === 'briefModels') return await this.listBriefModels(message);
       if (action === 'generate') return await this.generate(message, connection);
       if (action === 'attach') return this.attach(message);
-      if (['continue', 'retry'].includes(action)) return this.review(mode, action, message.index);
+      if (['continue', 'retry', 'bring'].includes(action)) return this.review(mode, action, message.index);
       this.idle();
       const link = this.link(mode);
       requireValid(link && link.id === message.linkId);

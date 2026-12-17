@@ -1,4 +1,5 @@
 import { byId as el } from './sidebar.mjs';
+import { workflowControls } from './workflow.mjs';
 import { Composer } from './composer.mjs';
 import { AssessmentController } from './assessment-controller.mjs';
 import { effortLabels, interactionFor } from './assessment.mjs';
@@ -9,6 +10,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   const checks = new AssessmentController(post, nextId);
   const task = (action, fields) => post({type:'task', action, ...fields});
   let preview, editor, sending;
+  const flow = workflowControls(post,getAssessment,preferences,update);
   function render(chat, codex, connected) {
     el('research').hidden = !connected;
     const choose = files => post({type:'chatAccess', web:web.checked, files, root:chat.root});
@@ -31,13 +33,13 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     ].filter(Boolean).join(' ');
   }
 
-  function result(container, entry, index, chat, codex, automatic) {
+  function result(container, entry, index, chat, codex, latest) {
     const record = chat.tasks?.find(t => t.index === index);
     const canReview = entry.proposal && entry.status === 'completed';
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
-    const signature = JSON.stringify([automatic, record, entry.dismissed, activity.length, activity.at(-1)?.status,
+    const signature = JSON.stringify([latest, record, entry.dismissed, activity.length, activity.at(-1)?.status,
       entry.references, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
-      codex.cwd, record?.live && codex.taskStatus, !!handover.attachment]);
+      codex.cwd, record?.live && codex.taskStatus, !!handover.pending]);
     if (container.renderKey === signature) return;
     container.renderKey = signature;
     const expanded = container.querySelector('.task-activity')?.open;
@@ -65,21 +67,21 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         } else add('p',ref.action === 'web' ? 'Web search' : ref.action + ' · ' + ref.directory, details);
       }
     }
-    const suggested = canReview && interactionFor(entry.draft) === 'execute';
-    container.classList.toggle('task-card', !!record || suggested);
+    const suggested = canReview && (!!entry.instructions || interactionFor(entry.draft) === 'execute');
+    container.classList.toggle('task-card', !!record || (latest && suggested));
     if (record) {
       add('strong','Codex · ' + (record.live ? codex.taskStatus || 'Starting…' : record.state));
       if (record.model) add('small', [record.destination, record.model, effortLabels[record.effort]].filter(Boolean).join(' · '));
       if (record.summary) {
-        add('p', (record.share === false ? 'Codex only' : 'Included in Chat') + '\n' + record.summary);
+        add('p', (record.share === false ? 'Codex only' : 'Included in Guide') + '\n' + record.summary);
         const link = add('button','Link next correction');
-        link.title = 'Mark this result unsuccessful and link the next Chat request. No Codex text is shared.';
+        link.title = 'Mark this result unsuccessful and link the next Guide request. No Codex text is shared.';
         link.onclick = () => document.dispatchEvent(new window.CustomEvent('linkCorrection',{detail:record.id}));
         if (record.canShare) {
-          const share = add('button', automatic ? 'Finish and return to Guided' : 'Share additional context');
-          if (automatic) share.className = 'primary';
-          share.disabled = chat.busy || codex.busy || !!handover.attachment;
-          share.onclick = () => task(automatic ? 'finish' : 'share',{id:record.id});
+          const share = add('button', 'Review Work results');
+          share.className = 'primary';
+          share.disabled = chat.busy || codex.busy || !!handover.pending;
+          share.onclick = () => task('finish',{id:record.id});
         }
       }
       if (record.live) {
@@ -92,7 +94,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         }
       }
       if (record.state === 'unknown') add('p','Outcome unknown. Refresh the result before starting more work.');
-      add('button','Open in Codex').onclick = () => task('open',{id:record.id});
+      add('button','Open in Work').onclick = () => task('open',{id:record.id});
       if (record.live) {
         const stop = add('button',codex.stopping ? 'Stopping…' : 'Stop task');
         stop.disabled = !!codex.stopping;
@@ -104,26 +106,55 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         add('button','Restore proposal').onclick = () => task('dismiss',{index, dismissed:false});
         return;
       }
-      const controls = suggested ? container : add('details','');
-      if (!suggested) add('summary','Codex task',controls);
+      const controls = container;
       if (codex.needsLogin || !codex.model) {
+        if (!latest) { container.classList.remove('task-card'); return; }
         if (codex.error) add('p',codex.error,controls);
         const connect = add('button',codex.needsLogin ? 'Sign in to Codex' : 'Connect to review in Codex',controls);
         connect.disabled = chat.busy || codex.loading;
         connect.onclick = () => post({type:codex.needsLogin ? 'codexSignIn' : 'codexConnect'});
         return;
       }
-      const button = add('button',codex.busy ? 'Codex busy · Review later' : 'Review Codex task',controls);
-      button.disabled = chat.busy || codex.busy || !codex.model || !!codex.needsLogin || !!handover.attachment;
-      if (button.disabled) button.title = handover.attachment ? 'Remove attached context first.' :
+      const button = add('button',codex.busy ? 'Codex busy · Review later' : 'Review task →',controls);
+      button.className = latest && suggested ? 'primary' : 'review-task';
+      button.disabled = chat.busy || codex.busy || !codex.model || !!codex.needsLogin || !!handover.pending;
+      if (button.disabled) button.title = handover.pending ? 'Remove attached context first.' :
         chat.busy || codex.busy ? 'Wait for the current task or reply to finish.' : 'Connect to Codex and sign in first.';
       button.onclick = () => task('review',{index});
-      if (suggested) add('button','Dismiss').onclick = () => task('dismiss',{index, dismissed:true});
+      if (latest && suggested) add('button','Dismiss').onclick = () => task('dismiss',{index, dismissed:true});
     }
   }
 
+  let selectionId = 0, lastDestination;
+  handover.beginTask = data => {
+    sending = false;
+    lastDestination = undefined;
+    draft.value = data.instructions;
+    draft.setSelectionRange(0,0);
+    el('task-error').textContent = el('task-target').textContent = '';
+    el('task-share').checked = true;
+    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '');
+    el('task-share').onchange = () => flow.share(el('task-share').checked);
+    el('return-notice').textContent = '';
+    panel.showModal();
+    panel.scrollTop = draft.scrollTop = 0;
+  };
+  handover.prepareTask = fields => {
+    const id = ++selectionId;
+    preview = undefined;
+    el('task-run').disabled = el('task-check').disabled = true;
+    el('task-apply').hidden = true;
+    el('task-context').textContent = el('task-advice').textContent = '';
+    editor?.edit('');
+    if (fields) {
+      if (lastDestination !== fields.destination) flow.destination(fields.destination);
+      lastDestination = fields.destination;
+      task('prepare', {...fields, selectionId:id});
+    }
+  };
+
   function update() {
-    if (!editor) return;
+    if (!editor || !preview) return;
     const advice = editor.advice;
     el('task-check').hidden = editor.assessmentTrigger !== 'manual' || !!advice;
     el('task-check').disabled = editor.assessmentState === 'checking';
@@ -133,15 +164,16 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-apply').hidden = !advice?.effort;
     if (advice?.effort) el('task-apply').textContent = 'Apply ' + effortLabels[advice.effort];
     effort.value = editor.effort;
-    el('task-run').disabled = sending || !editor.draft.trim();
+    el('task-run').disabled = sending || !editor.draft.trim() || !flow.valid();
   }
-  draft.oninput = () => editor.edit(draft.value);
-  effort.onchange = () => editor.select(effort.value);
+  draft.oninput = () => { if (preview) editor.edit(draft.value); };
+  effort.onchange = () => editor?.select(effort.value);
   el('task-check').onclick = () => editor.checkDraft();
   el('task-apply').onclick = () => editor.apply(editor.advice);
   el('task-cancel').onclick = () => panel.close();
   panel.onclose = () => {
     if (panel.open) return;
+    handover.finishTask();
     if (!sending) task('cancel');
     editor?.edit('');
     editor = preview = undefined;
@@ -149,13 +181,14 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
   el('task-run').onclick = () => {
     if (sending || !preview) return;
     sending = true;
-    task('run',{id:preview.id, draft:editor.draft, effort:editor.effort,
+    task('run',{id:preview.id, ...flow.fields(), draft:editor.draft, effort:editor.effort,
       ...(!el('task-share').checked && {share:false}),
       ...(editor.advice?.effort && {recommendation:editor.advice.effort, applied:editor.applied, checkId:checks.checkId})});
     update();
   };
 
   function receive(data, trigger) {
+    if (data.type === 'workflowState') { flow.receive(data); update(); return true; }
     if (data.type === 'assessmentResult') return checks.receive(data);
     if (data.type === 'taskAccepted') { panel.close(); return true; }
     if (data.type === 'taskError') {
@@ -164,32 +197,35 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
       return true;
     }
     if (data.type !== 'taskPreview') return false;
-    handover.preview = undefined;
-    handover.panel.close();
+    if (data.token && (data.token !== handover.preview?.token || data.selectionId !== selectionId || !panel.open)) return true;
+    const previousEffort = editor?.effort;
     preview = data;
     sending = false;
     const {model, attachment} = data;
     el('task-error').textContent = '';
     /** @type {HTMLDetailsElement} */ (el('task-context').closest('details')).open = false;
-    el('task-target').textContent = [data.cwd,data.destination,data.threadId,model.name].filter(Boolean).join(' · ');
-    el('task-share').checked = true;
+    const target = el('task-target');
+    target.textContent = [model.name, data.cwd, data.threadId].filter(Boolean).join(' · ');
+    target.title = data.destination;
+    if (!data.token) el('task-share').checked = true;
     el('return-notice').hidden = false;
-    const disclosure = 'Future Chat requests may send status, changed filenames and verification results. Commands, logs and diffs stay in Codex.';
-    el('return-notice').textContent = disclosure;
+    const disclosure = 'Future Guide requests may send status, changed filenames and verification results. Commands, logs and diffs stay in Codex.';
+    if (el('task-share').checked) el('return-notice').textContent = disclosure;
     el('task-share').onchange = () => {
+      flow.share(el('task-share').checked);
       el('return-notice').textContent = el('task-share').checked ? disclosure :
-        'Codex only. The result stays visible on this device and is excluded from future Chat requests.';
+        'Codex only. The result is excluded from future Guide requests. Automate requires a shared summary.';
     };
     el('task-context').textContent = attachment.text;
     effort.replaceChildren(...(model.efforts.length ? model.efforts : ['']).map(e => new Option(effortLabels[e] || 'Default',e)));
-    draft.value = data.draft;
+    if (!data.token) draft.value = data.draft;
     editor = new Composer({mode:'codex', model, trigger, onChange:update, assess:(context, signal) => {
       const a = getAssessment();
       return checks.assess(context, signal, trigger, a.enabled, attachment, a.localProvider, a.modelId);
     }});
-    editor.select(preferences['codex.' + model.id]);
-    editor.edit(data.draft);
-    panel.showModal();
+    editor.select(previousEffort ?? preferences['codex.' + model.id]);
+    editor.edit(draft.value);
+    if (!panel.open) panel.showModal();
     return true;
   }
   return {render, result, receive, invalidate() { if (panel.open && !sending) panel.close(); }};

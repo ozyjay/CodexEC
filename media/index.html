@@ -11,9 +11,8 @@
 <body>
   <header class="header">
     <fieldset class="mode" aria-label="Conversation mode">
-      <label><input type="radio" name="mode" value="auto"><span>Guided</span></label>
-      <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
-      <label><input type="radio" name="mode" value="codex"><span>Codex</span></label>
+      <label><input type="radio" name="mode" value="chat" checked><span>Guide</span></label>
+      <label><input type="radio" name="mode" value="codex"><span>Work</span></label>
     </fieldset>
     <div class="header-actions">
       <button id="open-settings" class="icon-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
@@ -27,8 +26,8 @@
       </button>
     </div>
   </header>
-  <div id="route"><span id="route-label" role="status"></span><div id="file-choice" hidden>
-    Allow Chat to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
+  <div id="route"><button id="bring" hidden></button><span id="route-label" role="status"></span><div id="file-choice" hidden>
+    Allow Guide to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
     <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
   </div></div>
   <div id="codex-status" class="codex-status" hidden>
@@ -41,6 +40,23 @@
     <p id="chat-notice" role="status"></p>
     <button id="chat-connect" type="button">Continue with ChatGPT</button>
   </div>
+  <section id="workflow" hidden aria-label="Automation">
+    <div class="flow-row">
+      <strong id="flow-title"></strong>
+      <button id="flow-pause">Pause</button>
+      <button id="flow-edit">Edit goal</button>
+      <button id="flow-end">End</button>
+    </div>
+    <div id="flow-stage" role="status"></div>
+  </section>
+  <dialog id="flow-dialog" aria-labelledby="flow-heading">
+    <h2 id="flow-heading">Resume automation</h2>
+    <div id="flow-edit-fields"></div>
+    <div class="handover-actions">
+      <button id="flow-cancel">Cancel</button>
+      <button id="flow-resume" class="primary">Resume</button>
+    </div>
+  </dialog>
   <details id="linked" hidden>
     <summary></summary>
     <p id="linked-title"></p>
@@ -60,17 +76,9 @@
       <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
     </div>
     <ol id="turns"></ol>
-    <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guided</button>
+    <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guide</button>
     <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
   </main>
-  <dialog id="mode-choice" aria-labelledby="mode-title" closedby="any">
-    <div class="settings-header">
-      <h2 id="mode-title"></h2>
-      <button id="cancel-switch" class="icon-button" aria-label="Cancel mode switch">×</button>
-    </div>
-    <button id="continue" autofocus>Continue with this conversation…</button>
-    <button id="switch-only">Switch without sharing</button>
-  </dialog>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
     <button type="button" id="unlink-correction" hidden>Linked correction · Remove</button>
@@ -172,14 +180,14 @@
         </label>
       </details>
       <details open>
-        <summary>Chat and Codex provider</summary>
+        <summary>Guide and Work provider</summary>
         <p id="provider-name"></p>
         <button id="local-provider" type="button">Use Ollama</button>
         <button id="default-provider" type="button" hidden>Use ChatGPT and configured Codex</button>
         <p>Switching providers starts fresh conversations. Saved history is available when you switch back.</p>
       </details>
       <details id="reply-settings" open hidden>
-        <summary>Chat</summary>
+        <summary>Guide</summary>
         <div id="research" hidden>
           <div id="permissions">
             <label><input id="access-web" type="checkbox"> Web search</label>
@@ -188,7 +196,7 @@
           </div>
         </div>
         <label id="chat-model-field" class="model-field">
-          Chat reply model
+          Guide reply model
           <select id="chat-model"></select>
         </label>
         <label class="model-field">
@@ -203,7 +211,7 @@
         <button id="chat-usage" type="button" hidden>Manage usage</button>
       </details>
       <details id="codex-settings" open hidden>
-        <summary>Codex</summary>
+        <summary>Work · Codex</summary>
         <label id="codex-model-field" class="model-field">
           Codex task model
           <select id="codex-model"></select>
@@ -250,17 +258,29 @@
     </div>
   </dialog>
   <dialog id="task" aria-labelledby="task-title">
-    <h2 id="task-title">Review Cona’s Codex proposal</h2>
+    <h2 id="task-title">Review task</h2>
+    <label class="model-field">Instructions<textarea rows="6" id="task-draft"></textarea></label>
+    <div id="task-selection"></div>
     <p id="task-target"></p>
-    <details><summary>Context to share</summary><p id="task-context"></p></details>
+    <details><summary>Preview outgoing context</summary><p id="task-context"></p></details>
     <p>Codex uses workspace permissions and may ask for approval in VS Code.</p>
-    <label><input type="checkbox" id="task-share" checked> Include the result summary in Chat</label>
+    <label><input type="checkbox" id="task-share" checked> Include the result summary in Guide</label>
     <p id="return-notice" role="status"></p>
-    <label class="model-field">Instructions<textarea rows="7" id="task-draft"></textarea></label>
     <label class="model-field">Codex effort<select id="task-effort"></select></label>
     <p id="task-advice" role="status"></p>
     <button id="task-check">Check draft</button>
     <button id="task-apply" hidden>Apply suggestion</button>
+    <div id="automation">
+      <label><input id="automate" type="checkbox"> Automate</label>
+      <div id="flow-fields" hidden>
+        <label class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
+        <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
+        <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
+        <p id="flow-access"></p>
+        <p>After each approved task, Guide reviews the instructions and shared result using conversation history and enabled research tools. You approve every Work run. Automation pauses on restart.</p>
+        <p id="flow-check-info"></p>
+      </div>
+    </div>
     <p id="task-error" role="alert"></p>
     <div class="handover-actions"><button id="task-cancel">Cancel</button><button id="task-run" class="primary">Run in Codex</button></div>
   </dialog>
