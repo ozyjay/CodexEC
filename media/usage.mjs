@@ -1,4 +1,5 @@
 import { byId as el } from './sidebar.mjs';
+import { effortLabels } from './assessment.mjs';
 const number = value => value?.toLocaleString('en-AU') ?? 'Unavailable';
 const duration = ms => ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(1) + ' s';
 const countBy = values => {
@@ -16,76 +17,245 @@ export function totals(rows) {
   };
 }
 
+const names = {chat:'Guide', codex:'Work', check:'Effort Check', brief:'Brief', fidelity:'Fidelity check'};
+const day = time => {
+  const date = new Date(time);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+export function periodRows(data, period, now = Date.now()) {
+  if (period === 'session') return data.rows.filter(row => row.session === data.session);
+  const start = day(now);
+  start.setDate(start.getDate() - Number(period) + 1);
+  return data.rows.filter(row => (data.persist || row.session === data.session) &&
+    row.end >= start.getTime() && row.end <= now);
+}
+
+// Use local calendar boundaries so daylight saving changes don't move activity into another day.
+function trend(rows, period, parent) {
+  const today = day(Date.now());
+  const first = period === 'session' ? day(Math.min(...rows.map(r => r.end))) : day(today);
+  if (period !== 'session') first.setDate(first.getDate() - Number(period) + 1);
+  const hourly = first.getTime() === today.getTime();
+  const bins = new Map();
+  for (const date = new Date(first); date <= today; date.setDate(date.getDate()+1)) {
+    if (hourly) {
+      for (let hour = 0; hour < 24; hour++) bins.set(hour, []);
+    } else bins.set(date.getTime(), []);
+  }
+  for (const row of rows) bins.get(hourly ? new Date(row.end).getHours() : day(row.end).getTime())?.push(row);
+  const points = Array.from(bins, ([key,items]) => ({
+    label: hourly ? String(key).padStart(2,'0') + ':00' : new Date(key).toLocaleDateString('en-AU',{day:'numeric',month:'short'}),
+    ...totals(items), empty:!items.length,
+  }));
+  const peak = Math.max(...points.map(point => point.tokens ?? 0));
+  if (!peak) return;
+  const title = hourly ? 'Tokens by hour' : 'Tokens by day';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 ' + points.length*10 + ' 50');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('role','img');
+  const labels = points.map((point,i) => {
+    const value = point.empty ? 'No activity' : number(point.tokens) + (point.partial ? ' (partial)' : '');
+    const label = point.label + ' · ' + value;
+    const bar = document.createElementNS(svg.namespaceURI,'rect');
+    const height = point.tokens ? Math.max(1,48*point.tokens/peak) : 0;
+    bar.setAttribute('x', String(i*10+1));
+    bar.setAttribute('y', String(50-height));
+    bar.setAttribute('width','8');
+    bar.setAttribute('height',String(height));
+    const tooltip = document.createElementNS(svg.namespaceURI,'title');
+    tooltip.textContent = label;
+    bar.append(tooltip);
+    svg.append(bar);
+    return point.empty ? '' : label;
+  });
+  svg.setAttribute('aria-label', [title,...labels.filter(Boolean)].join(', '));
+  const caption = add('div','',parent,'usage-pair');
+  add('strong',title,caption);
+  add('span','Peak ' + number(peak),caption);
+  parent.append(svg);
+  const axis = add('div','',parent,'usage-pair');
+  add('small',points[0].label,axis);
+  add('small',points[points.length-1].label,axis);
+}
+
+function add(tag,text,parent,className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function overview(rows, period, content) {
+  const requests = rows.filter(r => ['chat','codex'].includes(r.kind));
+  const tasks = requests.filter(r => r.kind === 'codex');
+  const checks = rows.filter(r => r.kind === 'check');
+  const {tokens,partial} = totals(rows);
+  const card = add('section','',content,'usage-card');
+  add('h2','Reported tokens' + (partial ? ' · partial' : ''),card);
+  add('strong',number(tokens),card,'token-total');
+  const counts = add('div','',card,'usage-pair');
+  for (const [label,value] of [['Requests',requests.length],['Work tasks',tasks.length],['Checks',checks.length]]) {
+    const field = add('div','',counts);
+    add('strong',number(value),field);
+    add('small',label,field);
+  }
+  const measured = rows.filter(r => Number.isSafeInteger(r.total)).length;
+  if (measured < rows.length) add('small','Token counts available for ' + measured + ' of ' + rows.length + ' records.',card);
+  if (tokens) trend(rows,period,card);
+  const split = add('section','',content);
+  add('h2','Token breakdown',split);
+  for (const [kind,name] of Object.entries(names)) {
+    const group = rows.filter(r => r.kind === kind);
+    if (!group.length) continue;
+    const stats = totals(group);
+    const line = add('div','',split,'usage-pair');
+    add('span',name + ' · ' + number(group.length),line);
+    const share = tokens && stats.tokens !== undefined
+      ? ' · ' + (100*stats.tokens/tokens).toLocaleString('en-AU',{maximumFractionDigits:1}) + '%' : '';
+    add('strong',number(stats.tokens) + (stats.partial ? ' (partial)' : '') + share,line);
+    if (tokens && stats.tokens !== undefined) {
+      const meter = add('meter','',split);
+      meter.setAttribute('aria-label',name + ' tokens');
+      meter.max = tokens;
+      meter.value = stats.tokens;
+    }
+  }
+  if (requests.length) {
+    const effort = add('section','',content);
+    add('h2','Thinking effort',effort);
+    for (const kind of ['chat','codex']) {
+      const group = requests.filter(r => r.kind === kind);
+      if (group.length) add('p',names[kind] + ' · ' + countBy(group.map(r => effortLabels[r.effort] ?? 'Default')),effort);
+    }
+  }
+  if (checks.length || requests.some(r => r.recommendation)) {
+    const info = add('section','',content);
+    add('h2','Effort Check',info);
+    if (checks.length) add('p',countBy(checks.map(r => r.provider)) + ' · ' +
+      duration(checks.reduce((n,r) => n+r.end-r.start,0)) + ' combined',info);
+    add('p',checks.filter(r => r.recommendation).length + ' suggestions · ' +
+      requests.filter(r => r.applied).length + ' applied at send · ' +
+      requests.filter(r => r.recommendation && r.recommendation !== r.effort).length + ' different selections',info);
+  }
+  if (tasks.length) {
+    const work = add('section','',content);
+    add('h2','Work outcomes',work);
+    add('p',countBy(tasks.map(r => r.status)),work);
+    add('p','Acceptance · ' + countBy(tasks.map(r => r.rating ?? 'unknown')),work);
+    add('small','Rate acceptance in Work tasks.',work);
+  }
+}
+
 export function usagePanel(post) {
-  const panel = el('usage'), report = el('report'), retain = el('retain'), history = el('include-history');
-  const content = el('measurements');
-  const send = (action, fields) => post({type:'usage',action,...fields});
-  let data;
-  panel.ontoggle = () => send(panel.open ? 'sync' : 'close');
+  const settings = el('usage'), report = el('report'), retain = el('retain'), period = el('period');
+  const dashboard = el('dashboard'), content = el('measurements'), conversation = el('conversation');
+  const send = (action, fields = {}) => post({type:'usage',action,...fields});
+  const pageSize = 50;
+  let data, scrollTop = 0, subscribed = false, limit = pageSize;
+  function subscribe() {
+    const active = settings.open || !dashboard.hidden;
+    if (subscribed === active) return;
+    subscribed = active;
+    send(active ? 'sync' : 'close');
+    if (!active) {
+      data = undefined;
+      content.replaceChildren();
+      limit = pageSize;
+    }
+  }
+  settings.ontoggle = subscribe;
   retain.onchange = () => send('retain',{enabled:retain.checked});
   el('clear-usage').onclick = () => send('clear');
-  report.onchange = history.onchange = render;
-  function add(tag,text,parent = content) {
-    const node = document.createElement(tag);
-    node.textContent = text;
-    parent.append(node);
-    return node;
+  report.onchange = period.onchange = () => {
+    limit = pageSize;
+    dashboard.scrollTop = 0;
+    render();
+  };
+  function show(visible) {
+    if (visible === !dashboard.hidden) return;
+    if (visible) {
+      scrollTop = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32
+        ? Infinity : conversation.scrollTop;
+    }
+    const rates = el('live-rates');
+    if (visible) el('running').after(rates);
+    else el('handover-notice').before(rates);
+    dashboard.hidden = !visible;
+    el('workspace').hidden = visible;
+    el('show-usage').setAttribute('aria-pressed',String(visible));
+    if (!visible) conversation.scrollTop = Math.min(scrollTop,conversation.scrollHeight);
+    subscribe();
+    if (visible) render();
+  }
+  function activity(guide,work) {
+    const running = el('running');
+    const text = [guide && 'Guide active',work && 'Work running'].filter(Boolean).join(' · ');
+    if (running.textContent !== text) running.textContent = text;
+    running.hidden = !text;
   }
   function summary(rows) {
     const {tokens,partial,elapsed} = totals(rows);
     return duration(elapsed) + ' · Reported tokens ' + number(tokens) + (partial ? ' (partial coverage)' : '');
   }
   function render() {
-    if (!data || !panel.open) return;
-    retain.checked = data.persist;
-    el('past').hidden = !data.persist;
-    const rows = data.rows.filter(r => r.session === data.session || (data.persist && history.checked));
-    content.replaceChildren();
-    const requests = rows.filter(r => ['chat','codex'].includes(r.kind));
-    const checks = rows.filter(r => r.kind === 'check');
-    if (report.value === 'session') {
-      add('strong',requests.length + ' requests · ' + checks.length + ' checks');
-      add('p','Execution · ' + summary(requests));
-      add('p','Efforts · ' + countBy(requests.map(r => r.effort)));
-      add('p','Checks · ' + countBy(checks.map(r => r.provider)) + ' · ' +
-        duration(checks.reduce((n,r) => n+r.end-r.start,0)) + ' combined');
-      add('p',checks.filter(r => r.recommendation).length + ' suggestions · ' +
-        requests.filter(r => r.applied).length + ' applied at send · ' +
-        requests.filter(r => r.recommendation && r.recommendation !== r.effort).length + ' different selections');
-      add('p','Check tokens · ' + number(totals(checks).tokens) + (totals(checks).partial ? ' (partial)' : ''));
-      add('p','Brief and fidelity checks · ' + summary(rows.filter(r => ['brief','fidelity'].includes(r.kind))));
-      add('p','Acceptance · ' + countBy(requests.map(r => r.rating)));
+    if (dashboard.hidden) return;
+    if (!data) {
+      content.textContent = 'Loading usage…';
+      el('coverage').textContent = '';
       return;
     }
+    el('coverage').textContent = data.persist ? 'Local workspace · Up to 30 days or 2,000 records'
+      : 'Session only · Turn on local history in Usage settings to save future sessions.';
+    const rows = periodRows(data,period.value);
+    const opened = new Set(Array.from(content.querySelectorAll('details[open]'),item => item.id));
+    const focused = document.activeElement?.closest('#measurements details')?.id;
+    const control = document.activeElement?.localName === 'select' ? 'select' : 'summary';
+    content.replaceChildren();
+    if (!rows.length) {
+      add('p','No activity in this period. Usage appears when a request or check finishes.',content);
+      return;
+    }
+    if (report.value === 'overview') return overview(rows,period.value,content);
+    let count;
     if (report.value === 'workflows') {
+      const requests = rows.filter(r => ['chat','codex'].includes(r.kind));
+      const checks = rows.filter(r => r.kind === 'check');
       const groups = new Map();
       for (const row of requests) {
         if (!groups.has(row.workflow)) groups.set(row.workflow,[]);
         groups.get(row.workflow).push(row);
       }
-      for (const group of [...groups.values()].reverse()) {
-        if (group.length < 2) continue;
-        add('strong',new Date(group[0].start).toLocaleString('en-AU'));
-        add('p',group.length + ' linked requests · ' + group.filter(r => r.correction).length + ' corrections');
+      const linked = [...groups.values()].filter(group => group.length > 1).reverse();
+      count = linked.length;
+      for (const group of linked.slice(0,limit)) {
+        const item = add('section','',content);
+        add('strong',new Date(group[0].start).toLocaleString('en-AU'),item);
+        add('p',group.length + ' linked requests · ' + group.filter(r => r.correction).length + ' corrections',item);
         const linkedChecks = checks.filter(r => r.workflow === group[0].workflow);
         const work = group.filter(r => r.kind === 'codex');
         add('p',group.filter(r => r.automatic).length + ' automatic reviews · ' +
-          group.filter(r => r.fallback).length + ' fallbacks · ' + linkedChecks.length + ' checks');
-        add('p',summary([...group,...linkedChecks]) + ' · Acceptance ' + countBy(work.map(r => r.rating)));
-        add('p','Work · ' + countBy(work.map(r => r.status)));
+          group.filter(r => r.fallback).length + ' fallbacks · ' + linkedChecks.length + ' checks',item);
+        add('p',summary([...group,...linkedChecks]) + ' · Acceptance ' + countBy(work.map(r => r.rating ?? 'unknown')),item);
+        add('p','Work · ' + countBy(work.map(r => r.status)),item);
       }
     } else {
-      for (const row of [...rows].reverse()) {
-        if (report.value === 'tasks' && row.kind !== 'codex') continue;
-        const item = add('details','');
-        add('summary',[row.automatic ? (row.kind === 'check' ? 'Review check' : 'Automatic review') : row.kind,row.fallback && 'Fallback effort',row.status,new Date(row.start).toLocaleString('en-AU')].filter(Boolean).join(' · '),item);
+      const history = report.value === 'tasks' ? rows.filter(r => r.kind === 'codex') : rows;
+      count = history.length;
+      for (const row of history.slice(-limit).reverse()) {
+        const item = add('details','',content);
+        item.id = 'request-' + row.id;
+        item.open = opened.has(item.id);
+        add('summary',[row.automatic ? (row.kind === 'check' ? 'Review check' : 'Automatic review') : names[row.kind],row.fallback && 'Fallback effort',row.status,new Date(row.start).toLocaleString('en-AU')].filter(Boolean).join(' · '),item);
         add('p',[row.provider,row.model,row.effort,row.recommendation && 'Suggested ' + row.recommendation].filter(Boolean).join(' · '),item);
         add('p',summary([row]) + (row.recovered ? ' · Time to disconnect only' : ''),item);
         if (row.assessment) add('p','Effort Check · ' + row.assessment.provider + ' · ' + duration(row.assessment.elapsed),item);
         add('p',['input','cached','output','reasoning'].map(k => k + ' ' + number(row[k])).join(' · '),item);
         if (row.chars) add('p','Estimated handover · ~' + Math.ceil(row.chars/4) + ' tokens',item);
         if (row.kind === 'codex') {
-          add('p',row.changes + ' file activity groups · ' + row.commands + ' commands · ' + row.failures + ' failed',item);
+          add('p',number(row.changes) + ' file activity groups · ' + number(row.commands) + ' commands · ' + number(row.failures) + ' failed',item);
           const label = add('label','Acceptance criteria ',item);
           const select = add('select','',label);
           for (const value of ['unknown','met','unmet']) select.add(new Option(value,value));
@@ -94,7 +264,30 @@ export function usagePanel(post) {
         }
       }
     }
-    if (!content.childElementCount) add('p','No matching activity yet.');
+    if (focused) document.getElementById(focused)?.querySelector(control)?.focus({preventScroll:true});
+    if (count > limit) {
+      const more = add('button','Show more · ' + number(count-limit) + ' remaining',content);
+      more.onclick = () => {
+        const previous = limit;
+        limit += pageSize;
+        render();
+        const next = content.children[previous];
+        if (next) {
+          const target = /** @type {HTMLElement} */ (next.querySelector('summary') ?? next);
+          target.tabIndex = target.localName === 'summary' ? 0 : -1;
+          target.focus();
+        }
+      };
+    }
+    if (!content.childElementCount) add('p','No matching activity yet.',content);
   }
-  return state => { data = state; render(); };
+  return {
+    show, activity, get visible() { return !dashboard.hidden; },
+    receive(state) {
+      if (!subscribed) return;
+      data = state;
+      retain.checked = state.persist;
+      render();
+    },
+  };
 }

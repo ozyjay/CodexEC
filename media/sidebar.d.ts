@@ -1,8 +1,17 @@
 // Generated from media/index.html by node scripts/sidebar-types.cjs.
 interface SidebarElements {
+  'show-usage': HTMLElementTagNameMap['button'];
   'open-settings': HTMLElementTagNameMap['button'];
   'conversation-history': HTMLElementTagNameMap['button'];
   'new-conversation': HTMLElementTagNameMap['button'];
+  'dashboard': HTMLElementTagNameMap['main'];
+  'report': HTMLElementTagNameMap['select'];
+  'period': HTMLElementTagNameMap['select'];
+  'running': HTMLElementTagNameMap['p'];
+  'coverage': HTMLElementTagNameMap['p'];
+  'measurements': HTMLElementTagNameMap['div'];
+  'usage-settings': HTMLElementTagNameMap['button'];
+  'workspace': HTMLElementTagNameMap['div'];
   'route': HTMLElementTagNameMap['div'];
   'bring': HTMLElementTagNameMap['button'];
   'route-label': HTMLElementTagNameMap['span'];
@@ -103,10 +112,6 @@ interface SidebarElements {
   'liveUsage': HTMLElementTagNameMap['select'];
   'rate-description': HTMLElementTagNameMap['p'];
   'retain': HTMLElementTagNameMap['input'];
-  'report': HTMLElementTagNameMap['select'];
-  'past': HTMLElementTagNameMap['label'];
-  'include-history': HTMLElementTagNameMap['input'];
-  'measurements': HTMLElementTagNameMap['div'];
   'clear-usage': HTMLElementTagNameMap['button'];
   'task': HTMLElementTagNameMap['dialog'];
   'task-title': HTMLElementTagNameMap['h2'];

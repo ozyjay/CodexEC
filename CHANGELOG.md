@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Usage beside Guide and Work with token trends, thinking effort, task ratings and workflow reports. Live display and history preferences remain in Settings.
+
 - Added six colour palettes and a Subtle intensity option for all nine palettes. Mermaid diagrams follow appearance changes.
 
 - Added optional text and graph displays for estimated Guide and Work output speed, with a rolling 10-second average.

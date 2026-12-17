@@ -33,7 +33,7 @@ The optional adaptive policy authorises the selected Effort Check provider to as
 
 ## Composer
 
-Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. The Settings popup shows the Effort Check provider and groups the active mode’s options with Effort Check and Usage and quality.
+Cona is the assistant in Conatus. The expanded Effort Check shows “Cona suggests Medium” for a Medium recommendation or “Cona has a question” for a clarification. The send destination and Guide access remain visible in the sidebar. Opening **Usage** keeps the current send destination, draft, effort and pending check. Escape or selecting the current mode returns to the conversation. Choosing the other mode still invalidates stale advice. Settings includes the active mode’s options, Effort Check, live usage display and local retention controls.
 
 The collapsed control occupies one slot on the composer toolbar. **Recommendations** is the default under **Effort selection** and keeps the thinking effort dropdown hidden. Choose **Manual** to show it. The chip says **Suggest High**, **High fits**, or **Clarify goal**, depending on the assessment. Actual effort labels come from the active model. The Send button tooltip shows the current effort.
 

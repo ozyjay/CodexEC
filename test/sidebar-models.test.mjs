@@ -984,3 +984,132 @@ test('graph preference restores without enabling usage retention',async t => {
   receive({type:'chatState',busy:true,entries:[{id:'live',draft:'Hello',reply:'',status:'inProgress'}]});
   assert.ok(element('live-rates').querySelector('svg[display="block"]'));
 });
+
+test('Usage leaves Guide, its pending check, scroll and effort intact until a real route change', async t => {
+  const {element, messages, edit, receive, astra} = await openSidebar(t,{chat:'low'});
+  const usage = element('show-usage');
+  const conversation = element('conversation');
+  Object.defineProperties(conversation,{scrollHeight:{value:900},clientHeight:{value:300}});
+  conversation.scrollTop = 130;
+  edit('Compare these designs.');
+  element('effort-check').click();
+  const check = messages.at(-1);
+  assert.equal(check.type,'assessmentRequest');
+  const before = messages.length;
+  usage.click();
+  assert.equal(usage.getAttribute('aria-pressed'),'true');
+  assert.equal(element('workspace').hidden,true);
+  assert.equal(element('dashboard').hidden,false);
+  element('composer').dispatchEvent(new window.Event('submit'));
+  conversation.scrollTop = 0;
+  receive({type:'assessmentResult',requestId:check.requestId,
+    result:{advice:{effort:'high'},requestedModel:astra,responseModel:astra.id}});
+  await Promise.resolve();
+  /** @type {HTMLInputElement} */ (document.querySelector('[name="mode"][value="chat"]')).click();
+  assert.equal(element('workspace').hidden,false);
+  assert.equal(conversation.scrollTop,130);
+  assert.equal(element('dashboard').hidden,true);
+  assert.equal(element('draft').value,'Compare these designs.');
+  assert.equal(element('effort').value,'low');
+  assert.equal(element('effort-check').textContent,'Suggest High');
+  assert.deepEqual(messages.slice(before),[{type:'usage',action:'sync'},{type:'usage',action:'close'}]);
+  usage.click();
+  /** @type {HTMLInputElement} */ (document.querySelector('[name="mode"][value="codex"]')).click();
+  assert.equal(element('dashboard').hidden,true);
+  assert.equal(messages.at(-1).type,'codexConnect');
+  assert.equal(element('draft').value,'Compare these designs.');
+  assert.notEqual(element('effort-check').textContent,'Suggest High');
+});
+
+test('Usage follows background streams and Escape returns to Work without reconnecting',async t => {
+  const {element,receive,sol,messages} = await openSidebar(t,{liveUsage:'text'},{mode:'codex'});
+  const work = reply => receive({type:'codexState',busy:true,model:sol,historyRevision:0,
+    entries:[{id:'live',draft:'Update',status:'inProgress',reply}]});
+  let sample = () => {};
+  t.mock.method(window,'setInterval',callback => { sample = callback; return 1; });
+  work('First');
+  const before = messages.length;
+  element('show-usage').click();
+  work('First and second');
+  sample();
+  assert.match(element('running').textContent,/Work running/);
+  assert.ok(element('dashboard').contains(element('live-rates')));
+  assert.match(element('live-rates').textContent,/Work≈[1-9]/);
+  document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal(document.activeElement,element('show-usage'));
+  assert.ok(element('workspace').contains(element('live-rates')));
+  assert.equal(element('stop').hidden,false);
+  assert.match(element('turns').textContent,/First and second/);
+  assert.deepEqual(messages.slice(before).map(m=>m.type),['usage','usage']);
+});
+
+test('Usage reports provider totals once, preserves ratings and shares its subscription with Settings',async t => {
+  const {element,receive,change,messages} = await openSidebar(t);
+  const base = {start:Date.now()-500,end:Date.now(),session:'s',workflow:'w',status:'completed'};
+  const state = {type:'usageState',session:'s',persist:true,rows:[
+    {...base,id:'task',kind:'codex',total:100,input:90,cached:20,output:10,reasoning:3,effort:'high'},
+    {...base,id:'check',kind:'check',provider:'rules',recommendation:'medium'},
+    {...base,id:'review',kind:'chat',automatic:true,fallback:true,total:200,effort:'medium'},
+    {...base,id:'other',kind:'brief',total:900,session:'earlier'},
+  ]};
+  const report = element('report'), content = element('measurements');
+  element('show-usage').click();
+  receive(state);
+  assert.equal(content.querySelector('.token-total')?.textContent,'300');
+  assert.match(content.textContent,/2 of 3 records/);
+  assert.match(content.textContent,/Effort Check · 1Unavailable/);
+  assert.match(content.textContent,/Guide · Medium × 1/);
+  assert.match(content.textContent,/Work · High × 1/);
+  assert.match(content.querySelector('svg')?.getAttribute('aria-label') ?? '',/300/);
+  change(element('period'),'7');
+  assert.equal(content.querySelector('.token-total')?.textContent,'1,200');
+  change(report,'workflows');
+  assert.match(content.textContent,/1 automatic reviews · 1 fallbacks · 1 checks/);
+  assert.match(content.textContent,/Reported tokens 300 \(partial coverage\)/);
+  change(report,'tasks');
+  const task = content.querySelector('details');
+  assert.ok(task);
+  task.open = true;
+  change(content.querySelector('select'),'met');
+  assert.deepEqual(messages.at(-1),{type:'usage',action:'rate',id:'task',rating:'met'});
+  receive({...state, rows:[{...state.rows[0],rating:'met'}]});
+  assert.ok(content.querySelector('details')?.open);
+  assert.equal(content.querySelector('select')?.value,'met');
+  element('usage-settings').click();
+  assert.ok(element('usage').open);
+  assert.ok(element('retain').checked);
+  element('clear-usage').click();
+  assert.equal(messages.at(-1).action,'clear');
+  element('close-settings').click();
+  element('settings').dispatchEvent(new window.Event('close'));
+  element('usage').dispatchEvent(new window.Event('toggle'));
+  assert.equal(messages.at(-1).action,'clear');
+  receive({...state,rows:[]});
+  assert.match(content.textContent,/No activity/);
+  element('show-usage').click();
+  assert.equal(messages.at(-1).action,'close');
+  assert.equal(messages.some(m=>m.action === 'retain'),false);
+});
+
+test('Usage pages large histories and keeps missing counts distinct from zero',async t => {
+  const {element,receive,change} = await openSidebar(t);
+  const content = element('measurements');
+  const now = Date.now();
+  const rows = Array.from({length:2000},(_,i)=>({
+    id:String(i),kind:'chat',session:'s',start:now,end:now,status:'completed',
+  }));
+  const data = {type:'usageState',session:'s',persist:false,rows};
+  element('show-usage').click();
+  receive(data);
+  assert.equal(content.querySelector('.token-total')?.textContent,'Unavailable');
+  assert.equal(content.querySelector('svg'),null);
+  change(element('report'),'requests');
+  assert.equal(content.querySelectorAll('details').length,50);
+  assert.equal(content.querySelector('details')?.id,'request-1999');
+  content.querySelector('button')?.click();
+  assert.equal(content.querySelectorAll('details').length,100);
+  assert.equal(document.activeElement?.parentElement?.id,'request-1949');
+  change(element('report'),'overview');
+  receive({...data,rows:[{...rows[0],total:0}]});
+  assert.equal(content.querySelector('.token-total')?.textContent,'0');
+});

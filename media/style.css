@@ -263,12 +263,12 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
-.mode {
+.destinations {
   display: flex;
   flex: 1;
   gap: 2px;
-  min-width: min(100%, 13em);
-  max-width: max(250px, 16em);
+  min-width: min(100%, 12em);
+  max-width: max(310px, 20em);
   margin: 0;
   padding: 3px;
   border: 1px solid var(--line);
@@ -276,7 +276,21 @@ body {
   background: var(--raised);
 }
 
+#workspace { display: contents; }
+.mode {
+  display: flex;
+  gap: 2px;
+  flex: 2;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
 .mode label { flex: 1; min-width: 0; }
+#show-usage { flex: 1; min-height: 0; }
+.header:has(#show-usage[aria-pressed="true"]) :is(#conversation-history,#new-conversation) {
+  visibility: hidden;
+}
 
 .mode input, .visually-hidden {
   position: absolute;
@@ -286,7 +300,8 @@ body {
   clip-path: inset(50%);
 }
 
-.mode span {
+.mode span, #show-usage {
+  background: transparent;
   overflow-wrap: anywhere;
   display: block;
   padding: 4px 6px;
@@ -298,10 +313,10 @@ body {
   cursor: pointer;
 }
 
-.mode label:hover span { background: var(--hover); }
+.mode label:hover span, #show-usage:hover { background: var(--hover); }
 
-.mode input:checked + span {
-  border-color: var(--accent-line);
+.destinations:not(:has([aria-pressed="true"])) .mode input:checked + span, #show-usage[aria-pressed="true"] {
+  border-color: var(--selected-border, var(--accent-line));
   background: var(--accent-surface);
   color: var(--accent);
 }
@@ -734,13 +749,13 @@ select {
   .chip::before { display: none; }
 }
 
-:is(.vscode-high-contrast, .vscode-high-contrast-light) .mode input:checked + span {
-  border-color: var(--vscode-contrastActiveBorder, var(--accent));
+:is(.vscode-high-contrast, .vscode-high-contrast-light) .destinations {
+  --selected-border: var(--vscode-contrastActiveBorder, var(--accent));
 }
 
 @media (forced-colors: active) {
   :root { --focus: Highlight; --accent: LinkText; --accent-line: ButtonText; --line: ButtonText; }
-  .mode input:checked + span { border-color: Highlight; }
+  .destinations { --selected-border: Highlight; }
   .icon::before, .icon-plus::after, .icon-history::after, .codex-status[data-state="ready"] p::before {
     forced-color-adjust: none;
     background: ButtonText;
@@ -862,15 +877,54 @@ select {
   overflow-wrap: anywhere;
 }
 #file-choice button { color: var(--accent); }
-#measurements { margin-block: 8px; }
-#measurements details { border-top: 1px solid var(--line); padding-block: 6px; }
+#dashboard {
+  display: block;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0;
+}
+.report-controls {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.report-controls select { flex: 1 1 9em; max-width: 100%; }
+#running { color: var(--accent); margin-top: 6px; }
+#running::before { content: '● '; font-size: 0.8em; }
+#coverage, #measurements small { display: block; color: var(--muted); font-size: 0.92em; margin-block: 5px; }
+#usage-settings { margin-bottom: 8px; }
+#measurements { margin-block: 10px; }
+#measurements section, #measurements details { padding-block: 10px; }
+#measurements section + section, #measurements details + details { border-top: 1px solid var(--line); }
+#measurements :is(summary, section, select, button) { scroll-margin-top: 6em; }
+#measurements summary { cursor: pointer; font-weight: 600; }
+#measurements p, #measurements label { display: block; margin-top: 4px; }
+#measurements .usage-card {
+  background: var(--raised);
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+#measurements .usage-card + section { border: none; }
+.token-total { display: block; font-size: 1.75em; color: var(--accent); }
+.usage-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; margin-top: 7px; }
+.usage-card svg { display: block; width: 100%; height: 54px; fill: var(--accent); border-bottom: 1px solid var(--line); }
+.usage-card svg + .usage-pair, #measurements .usage-pair small { margin: 0; }
+#measurements meter { display: block; width: 100%; height: 10px; }
+#measurements meter::-webkit-meter-bar { background: var(--raised); border: none; }
+#measurements meter::-webkit-meter-optimum-value { background: var(--accent); }
 .task-card small { display: block; margin-top: 4px; }
 #comparison, #fidelity-result { white-space: pre-wrap; overflow-wrap: anywhere; }
 #comparison { max-height: 30vh; overflow: auto; }
 #fidelity button { white-space: normal; }
 #unlink-correction { margin: 4px; }
 @media (max-width: 360px) {
-  .mode span { padding-inline: 2px; }
+  .mode span, #show-usage { padding-inline: 2px; }
   .header { gap: 5px; }
 }
 
@@ -880,8 +934,8 @@ select {
 
   & .header { padding-block: 4px; gap: 4px; }
   & .header-actions { gap: 3px; }
-  & .mode { padding: 2px; }
-  & .mode span { padding: 2px; }
+  & .destinations { padding: 2px; }
+  & .mode span, & #show-usage { padding: 2px; }
   & #route, & .codex-status { padding-top: 3px; }
   & main { padding-block: 6px; }
   & .welcome { margin-top: min(4vh, 28px); }

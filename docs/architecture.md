@@ -89,6 +89,8 @@ Structured briefs use the same editable attachment as free-form briefs. Only the
 
 ## Local usage and quality
 
+The Usage dashboard and expanded usage settings share one metrics subscription. Opening Usage hides the conversation and composer without changing routes, interrupting streams or starting an assessment. Local calendar filters use the record end time. The default session filter uses the extension host session ID. Live output estimates stay separate from the provider totals.
+
 The metrics service receives numeric usage, identifiers and classifications. Responses usage is aggregated over completed rounds. Codex cumulative thread totals are differenced within a continuously observed thread. A new thread starts at zero. Restoring an existing thread discards the baseline until a new total is observed. Missing or decreasing counters give unavailable usage. Cached input and reasoning output are subsets and are never added to the reported total.
 
 Explicit links, task origins and continuation IDs group workflow requests. Overlap is counted once using the earliest start and latest finish. A recovered task indicates that only the time to disconnect was measured. Acceptance is developer-rated. A linked correction adds a local advisory factor and can move the recommendation up one supported level towards High. Neither access errors nor command exit codes change recommendations independently.

@@ -10,10 +10,13 @@
 </head>
 <body>
   <header class="header">
-    <fieldset class="mode" aria-label="Conversation mode">
-      <label><input type="radio" name="mode" value="chat" checked><span>Guide</span></label>
-      <label><input type="radio" name="mode" value="codex"><span>Work</span></label>
-    </fieldset>
+    <div class="destinations">
+      <fieldset class="mode" aria-label="Conversation mode">
+        <label><input type="radio" name="mode" value="chat" checked><span>Guide</span></label>
+        <label><input type="radio" name="mode" value="codex"><span>Work</span></label>
+      </fieldset>
+      <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
+    </div>
     <div class="header-actions">
       <button id="open-settings" class="icon-button" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings">
         <span class="settings-icon" aria-hidden="true">⚙︎</span>
@@ -26,6 +29,27 @@
       </button>
     </div>
   </header>
+  <main id="dashboard" aria-label="Usage" hidden>
+    <div class="report-controls">
+      <select aria-label="Usage report" id="report">
+        <option value="overview">Overview</option>
+        <option value="requests">Requests</option>
+        <option value="tasks">Work tasks</option>
+        <option value="workflows">Workflows</option>
+      </select>
+      <select aria-label="Period" id="period">
+        <option value="session">This session</option>
+        <option value="1">Today</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+    </div>
+    <p id="running" role="status" hidden></p>
+    <p id="coverage"></p>
+    <div id="measurements">Loading usage…</div>
+    <button id="usage-settings" type="button">Usage settings</button>
+  </main>
+  <div id="workspace">
   <div id="route"><button id="bring" hidden></button><span id="route-label" role="status"></span><div id="file-choice" hidden>
     Allow Guide to send file names, search matches and excerpts from this folder to <span id="files-provider">OpenAI</span>?
     <button id="allow-files">Allow reads</button> <button id="deny-files">Keep off</button>
@@ -109,6 +133,7 @@
     <p id="effort-check-status" class="visually-hidden" role="status"></p>
   </form>
   <p id="status" class="visually-hidden" role="status"></p>
+  </div>
   <template id="turn-template">
     <li class="turn">
       <div class="turn-user">
@@ -268,13 +293,7 @@
         </label>
         <p id="rate-description">Estimated output tokens per second and a 10-second rolling average. Graph shows 30 seconds of output with a dashed average line. Live estimates use roughly four characters per token and stay out of saved metrics.</p>
         <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
-        <p>Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
-        <select aria-label="Report" id="report">
-          <option value="session">Session</option><option value="requests">Requests</option>
-          <option value="tasks">Tasks</option><option value="workflows">Workflows</option>
-        </select>
-        <label id="past" hidden><input id="include-history" type="checkbox"> Include previous sessions</label>
-        <div id="measurements"></div>
+        <p>Only usage metadata is stored, without conversation text. Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
         <button id="clear-usage">Clear metrics</button>
       </details>
     </div>

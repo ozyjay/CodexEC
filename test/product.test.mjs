@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Metrics, difference, responseUsage} from '../src/metrics.cjs';
-import {totals} from '../media/usage.mjs';
+import {totals, periodRows} from '../media/usage.mjs';
 import {explain, assessDraft, assessReview} from '../media/assessment.mjs';
 import {compare, fixtures} from '../src/benchmark.cjs';
 import {validEvent} from '../src/codex-client.cjs';
@@ -137,4 +137,18 @@ test('live speed measures new text only and expires the one- and ten-second wind
   assert.equal(rate.sample(10250).average,2);
   assert.equal(rate.sample(11750).average,0);
   assert.equal(rate.changes.length,0);
+});
+
+test('usage periods follow local completion dates and only include opted-in history', () => {
+  const time = (offset, hour) => new Date(2026, 0, 3 + offset, hour).getTime();
+  const rows = [0,-1,-6,-7,-29,-30].map(offset => ({
+    end:time(offset,0), session:offset === -1 ? 'current' : 'old',
+  }));
+  const state = {session:'current', persist:true, rows};
+  const now = time(0,12);
+  assert.deepEqual(periodRows(state,'session',now),[rows[1]]);
+  assert.deepEqual(periodRows(state,'1',now),rows.slice(0,1));
+  assert.deepEqual(periodRows(state,'7',now),rows.slice(0,3));
+  assert.deepEqual(periodRows(state,'30',now),rows.slice(0,5));
+  assert.deepEqual(periodRows({...state,persist:false},'30',now),[rows[1]]);
 });

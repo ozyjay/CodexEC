@@ -10,7 +10,6 @@ import { createConversation } from './conversation.mjs';
 import { createPreferences, renderRoute } from './preferences.mjs';
 
 const vscode = acquireVsCodeApi();
-const usage = usagePanel(message => vscode.postMessage(message));
 /** @typedef {{id:string, name:string, efforts:string[], defaultEffort:string, unavailableModel?:string}} Model */
 /** @typedef {{status:string, reply:string, taskId?:string}} Entry */
 const disconnectedModel = { id: '', efforts: [], defaultEffort: '' };
@@ -67,6 +66,14 @@ const responseLength = byId('response-length');
 const settings = byId('settings');
 const openSettings = byId('open-settings');
 const closeSettings = byId('close-settings');
+const usage = usagePanel(post);
+let settingsOpener = openSettings;
+byId('usage-settings').onclick = () => {
+  settingsOpener = byId('usage-settings');
+  byId('usage').open = true;
+  settings.showModal();
+  byId('liveUsage').focus();
+};
 const rates = liveRates(byId('live-rates'));
 const liveUsage = byId('liveUsage');
 function setLiveUsage(value) {
@@ -94,7 +101,8 @@ openSettings.addEventListener('click', () => {
 closeSettings.addEventListener('click', () => settings.close());
 settings.addEventListener('close', () => {
   byId('usage').open = false;
-  openSettings.focus();
+  settingsOpener.focus();
+  settingsOpener = openSettings;
 });
 const chatModelSelect = byId('chat-model');
 const assessmentSource = byId('assessment-source');
@@ -181,6 +189,7 @@ function render() {
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
   renderRoute({modeInputs, correction, composer, chat, codex});
+  usage.activity(chat.busy, codex.busy);
   if (renderedModel !== composer.model) {
     const options = composer.model.efforts.map(effort => new Option(effortLabels[effort], effort));
     if (model && !options.length) options.push(new Option('Default', ''));
@@ -427,7 +436,7 @@ function updateCodexPicker(data) {
 }
 
 window.addEventListener('message', ({ data }) => {
-  if (data?.type === 'usageState') return usage(data);
+  if (data?.type === 'usageState') return usage.receive(data);
   if (data && research.receive(data, composer.assessmentTrigger)) return;
   if (data?.type === 'composerPreferences') {
     for (const select of appearance) {
@@ -530,6 +539,7 @@ window.addEventListener('message', ({ data }) => {
 });
 
 function switchMode(nextMode) {
+  usage.show(false);
   correction = undefined;
   research.invalidate();
   useMode(nextMode);
@@ -539,9 +549,14 @@ function switchMode(nextMode) {
   renderConversation();
 }
 
+byId('show-usage').onclick = () => {
+  if (openAdvice) closeAdvice(false);
+  usage.show(!usage.visible);
+};
 byId('bring').onclick = () => handover.request('bring');
 for (const input of modeInputs) {
-  input.onchange = () => { if (input.checked) switchMode(input.value); };
+  input.onclick = () => usage.show(false);
+  input.onchange = () => { if (input.checked && input.value !== composer.mode) switchMode(input.value); };
 }
 
 draftField.addEventListener('input', () => {
@@ -573,7 +588,12 @@ chip.addEventListener('click', () => {
   else if (!chip.hidden) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && openAdvice && !document.querySelector('dialog[open]')) {
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (usage.visible) {
+    event.preventDefault();
+    usage.show(false);
+    byId('show-usage').focus();
+  } else if (openAdvice) {
     event.preventDefault();
     event.stopPropagation();
     closeAdvice(true);
@@ -597,7 +617,7 @@ document.addEventListener('linkCorrection', event => {
 });
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
-  if (send.disabled || send.hidden) return;
+  if (usage.visible || send.disabled || send.hidden) return;
   const submission = composer.prepareSubmission();
   if (!submission) return;
   pendingSubmission = { requestId: ++nextRequestId, attachmentId: handover.attachment?.id, ...submission };
