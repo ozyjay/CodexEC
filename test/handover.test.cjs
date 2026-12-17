@@ -1022,3 +1022,115 @@ test('a blocked recovery keeps verified progress and retries only outstanding mi
   assert.equal(w.plan.completed.length,2);
   assert.equal(f.calls.length,1);
 });
+
+function projectFixture(t) {
+  const fs = require('node:fs');
+  const root = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'conatus-plan-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const {ProjectPlans} = require('../src/project-plans.cjs');
+  const plans = new ProjectPlans(()=>root,()=>false,()=> 'a'.repeat(40));
+  const f = automated();
+  f.workflow.plans = plans;
+  return {...f,plans,fs};
+}
+
+test('project plan survives history clearing and continues via a new, explicitly approved proposal', async t => {
+  const f = projectFixture(t);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await finish();
+  const [name] = f.plans.list();
+  const doc = f.plans.read(name);
+  assert.ok(f.calls[0].input[0].text.includes('docs/plans/' + name));
+  assert.deepEqual(doc.plan.pending,['Show saved items in list']);
+  assert.match(doc.activity,/HEAD at recording · a{40}/);
+  assert.equal(doc.plan.completed[0].evidence,trackerEvidence.evidence);
+  const stored = f.values.get('guide.workflow');
+  assert.equal(stored.plan,undefined);
+  assert.equal(stored.goal,undefined);
+  assert.equal(stored.project.name,name);
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,plans:f.plans,
+    checker:()=>null,publish:()=>{},warn:assert.fail});
+  assert.equal(restored.state.stage,'paused');
+  assert.deepEqual(restored.state.plan.pending,doc.plan.pending);
+  await f.workflow.clear();
+  await f.service.clearHistory();
+  await f.tasks.clear();
+  f.workflow.offer(doc.project);
+  assert.equal(f.calls.length,1);
+  const index = f.chat.entries.length-1;
+  f.tasks.review(index);
+  const preview = f.messages.at(-1);
+  assert.equal(preview.project.project.name,name);
+  f.tasks.prepare({token:preview.token,destination:'current',indices:[index],format:'original'});
+  f.chat.connection.reply = async (_,history) => {
+    assert.match(history.at(-1).content,/Migration test passed/);
+    return JSON.stringify({...trackerEvidence,decision:'complete',review:'Complete',instructions:''});
+  };
+  assert.ok(f.tasks.preview);
+  await f.tasks.run({id:f.tasks.preview.id,draft:'Show saved items',effort:'low',
+    automation:{...f.config,plan:{pending:doc.plan.pending,notes:doc.plan.notes}}});
+  await finish();
+  assert.equal(f.workflow.state.stage,'complete');
+  assert.equal(f.calls.length,2);
+  assert.deepEqual(f.plans.list(),[name]);
+  assert.equal(f.plans.read(name).plan.completed.length,2);
+  assert.throws(()=>f.workflow.offer(f.plans.read(name).project),/complete/);
+});
+
+test('a concurrent edit during Guide review pauses without applying stale progress', async t => {
+  const f = projectFixture(t);
+  f.workflow.warn = () => {};
+  f.chat.connection.reply = async () => {
+    const doc = f.plans.read(f.plans.list()[0]);
+    f.fs.appendFileSync(doc.file,'\nManual decision\n');
+    return JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
+  };
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.workflow.state.plan.completed.length,0);
+  assert.match(f.plans.read(f.plans.list()[0]).activity,/Manual decision/);
+  assert.equal(f.calls.length,1);
+});
+
+test('editing a saved plan after preview prevents dispatch until a fresh review', async t => {
+  const f = projectFixture(t);
+  f.service.clear();
+  f.plans.save({goal:f.config.goal,plan:{...trackerPlan(),completed:[]}});
+  const doc = f.plans.read(f.plans.list()[0]);
+  f.workflow.offer(doc.project);
+  const index = f.chat.entries.length-1;
+  f.tasks.review(index);
+  const {token} = f.messages.at(-1);
+  f.tasks.prepare({token,destination:'current',indices:[index],format:'original'});
+  assert.ok(f.tasks.preview);
+  f.fs.appendFileSync(doc.file,'\nNew constraint\n');
+  await assert.rejects(f.tasks.run({id:f.tasks.preview.id,draft:doc.plan.pending[0],effort:'low',
+    automation:{...f.config,plan:trackerPlan()}}),/plan changed/);
+  assert.equal(f.calls.length,0);
+  assert.match(f.plans.read(doc.project.name).activity,/New constraint/);
+});
+
+test('resuming a legacy paused plan migrates reviewed progress and records a failed check without advancing', async t => {
+  const f = projectFixture(t);
+  f.workflow.plans = undefined;
+  const plan = trackerPlan();
+  await f.tasks.run({...f.request,automation:{...f.config,plan}});
+  f.workflow.pause();
+  await finish();
+  f.workflow.plans = f.plans;
+  const w = f.workflow.state;
+  f.tasks.tasks.at(-1).summary = 'Observed · npm run check · exit 1 (failed)';
+  f.chat.connection.reply = async () => JSON.stringify({decision:'correct',review:'Fix the migration',
+    instructions:'Correct the failing verification',nextTitle:plan.pending[0],
+    milestones:[{title:plan.pending[0],...trackerEvidence,milestoneMet:false,evidence:'Check failed'}]});
+  f.workflow.handle({action:'resume',id:w.id,config:{...f.config,plan,planTask:w.task}});
+  await finish();
+  const doc = f.plans.read(w.project.name);
+  assert.deepEqual(doc.plan.pending,plan.pending);
+  assert.match(doc.activity,/exit 1/);
+  assert.match(doc.activity,/Correct the failing verification/);
+  assert.equal(doc.plan.last?.evidence,'Check failed');
+  assert.equal(f.calls.length,1);
+});

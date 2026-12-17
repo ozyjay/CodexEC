@@ -14,6 +14,7 @@ const apple = require('./apple-assessment.cjs');
 const {localChatModel, replyLocal} = require('./ollama-chat.cjs');
 const { ChatSession } = require('./chat-session.cjs');
 const { Metrics } = require('./metrics.cjs');
+const { ProjectPlans } = require('./project-plans.cjs');
 const { WorkflowCoordinator } = require('./workflow.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
@@ -168,8 +169,17 @@ function activate(context) {
     data => { if (showingMetrics && currentView?.visible) void currentView.webview.postMessage(data); },
     () => void vscode.window.showWarningMessage('Could not update local metrics. Check retention or clear metrics again.'));
   chat.metrics = session.metrics = handover.metrics = metrics;
+  const plans = new ProjectPlans(() => chat.workspace?.(),
+    file => vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.fsPath === file),
+    () => {
+      const git = vscode.extensions.getExtension('vscode.git');
+      const root = localWorkspace();
+      if (!git?.isActive || !root) return '';
+      const commit = git.exports.getAPI(1).getRepository(vscode.Uri.file(root))?.state.HEAD?.commit;
+      return /^[a-f0-9]{40,64}$/.test(commit) ? commit : '';
+    });
   workflow = tasks.workflow = new WorkflowCoordinator({
-    storage:context.workspaceState, tasks,
+    storage:context.workspaceState, tasks, plans,
     checker:() => localChecker ?? (!local && assessment.assessmentEnabled ?
       {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined),
     publish:data => currentView?.webview.postMessage(data),
@@ -249,7 +259,7 @@ function activate(context) {
   async function clearHistory() {
     const choice = await vscode.window.showWarningMessage('Clear Conatus history for this workspace?', {
       modal: true,
-      detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Codex CLI threads are stored separately.',
+      detail: 'This permanently removes local Guide and Work conversations, workflow progress, links, metrics and attachments. Markdown plans in docs/plans remain on disk. Codex CLI threads are stored separately.',
     }, 'Clear history');
     if (choice !== 'Clear history') return;
     if (chat.active || session.active) {
@@ -376,6 +386,37 @@ function activate(context) {
         }
       }
       cancelCurrentCheck = cancelAssessment;
+      async function projectPlan(openCurrent) {
+        try {
+          const revision = handover.revision();
+          const root = chat.workspace?.();
+          const current = workflow?.state;
+          const choices = openCurrent ? [] : plans.list();
+          if (!openCurrent && !choices.length) {
+            void vscode.window.showInformationMessage('No plans in docs/plans yet. Start one in Guide with Review task → Automate → Milestones.');
+            return;
+          }
+          const name = openCurrent ? current?.project?.name : await vscode.window.showQuickPick(choices, {
+            title:'Project plans · docs/plans', placeHolder:'Choose a plan to preview and continue in Guide',
+          });
+          if (!name || root !== chat.workspace?.()) return;
+          const doc = plans.read(name);
+          const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
+          await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
+          if (openCurrent || !doc.plan.pending.length) return;
+          const choice = await vscode.window.showInformationMessage('Add the next milestone to Guide for review?',{
+            modal:true, detail:doc.plan.pending[0] + '\n\nThe title enters Guide history. You approve each Work run.',
+          },'Continue in Guide');
+          if (choice !== 'Continue in Guide' || currentView !== view) return;
+          if (root !== chat.workspace?.() || revision !== handover.revision())
+            throw Error('Conversation changed. Choose the plan again.');
+          workflow?.offer(doc.project);
+          handover.post?.({type:'handoverOpen',mode:'chat'});
+        } catch (error) {
+          void vscode.window.showWarningMessage(asError(error).message);
+        }
+      }
+
       async function exportPlan(id) {
         const content = workflow?.exportPlan(id);
         if (!content) return;
@@ -405,7 +446,8 @@ function activate(context) {
             }
             break;
           case 'workflow':
-            if (message.action === 'export') void exportPlan(message.id);
+            if (message.action === 'plans' || message.action === 'openPlan') void projectPlan(message.action === 'openPlan');
+            else if (message.action === 'export') void exportPlan(message.id);
             else workflow?.handle(message);
             break;
           case 'task':

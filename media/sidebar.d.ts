@@ -2,6 +2,7 @@
 interface SidebarElements {
   'guide-live': HTMLElementTagNameMap['small'];
   'work-live': HTMLElementTagNameMap['small'];
+  'project-plans': HTMLElementTagNameMap['button'];
   'show-usage': HTMLElementTagNameMap['button'];
   'open-settings': HTMLElementTagNameMap['button'];
   'conversation-history': HTMLElementTagNameMap['button'];
@@ -161,12 +162,15 @@ interface SidebarElements {
   'automation': HTMLElementTagNameMap['div'];
   'automate': HTMLElementTagNameMap['input'];
   'flow-fields': HTMLElementTagNameMap['div'];
+  'project-step': HTMLElementTagNameMap['p'];
+  'goal-field': HTMLElementTagNameMap['label'];
   'flow-goal': HTMLElementTagNameMap['textarea'];
   'plan-editor': HTMLElementTagNameMap['details'];
   'plan-count': HTMLElementTagNameMap['span'];
   'plan-pending': HTMLElementTagNameMap['textarea'];
   'plan-notes': HTMLElementTagNameMap['textarea'];
   'plan-warning': HTMLElementTagNameMap['p'];
+  'project-notice': HTMLElementTagNameMap['p'];
   'flow-adaptive': HTMLElementTagNameMap['input'];
   'flow-effort-label': HTMLElementTagNameMap['span'];
   'flow-effort': HTMLElementTagNameMap['select'];

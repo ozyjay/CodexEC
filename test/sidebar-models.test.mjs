@@ -1345,3 +1345,34 @@ test('Resume previews optional direct Work summaries and resets consent on reope
   element('flow-resume').click();
   assert.equal(messages.at(-1).config.followUps,undefined);
 });
+
+test('project plans keep the checklist in Markdown and confirm only the next task', async t => {
+  const {receive,messages,element,sol,astra,edit} = await openSidebar(t);
+  edit('Keep this draft');
+  receive({type:'codexState',model:sol,entries:[],busy:false});
+  receive({type:'chatState',entries:[],busy:false,access:{web:false,files:false}});
+  receive({type:'workflowState',version:1,env:{model:astra.id}});
+  element('project-plans').click();
+  assert.equal(messages.at(-1).action,'plans');
+  const project = {goal:'Improve storage',project:{name:'storage.md'},plan:{
+    completed:[{title:'Save'}],pending:['2. Restore','Export'],notes:'Keep SQLite'}};
+  receive({type:'handoverPreview',project,token:'p',inline:true,index:0,instructions:'2. Restore',
+    source:'chat',dest:'codex',items:[{index:0,text:'User\nContinue plan'}],
+    options:[{label:'New',value:'new',position:0}]});
+  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:'2. Restore',
+    attachment:{id:'a',text:'User\nContinue plan'},model:sol,cwd:'/repo',destination:'New'});
+  assert.equal(element('plan-editor').hidden,true);
+  assert.equal(element('goal-field').hidden,true);
+  assert.match(element('project-step').textContent,/storage.md · 2. Restore/);
+  assert.equal(element('automate').checked,true);
+  assert.ok(!messages.some(m => m.action === 'run'));
+  element('task-run').click();
+  assert.deepEqual(messages.at(-1).automation.plan.pending,project.plan.pending);
+  assert.equal(element('draft').value,'Keep this draft');
+  receive({type:'workflowState',version:1,active:true,env:{model:astra.id},
+    workflow:{...project,id:'w',task:'t',stage:'paused',count:1}});
+  assert.equal(element('plan-items').hidden,true);
+  assert.equal(element('plan-export').hidden,true);
+  element('flow-edit').click();
+  assert.equal(messages.at(-1).action,'openPlan');
+});

@@ -52,7 +52,9 @@ class WorkflowCoordinator {
   /** @type {Promise<any>} */ tail = Promise.resolve();
   version = 0;
   check = Number.MAX_SAFE_INTEGER;
-  constructor({storage, tasks, checker, publish, warn}) {
+  constructor(options) {
+    const {storage, tasks, checker, publish, warn, plans} = options;
+    this.plans = plans;
     this.storage = storage;
     this.tasks = tasks;
     this.h = tasks.handover;
@@ -64,10 +66,45 @@ class WorkflowCoordinator {
     const {otherPlans = [], ...current} = structuredClone(storage.get(key) ?? {});
     this.otherPlans = otherPlans;
     this.state = current.id ? current : undefined;
+    for (const w of [this.state,...this.otherPlans]) {
+      if (!w?.project) continue;
+      try {
+        const doc = plans.read(w.project.name);
+        Object.assign(w,{project:doc.project,goal:doc.goal,plan:doc.plan,unavailable:false,
+          stage:doc.plan.pending.length ? 'paused' : 'complete'});
+      } catch {
+        w.stage = 'paused';
+        w.goal = 'Project plan unavailable';
+        w.unavailable = true;
+        warn('Open the saved plan in docs/plans to check its location and format.');
+      }
+    }
     if (this.state && this.state.stage !== 'complete') {
       this.state.stage = 'paused';
-      this.state.reason = 'Review settings to resume this session.';
+      this.state.reason = this.state.unavailable ? 'Check the saved document in docs/plans.' : 'Review settings to resume this session.';
     }
+  }
+
+  // Selecting a file creates only a local, editable proposal. The document
+  // cannot grant tool permissions, change providers or approve a Work run.
+  offer(project) {
+    this.h.idle();
+    if (this.authorised && this.state?.stage !== 'approval') throw Error('Pause automation before changing plans.');
+    const {plan} = this.plans.check(project);
+    if (!plan.pending.length) throw Error('All milestones in this plan are complete.');
+    this.chat.entries.push({id:randomUUID(),project,proposal:true,status:'completed',
+      draft:'Continue project plan · ' + project.name,
+      reply:'Next milestone from the saved plan\n\n' + plan.pending[0],
+      instructions:plan.pending[0],...(this.chat.connection.local && {ollama:this.chat.connection.local.tag})});
+    this.chat.historyRevision++;
+    this.chat.onSave({entries:this.chat.entries});
+    this.chat.onChange();
+  }
+
+  projectFor(entry) {
+    if (!entry?.project) return;
+    const {goal,plan,project} = this.plans.check(entry.project);
+    return {goal,plan,project};
   }
 
   // Direct turns have no task sharing policy. Preview only bounded facts and
@@ -133,6 +170,12 @@ class WorkflowCoordinator {
 
   save() {
     const snapshot = structuredClone(this.otherPlans.length ? {...this.state,otherPlans:this.otherPlans} : this.state);
+    for (const w of [snapshot,...(snapshot?.otherPlans ?? [])]) {
+      if (w?.project) {
+        delete w.plan;
+        delete w.goal;
+      }
+    }
     const write = this.tail.then(() => this.storage.update(key, snapshot));
     this.tail = write.catch(() => this.warn('Unable to save workflow progress.'));
     return write;
@@ -167,23 +210,39 @@ class WorkflowCoordinator {
       return planMarkdown(w);
   }
 
-  validate(config, share, destination = this.h.stores.codex.activeId) {
+  validate(config, share, destination = this.h.stores.codex.activeId, source = /** @type {any} */ (undefined)) {
     if (!config) return;
     this.sync();
     const w = this.state;
-    if (this.otherPlans.some(plan => plan.chat === this.h.stores.chat.activeId && plan.codex === destination))
+    if (!source && this.otherPlans.some(plan => plan.chat === this.h.stores.chat.activeId && plan.codex === destination))
       throw Error('Open the linked conversation to resume its plan.');
-    const same = w && w.stage !== 'complete' && w.chat === this.h.stores.chat.activeId && w.codex === destination;
+    const same = !source && w && w.stage !== 'complete' && w.chat === this.h.stores.chat.activeId && w.codex === destination;
     if (config.planTask !== (same && w.plan ? w.task : undefined))
       throw Error('The plan changed. Reopen task review.');
-    validatePlan(config.plan,same ? w.plan : undefined);
+    const previous = source || (same ? w : undefined);
+    if (previous?.unavailable) throw Error('Reopen the project plan first.');
+    if (previous?.project) {
+      this.plans.check(previous.project);
+      if (config.goal !== previous.goal || config.plan?.notes !== previous.plan.notes ||
+          JSON.stringify(config.plan?.pending) !== JSON.stringify(previous.plan.pending))
+        throw Error('The project plan changed. Reopen it before continuing.');
+    }
+    validatePlan(config.plan,previous?.plan);
     if (!share || config.version !== this.version || typeof config.goal !== 'string' ||
         !config.goal.trim() || config.goal.length > 4000 || typeof config.adaptive !== 'boolean' ||
         !supported(this.chat.connection.chatModel,config.effort))
       throw Error('Check the goal, Guide model, effort and sharing settings before automating.');
+    return previous;
   }
 
-  accepted(record, config) {
+  prepare(config, previous) {
+    if (!config?.plan || !this.plans) return;
+    const prepared = {goal:config.goal.trim(),plan:editPlan(config.plan,previous?.plan),project:previous?.project};
+    this.plans.save(prepared);
+    return prepared;
+  }
+
+  accepted(record, config, prepared = /** @type {any} */ (undefined)) {
     if (!config) {
       if (this.authorised) this.pause('Automation is off for this task.');
       return;
@@ -191,33 +250,49 @@ class WorkflowCoordinator {
     this.recovery = undefined;
     const {chat,codex,id:task} = record;
     const old = this.state;
-    const same = old && old.chat === chat && old.codex === codex && old.stage !== 'complete';
+    const same = old && old.project?.name === prepared?.project?.name && old.chat === chat && old.codex === codex && old.stage !== 'complete';
     if (old?.plan && (old.chat !== chat || old.codex !== codex)) {
       this.otherPlans.push(old.stage === 'complete' ? old : {...old,stage:'paused',reason:'Review settings to resume this plan.'});
     }
+    if (prepared) this.otherPlans = this.otherPlans.filter(item =>
+      !(item.chat === chat && item.codex === codex) && item.project?.name !== prepared.project.name);
     this.state = {id:same ? old.id : randomUUID(), chat, codex, task, goal:config.goal.trim(),
       adaptive:config.adaptive, effort:config.effort, count:same ? old.count : 0,
-      plan:editPlan(config.plan,same ? old.plan : undefined)};
+      plan:editPlan(config.plan,same ? old.plan : undefined),...prepared};
     this.authorised = true;
     this.set('working');
   }
 
-  // Called only for a live, approved task. Refresh and recovery never schedule work.
-  finished(record) {
+  // Recovery may append evidence, but never starts a review.
+  finished(record, recovered = false) {
     const w = this.state;
     if (w?.task !== record.id) return;
+    if (w.project && !w.unavailable && record.share && record.summary && w.logged !== record.id) {
+      if (this.chat.workspace && record.cwd && record.cwd !== this.chat.workspace()) return this.planConflict();
+      try {
+        this.plans.recordWork(w,record);
+        w.logged = record.id;
+        this.save();
+      } catch { return this.planConflict(); }
+    }
     if (record.state === 'completed' && !w.counted) {
       w.count++;
       w.counted = true;
       this.save();
       this.sync();
     }
-    if (w.stage !== 'working' || !this.authorised) return;
+    if (recovered || w.stage !== 'working' || !this.authorised) return;
     if (record.state !== 'completed' || !record.share || !record.summary)
       return this.pause('Check the Work outcome before continuing.');
     w.link = this.h.link('chat',w.chat)?.id;
     if (!w.link) return this.pause('Review the conversation link.');
     this.set('waiting');
+  }
+
+  planConflict() {
+    const reason = 'Could not update the project plan. Save your edits and reopen it from Plans.';
+    this.warn(reason);
+    this.pause(reason);
   }
 
   handle(message) {
@@ -228,7 +303,7 @@ class WorkflowCoordinator {
     if (message.action === 'end') { void this.clear(false).catch(() => {}); return; }
     if (message.action !== 'resume' || w.stage !== 'paused' || !message.config) return;
     try { this.validate(message.config, true); }
-    catch { return this.pause('Review the updated Guide settings.'); }
+    catch { return w.project ? this.planConflict() : this.pause('Review the updated Guide settings.'); }
     const record = this.tasks.tasks.find(t => t.id === w.task);
     const link = this.h.link('chat');
     if (!record || this.h.stores.chat.activeId !== w.chat || this.h.stores.codex.activeId !== w.codex ||
@@ -240,6 +315,10 @@ class WorkflowCoordinator {
     if (message.config.followUps && JSON.stringify(message.config.followUps) !== JSON.stringify(summaries))
       return this.pause('Work changed. Check the summaries and resume again.');
     const {effort, goal, adaptive} = message.config;
+    try {
+      const prepared = this.prepare(message.config,w);
+      if (prepared) Object.assign(w,prepared);
+    } catch { return this.planConflict(); }
     Object.assign(w,{effort, goal:goal.trim(), adaptive, link:link?.id, plan:editPlan(message.config.plan,w.plan)});
     this.authorised = true;
     const reviewed = this.lastReview(w);
@@ -285,6 +364,19 @@ class WorkflowCoordinator {
     if (!record?.share || !record.summary || record.state !== 'completed' || !entry ||
         (!recovery && this.lastReview(w)))
       return this.pause('Review the saved result in Work.');
+    let activity;
+    if (w.project) {
+      if (this.chat.workspace && record.cwd && record.cwd !== this.chat.workspace()) return this.planConflict();
+      try {
+        if (w.logged !== record.id) {
+          this.plans.recordWork(w,record);
+          w.logged = record.id;
+        }
+        const history = this.plans.check(w.project).activity;
+        const quoted = record.summary.split('\n').map(s => '> ' + s).join('\n');
+        activity = history.replace(quoted,'').slice(-5000);
+      } catch { return this.planConflict(); }
+    }
     const revision = this.h.revision();
     this.revision = revision;
     await Promise.all([this.set('checking'), this.h.stores.codex.flush(), this.tasks.save()]);
@@ -303,12 +395,18 @@ class WorkflowCoordinator {
     const fallback = w.adaptive && !check.recommendation;
     const review = {through:recovery?.through,status:'',decision:'',id:w.review,reviewTask:w.task,draft:'Review progress towards ' + w.goal,reply:'',fallback};
     const options = {workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
-      applied:!!check.recommendation, reviewPrompt:reviewPrompt(w.goal,entry.draft,record.summary,w.plan,recovery),
+      applied:!!check.recommendation, reviewPrompt:reviewPrompt(w.goal,entry.draft,record.summary,w.plan && {...w.plan,activity},recovery),
       parseReview:entry => parseReview(entry,w.plan,!!recovery),
       onReviewed:() => {
         if (this.state !== w || signal.aborted) return;
         if (review.status !== 'completed' || !review.decision) return this.pause('Review incomplete. Check the reply or retry.');
-        recordReview(w,review);
+        if (w.project) {
+          const updated = {...w,plan:structuredClone(w.plan)};
+          recordReview(updated,review);
+          try { this.plans.recordReview(updated,review); }
+          catch { return this.planConflict(); }
+          Object.assign(w,updated);
+        } else recordReview(w,review);
         if (review.decision === 'blocked') this.pause('Guide needs your input.');
         else if (review.decision === 'complete') { this.authorised = false; this.set('complete','Goal met'); }
         else this.set('approval');

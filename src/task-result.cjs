@@ -13,6 +13,8 @@ function activityCounts(entry) {
 function testReport(entry) {
   if (entry.status !== 'completed') return;
   const reply = entry.reply ?? '';
+  const suite = /^(?:\*\*Verification:\*\* )?All (\d{1,8}) tests passed, type checking passed and `git diff --check` passed\.(?: Live development-host verification was not performed\.)?$/im.exec(reply);
+  if (suite) return suite[1] + ' tests passed, type checking and git diff --check passed';
   const counts = /^(?:[-*] )?(?:\*\*)?Tests:(?:\*\*)? (\d{1,8}) passed, (\d{1,8}) failed(?:, (\d{1,8}) skipped)?\.?[ \t]*$/im.exec(reply);
   if (counts) return counts[1] + ' passed, ' + counts[2] + ' failed' +
     (counts[3] ? ', ' + counts[3] + ' skipped' : '');
@@ -20,6 +22,18 @@ function testReport(entry) {
   if (checks) return (checks[1] ? 'TypeScript checks passed, ' : '') + checks[2] + ' tests passed';
   const result = /^(?:[ \t]*[-*] )?Tests (passed|failed)\.?[ \t]*$/im.exec(reply);
   if (result) return 'Tests ' + result[1].toLowerCase();
+}
+
+// Match whole commands only. Never infer a check result from a pipeline,
+// command sequence or an arbitrary substring in a script.
+function verification(activity) {
+  if (activity.kind !== 'command' || !Number.isInteger(activity.exitCode) ||
+      !['completed','failed'].includes(activity.status)) return;
+  const raw = activity.lines?.[0] ?? '';
+  const shell = /^\/(?:usr\/)?bin\/(?:bash|zsh|sh) -lc (['"])([^'"\r\n]+)\1$/.exec(raw);
+  const command = shell?.[2] ?? raw;
+  if (!/^(?:npm (?:run (?:check|typecheck|test|lint|build)|test)|node --test|git diff --check|cargo (?:test|check)|go test \.\/\.\.|python3 -m (?:pytest|unittest)|pytest)$/.test(command)) return;
+  return command + ' · exit ' + activity.exitCode + (activity.status === 'failed' ? ' (failed)' : '');
 }
 
 function summary(entry) {
@@ -38,6 +52,7 @@ function summary(entry) {
     if (target && !target.split('/').includes('..') && !files.has(target)) files.set(target, 'Shell write to');
   }
   const report = testReport(entry);
+  const checks = activities.map(verification).filter(Boolean).slice(-12);
   return [
     'Codex task · ' + entry.status,
     files.size ? 'Recorded changes · ' + files.size + (files.size === 1 ? ' file' : ' files') +
@@ -46,7 +61,8 @@ function summary(entry) {
       (files.size > 10 ? '\nAdditional files in Codex.' : '') : 'No completed file changes recorded.',
     'Commands · ' + succeeded + ' succeeded, ' + failed + ' failed, ' +
       (commands - succeeded - failed) + ' unconfirmed.',
-    report ? 'Codex reported · ' + report : 'Verification · No recognised test result.',
+    ...checks.map(check => 'Observed · ' + check),
+    report ? 'Codex reported · ' + report : !checks.length && 'Verification · No recognised test result.',
     (failed || entry.status !== 'completed') && 'Outstanding · Review incomplete work or failures in Codex.',
   ].filter(Boolean).join('\n');
 }

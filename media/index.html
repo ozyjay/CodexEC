@@ -15,6 +15,7 @@
         <label><input type="radio" name="mode" value="chat" checked><span>Guide<small id="guide-live" hidden>Active</small></span></label>
         <label><input type="radio" name="mode" value="codex"><span>Work<small id="work-live" hidden>Active</small></span></label>
       </fieldset>
+      <button id="project-plans" type="button" title="Open a project plan from docs/plans">Plans</button>
       <button id="show-usage" type="button" aria-controls="dashboard" aria-pressed="false">Usage</button>
     </div>
     <div class="header-actions">
@@ -95,7 +96,7 @@
     <h2 id="flow-heading">Resume automation</h2>
     <div id="flow-edit-fields"></div>
     <section id="flow-recovery" hidden>
-      <p>When a review is unfinished or there’s new Work, Guide checks remaining milestones in order using shared evidence and permitted workspace reads.</p>
+
       <div id="flow-follow-ups" hidden>
         <label><input type="checkbox" id="flow-share-later"> Share these direct Work summaries with Guide for this review</label>
         <pre id="flow-summaries"></pre>
@@ -356,7 +357,8 @@
     <div id="automation">
       <label><input id="automate" type="checkbox"> Automate</label>
       <div id="flow-fields" hidden>
-        <label class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
+        <p id="project-step" hidden></p>
+        <label id="goal-field" class="model-field">Goal<textarea id="flow-goal" rows="3" maxlength="4000" placeholder="What should Guide work towards?"></textarea></label>
         <details id="plan-editor">
           <summary>Milestones <span id="plan-count"></span></summary>
           <label class="model-field">Remaining outcomes, in order
@@ -368,10 +370,11 @@
           </label>
           <p id="plan-warning" role="alert"></p>
         </details>
+        <p id="project-notice" hidden>Conatus saves shared results and reviews in docs/plans. Work can consult the file. Guide receives the plan and recent activity.</p>
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>
-        <p>After each approved task, Guide reviews the goal, plan, instructions and shared result using conversation history and enabled research tools. You approve every Work run. Automation pauses on restart.</p>
+        <p>Guide reviews shared results with the tools above. You approve every Work run.</p>
         <p id="flow-check-info"></p>
       </div>
     </div>

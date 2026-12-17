@@ -143,7 +143,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-error').textContent = el('task-target').textContent = '';
     el('task-share').checked = true;
     el('task-guidance').checked = false;
-    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '',data.instructions);
+    flow.begin(data.items.find(e => e.index === data.index)?.text.slice(5) ?? '',data.instructions,data.project);
     el('task-share').onchange = () => flow.share(el('task-share').checked);
     el('return-notice').textContent = '';
     panel.showModal();
@@ -224,7 +224,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     target.title = data.destination;
     if (!data.token) el('task-share').checked = true;
     el('return-notice').hidden = false;
-    const disclosure = 'Future Guide requests may send status, changed filenames and verification results. Commands, logs and diffs stay in Codex.';
+    const disclosure = 'Guide may receive status, filenames, command counts, recognised check names, exit codes and reported results.';
     if (el('task-share').checked) el('return-notice').textContent = disclosure;
     el('task-share').onchange = () => {
       flow.share(el('task-share').checked);

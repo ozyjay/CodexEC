@@ -146,7 +146,7 @@ class Handover {
     }));
   }
 
-  review(mode, action, index, taskSource, returnTask) {
+  review(mode, action, index, taskSource, returnTask, project) {
     const guided = !!returnTask;
     this.idle();
     const incoming = action === 'bring' || action === 'taskReturn' || action === 'updates' || action === 'retry';
@@ -201,7 +201,7 @@ class Handover {
     const token = randomUUID();
     this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, guided, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index, instructions:record.entries[index].instructions ?? record.entries[index].reply}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
+    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index, project, instructions:record.entries[index].instructions ?? record.entries[index].reply}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {

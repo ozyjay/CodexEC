@@ -65,7 +65,7 @@ class TaskCoordinator {
       throw Error('Choose an available Guide reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
     if (this.handover.pending) throw Error('Remove the attached context first.');
-    this.handover.review('chat', 'act', index);
+    this.handover.review('chat', 'act', index, undefined, undefined, this.workflow?.projectFor(entry));
   }
 
   prepare(message) {
@@ -98,7 +98,8 @@ class TaskCoordinator {
     if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
-    this.workflow?.validate(automation,share,p.attachment.destinationId);
+    const source = automation && this.workflow?.projectFor(this.chat.entries[p.index]);
+    const previous = this.workflow?.validate(automation,share,p.attachment.destinationId,source);
     this.preview = undefined;
     this.handover.clear();
     const {sourceId:chat, destinationId:codex} = p.attachment;
@@ -108,9 +109,10 @@ class TaskCoordinator {
     const target = store.records.get(codex);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
     if (target?.cwd && target.cwd !== p.cwd) throw Error('Open the original workspace first.');
+    const prepared = this.workflow?.prepare(automation,previous);
     this.tasks.push(record);
     const task = {
-      id, guidance, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
+      id, guidance, planFile:prepared?.project?.name, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;
@@ -141,7 +143,7 @@ class TaskCoordinator {
       this.tasks.pop();
       throw Error('Codex is busy. Review the task again.');
     }
-    this.workflow?.accepted(record,automation);
+    this.workflow?.accepted(record,automation,prepared);
     if (automation) Object.assign(task,{workflow:this.workflow?.state.id,
       correction:this.chat.entries[p.index].decision === 'correct' ? this.chat.entries[p.index].reviewTask : undefined});
     this.chat.onChange();
@@ -193,6 +195,7 @@ class TaskCoordinator {
         this.handover.sync();
         if (store.activeId === record.codex && !this.codex.active) this.codex.restoreConversation(store.current());
         this.complete(record, entry, turn.id);
+        this.workflow?.finished(record,true);
       } catch { this.warn('Could not confirm a Codex task. Review its thread before retrying.'); }
     }
   }

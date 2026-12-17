@@ -1,0 +1,150 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash, randomUUID} = require('node:crypto');
+
+const limit = 512 * 1024;
+const fileName = /^[a-z0-9][a-z0-9_-]{0,119}\.md$/i;
+const digest = text => createHash('sha256').update(text).digest('hex');
+const line = text => text.replace(/\s+/g,' ').trim();
+const changed = 'Project plan changed. Save any edits and reopen the plan before continuing.';
+const invalid = 'Check the project plan headings and ordered checklist in docs/plans.';
+
+function parseDocument(text) {
+  const sections = text.replace(/\r\n/g,'\n').split(/^## (Goal|Milestones|Decisions and dependencies|Next action|Activity)\n/m);
+  if (sections.length !== 11 || !/^# [^\n]+$/.test(sections[0].trim()) ||
+      sections.filter((_,i) => i % 2).join('|') !== 'Goal|Milestones|Decisions and dependencies|Next action|Activity')
+    throw Error(invalid);
+  const [heading,goal,list,notes,next,activity] = sections.filter((_,i) => !(i % 2)).map(p => p.trim());
+  if (!goal || goal.length > 4000 || notes.length > 2000 || !list || next.includes('\n')) throw Error(invalid);
+  const completed = [], pending = [];
+  const reviews = new Map();
+  for (const match of activity.matchAll(/^- (Verified|Outstanding) · (.+)\n- Evidence · (.+)\n- Documentation · (.+)$/gm))
+    reviews.set(match[2],{met:match[1] === 'Verified',evidence:match[3],documentation:match[4]});
+  for (const row of list.split('\n')) {
+    const match = /^- \[([ xX])\] (.{1,300})$/.exec(row);
+    if (!match || !match[2].trim()) throw Error(invalid);
+    const title = match[2].trim();
+    if (match[1] === ' ') pending.push(title);
+    else {
+      if (pending.length) throw Error(invalid);
+      const review = reviews.get(title);
+      completed.push({title,...(review?.met ? review : {met:true,evidence:'Marked complete in the project plan.',documentation:'See project plan.'})});
+    }
+  }
+  if (pending.length + completed.length > 30) throw Error(invalid);
+  const finding = reviews.get(pending[0]);
+  const last = finding && !finding.met ? {title:pending[0],...finding} : undefined;
+  return {heading,goal,plan:{completed,pending,notes,last},activity};
+}
+
+function reviewLines(items) {
+  return items.map(item => [
+    '- ' + (item.met ? 'Verified' : 'Outstanding') + ' · ' + item.title,
+    '- Evidence · ' + line(item.evidence),
+    '- Documentation · ' + line(item.documentation),
+  ].join('\n')).join('\n\n');
+}
+
+function renderDocument({goal,plan}, previous, event) {
+  const steps = [...plan.completed.map(item => '- [x] ' + item.title),...plan.pending.map(title => '- [ ] ' + title)];
+  const history = previous?.activity ?? reviewLines([...plan.completed,plan.last].filter(Boolean));
+  const text = [previous?.heading ?? '# Project plan','## Goal',goal,'## Milestones',steps.join('\n'),
+    '## Decisions and dependencies',plan.notes,'## Next action',plan.pending[0] ?? 'Plan complete',
+    '## Activity',history,event].filter(Boolean).join('\n\n') + '\n';
+  if (Buffer.byteLength(text) > limit) throw Error('Archive older project plan activity before continuing.');
+  const result = parseDocument(text);
+  if (result.goal !== goal || result.plan.notes !== plan.notes) throw Error(invalid);
+  return text;
+}
+
+// Only a filename crosses the workspace boundary. Recheck parents, dirty buffers
+// and the exact version read before replacing a document.
+class ProjectPlans {
+  constructor(root, dirty = file => false, revision = () => '') {
+    this.root = root;
+    this.dirty = dirty;
+    this.revision = revision;
+  }
+
+  directory(create = false) {
+    let dir = this.root();
+    if (!dir) throw Error('Open one trusted local folder for project plans.');
+    for (const part of ['docs','plans']) {
+      dir = path.join(dir,part);
+      if (create && !fs.lstatSync(dir,{throwIfNoEntry:false})) fs.mkdirSync(dir);
+      if (!fs.lstatSync(dir,{throwIfNoEntry:false})?.isDirectory()) throw Error('Use a local docs/plans directory without symbolic links.');
+    }
+    return dir;
+  }
+
+  list() {
+    let dir;
+    try { dir = this.directory(); }
+    catch (error) {
+      const root = this.root();
+      if (root && !fs.existsSync(path.join(root,'docs','plans'))) return [];
+      throw error;
+    }
+    return fs.readdirSync(dir,{withFileTypes:true}).filter(e => e.isFile() && fileName.test(e.name)).map(e => e.name).sort();
+  }
+
+  read(name) {
+    if (typeof name !== 'string' || !fileName.test(name)) throw Error(invalid);
+    const file = path.join(this.directory(),name);
+    const stat = fs.lstatSync(file,{throwIfNoEntry:false});
+    if (!stat?.isFile() || stat.nlink !== 1 || stat.size > limit || this.dirty(file)) throw Error(changed);
+    const text = fs.readFileSync(file,'utf8');
+    if (text.includes('\uFFFD')) throw Error(invalid);
+    return {...parseDocument(text),file,project:{name,hash:digest(text)}};
+  }
+
+  check(project) {
+    const doc = this.read(project.name);
+    if (doc.project.hash !== project.hash) throw Error(changed);
+    return doc;
+  }
+
+  save(w, event = '') {
+    const previous = w.project && this.check(w.project);
+    const stem = w.goal.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,52).replace(/^-|-$/g,'');
+    const name = w.project?.name ?? (stem || 'plan') + '-' + randomUUID().slice(0,8) + '.md';
+    const file = path.join(this.directory(true),name);
+    if (this.dirty(file)) throw Error(changed);
+    if (previous && previous.goal === w.goal && previous.plan.notes === w.plan.notes &&
+        JSON.stringify(previous.plan.pending) === JSON.stringify(w.plan.pending) && !event) return;
+    const text = renderDocument(w,previous,event);
+    if (!previous) fs.writeFileSync(file,text,{flag:'wx',mode:0o600});
+    else if (digest(text) !== previous.project.hash) {
+      const temp = file + '.' + randomUUID() + '.tmp';
+      fs.writeFileSync(temp,text,{flag:'wx',mode:fs.statSync(file).mode & 0o777});
+      try {
+        if (this.check(w.project).file !== file) throw Error(changed);
+        fs.renameSync(temp,file);
+      } finally { fs.rmSync(temp,{force:true}); }
+    }
+    w.project = {name,hash:digest(text)};
+  }
+
+  recordWork(w,record) {
+    let revision;
+    try { revision = this.revision(); } catch { /* Git information is optional. */ }
+    this.save(w,[
+      '### Work · ' + new Date().toISOString(),
+      'Milestone · ' + w.plan.pending[0],
+      revision && 'HEAD at recording · ' + revision,
+      record.summary?.split('\n').map(s => '> ' + s).join('\n') || 'Outcome · ' + record.state,
+    ].filter(Boolean).join('\n\n'));
+  }
+
+  recordReview(w,review) {
+    const items = review.milestones ?? [{title:review.milestone.met ? w.plan.completed.at(-1).title : w.plan.pending[0],...review.milestone}];
+    this.save(w,[
+      '### Guide · ' + review.decision + ' · ' + new Date().toISOString(),
+      reviewLines(items),
+      review.instructions && 'Proposed task · ' + line(review.instructions).slice(0,1200),
+      review.decision === 'blocked' && 'Question · ' + line(review.reply).slice(0,1200),
+    ].filter(Boolean).join('\n\n'));
+  }
+}
+
+module.exports = {ProjectPlans,parseDocument,renderDocument};

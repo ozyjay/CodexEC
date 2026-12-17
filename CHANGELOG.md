@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added living Markdown plans in `docs/plans/`, a Plans picker and a shorter milestone review dialog. Project evidence survives conversation clearing and distinguishes recognised command exits from reported test results.
+
 - Resume can reconcile interrupted reviews and later direct Work, recording verified milestones in order before proposing the next task. Direct Work summaries are optional and previewed.
 
 - Added live activity on both tabs, optional split view and a shared automation status. Work warns when sending would interrupt Guide’s automatic review.

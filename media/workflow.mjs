@@ -40,7 +40,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
-  let state, version, editing;
+  let state, version, editing, imported;
   let guide, mode;
   function showResult(chat, currentMode) {
     guide = chat;
@@ -50,7 +50,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     warning.hidden = mode !== 'codex' || !['checking','reviewing'].includes(w?.stage) || !el('draft').value.trim();
     const task = w && chat?.tasks?.find(t => t.id === w.task && t.share);
     const result = el('flow-result'), details = el('flow-details');
-    result.hidden = !task || task.live || ['dispatching','running'].includes(task.state);
+    result.hidden = !!w?.project || !task || task.live || ['dispatching','running'].includes(task.state);
     if (result.hidden || details.dataset.task !== task.id) details.open = false;
     if (result.hidden) {
       el('flow-outcome').textContent = el('flow-summary').textContent = el('flow-next').textContent = '';
@@ -65,6 +65,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('flow-next').textContent = nextAction(w,task,review);
   }
   function remaining() {
+    if (editing?.project) return editing.plan?.pending ?? [];
     return pending.value.split(/\r?\n/).map(line => line.trim())
       .filter(line => line && !/^[-*] \[x\]/i.test(line))
       .map(line => line.replace(/^(?:[-*]\s+(?:\[ \]\s*)?|\d+[.)]\s+)/,'').trim());
@@ -77,9 +78,9 @@ export function workflowControls(post, assessment, preferences, update, invalida
     return '';
   }
   const action = (action, config) => post({type:'workflow',action,id:state.workflow.id,config});
-  const config = () => ({version, goal:goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
+  const config = () => ({version, goal:editing?.project ? editing.goal : goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
     ...(editing?.plan && {planTask:editing.task}),
-    ...(remaining().length && {plan:{pending:remaining(),notes:notes.value.trim()}})});
+    ...(remaining().length && {plan:{pending:remaining(),notes:editing?.project ? editing.plan.notes : notes.value.trim()}})});
   const valid = () => version === state?.version && !!state?.env.model && !!goal.value.trim() && !planError();
 
   const current = () => toggle.checked && !planError() ? remaining()[0] : undefined;
@@ -93,6 +94,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     fields.hidden = !dialog.open && !toggle.checked;
     effort.setAttribute('aria-label', adaptive.checked ? 'Fallback effort' : 'Guide review effort');
     el('flow-effort-label').textContent = adaptive.checked ? 'Fallback effort' : 'Guide review effort';
+    el('project-notice').hidden = !remaining().length;
     el('plan-warning').textContent = planError();
     el('plan-count').textContent = remaining().length ? '· ' + remaining().length + ' remaining' : '· Optional';
     const env = state?.env;
@@ -109,6 +111,9 @@ export function workflowControls(post, assessment, preferences, update, invalida
 
   function setup(w, initial, proposal = '') {
     editing = w;
+    el('goal-field').hidden = el('plan-editor').hidden = !!w?.project;
+    el('project-step').hidden = !w?.project;
+    el('project-step').textContent = w?.project ? w.project.name + ' · ' + w.plan?.pending[0] : '';
     const suggested = proposal.split(/\r?\n/).filter(line => /^\s*[-*] \[ \] +/.test(line));
     pending.value = w?.plan?.pending.join('\n') ?? (suggested.length > 1 ? suggested.join('\n') : '');
     notes.value = w?.plan?.notes ?? '';
@@ -137,9 +142,10 @@ export function workflowControls(post, assessment, preferences, update, invalida
     dialog.showModal();
     setup(state.workflow,'');
     previewFollowUps();
-    goal.focus();
+    (editing.project ? effort : goal).focus();
   }
-  el('flow-edit').onclick = edit;
+  el('project-plans').onclick = () => post({type:'workflow',action:'plans'});
+  el('flow-edit').onclick = () => state.workflow.project ? action('openPlan') : edit();
   el('flow-pause').onclick = () => state.workflow.stage === 'paused' ? edit() : action('pause');
   el('flow-end').onclick = () => action('end');
   el('flow-cancel').onclick = () => dialog.close();
@@ -177,6 +183,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('plan-summary').textContent = done + '/' + total + ' milestones met · ' + (plan.pending[0] ?? 'Plan complete');
     el('plan-decisions').textContent = plan.notes ? 'Decisions and dependencies · ' + plan.notes : '';
     el('plan-draft').hidden = !plan.pending.length || w.stage !== 'approval';
+    if (w.project) return;
     for (const [index,title] of [...plan.completed.map(step => step.title),...plan.pending].entries()) {
       const item = document.createElement('li');
       item.textContent = (index < done ? '✓ ' : index === done ? 'Next · ' : '') + title;
@@ -192,13 +199,15 @@ export function workflowControls(post, assessment, preferences, update, invalida
   }
   return {
     showResult,
-    begin(request, proposal) {
-      const w = state?.active && state.workflow.stage !== 'complete' ? state.workflow : undefined;
-      toggle.checked = w?.stage === 'approval';
+    begin(request, proposal, project) {
+      imported = project;
+      const w = project ?? (state?.active && state.workflow.stage !== 'complete' ? state.workflow : undefined);
+      toggle.checked = !!project || w?.stage === 'approval';
       toggle.disabled = !state?.env.model;
       setup(w,request,proposal);
     },
     destination(value) {
+      if (imported) return;
       if (value !== 'current' && state?.active && editing) {
         toggle.checked = false;
         setup(undefined,'');
@@ -231,6 +240,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
       }
       renderPlan(w);
       if (!w) return;
+      el('flow-edit').textContent = w.project ? 'Open plan' : 'Edit plan';
+      el('plan-export').hidden = el('plan-items').hidden = el('plan-decisions').hidden = !!w.project;
       el('flow-title').textContent = el('flow-title').title = w.goal;
       const stage = el('flow-stage');
       stage.dataset.stage = w.stage;
@@ -238,7 +249,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
       if (stage.textContent !== label) stage.textContent = label;
       el('flow-info').textContent = [w.reason, w.count + (w.count === 1 ? ' Work run completed' : ' Work runs completed')].filter(Boolean).join(' · ');
       el('flow-pause').textContent = w.stage === 'paused' ? (/retry/i.test(w.reason) ? 'Retry review' : 'Resume') : 'Pause';
-      el('flow-edit').hidden = el('flow-pause').hidden = w.stage === 'complete';
+      el('flow-pause').hidden = !!w.unavailable || w.stage === 'complete';
+      el('flow-edit').hidden = !w.project && w.stage === 'complete';
     },
   };
 }

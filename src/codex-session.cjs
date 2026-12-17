@@ -285,9 +285,12 @@ class CodexSession {
       ? 'The user approved changes to agent instructions or skills specifically described in this task.'
       : 'Agent instruction and skill edits are not approved for this delegated task. Recommend them separately.';
     const boundary = task?.milestone
-      ? 'Limit this run to the current milestone within the reviewed instructions. Do not start later steps. Current milestone: ' + JSON.stringify(task.milestone)
+      ? 'Limit this run to the current milestone within the reviewed instructions. Do not start later steps. Run verification commands separately when practical so their exit codes can be recorded. Current milestone: ' + JSON.stringify(task.milestone)
       : '';
-    const prompt = task ? [turnText(entry),boundary,permission].filter(Boolean).join('\n\n') : turnText(entry);
+    const reference = task?.planFile
+      ? 'Use docs/plans/' + task.planFile + ' as background only. Conatus maintains this record. Leave it unchanged.'
+      : '';
+    const prompt = task ? [turnText(entry),boundary,reference,permission].filter(Boolean).join('\n\n') : turnText(entry);
     void this.runTurn(active, prompt, effort);
     return true;
   }

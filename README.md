@@ -138,7 +138,7 @@ After each approved task, Guide reviews the result with the tools already enable
 
 Watch the automation status in either mode. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
 
-When you return to Guide, **Latest Work** shows the most recent automated task’s status or review. Expand it to see the shared summary of changes, commands and reported checks. **Next** suggests what to do, such as reviewing a correction or answering a question.
+For workflows without a project file, **Latest Work** in Guide shows the most recent automated task’s status and shared summary. For project plans, **Open plan** shows the accumulated evidence.
 
 #### Track a multi-step plan
 
@@ -150,13 +150,17 @@ Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milest
 
 Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
 
-Expand progress in Guide or Work to see completed milestones, evidence, documentation findings and the next step. An ordinary review can advance one milestone. A finished Work run alone leaves the milestone open. **Edit plan** pauses coordination while you revise outstanding work. Reopening the same pair of conversations restores its plan, paused after a restart.
+When you approve the first task, Conatus creates a Markdown file in `docs/plans/`. It records shared Work results, recognised checks and exit codes, reported test results, Guide findings and proposed corrections. The sidebar shows progress and the next milestone. **Open plan** opens the file in VS Code. A finished Work run leaves the milestone open until Guide verifies it.
+
+To continue in a fresh conversation or after clearing history, choose **Plans**, select the file and choose **Continue in Guide**. Review the proposed milestone, keep **Automate** selected and choose **Run in Codex**. Completed plans open for reading. Conatus never runs a task just because you opened a file.
 
 If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Review and approve each new Work task yourself.
 
 While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
 
-**Export Markdown** opens an editable snapshot in VS Code. Save it under `docs/plans/` to share it with other sessions. Later changes stay local until you export again. **End** removes the current workflow and plan. Export first if you want to keep a copy.
+To edit a project plan, save changes to the goal, checklist or decisions in Markdown, then reopen it from **Plans**. Keep the section headings, put checked items first and leave **Next action** to Conatus. Add your own findings under **Activity**. If a file changes during a run, Conatus pauses before overwriting it. A checked item without review evidence appears as manually completed.
+
+**End** and **Clear Workspace Conversation History** leave Markdown plans on disk. Review these files before sharing or committing them. Earlier workspace-only plans move into `docs/plans/` when you resume or approve their next automated task. Goal-only workflows stay local.
 
 **Let Effort Check choose Guide review effort** is a separate opt-in. It uses your current checker for each automatic review, even if ordinary draft checks are on demand. The effort you confirm is the fallback. Clarification pauses the workflow. Neither selection changes your next draft. Guide reviews and remote checks can consume plan usage.
 
