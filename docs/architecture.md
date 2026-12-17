@@ -4,14 +4,42 @@ Conatus is a desktop VS Code extension with a shared chat view for general conve
 
 Work mode uses a direct JSON-RPC connection from the Node extension host to the local Codex App Server over stdio. Guide uses the Responses API. See the [integration decision and refactor plan](app-server-refactor.md) for the rationale and proposed changes to runtime packaging and Guide access.
 
+## Source layout
+
+The extension builds from `src/extension.cjs` and the sidebar from `media/view.mjs`. The sidebar markup, styles and typed element lookup stay at the top of `media/`.
+
+| Responsibility | Extension host | Sidebar |
+| --- | --- | --- |
+| Commands, messages and settings | `src/messages/` | `media/settings/` |
+| Guide sessions, history and submission | `src/conversations/` | `media/composer/`, `media/conversation/` |
+| Work sessions and App Server | `src/codex/` | Shared composer and conversation |
+| Runtime discovery and installation | `src/runtime/` | |
+| Model providers and authentication | `src/providers/` | |
+| Effort Check and benchmarks | `src/assessment/` | `media/assessment/` |
+| Workspace access and guidance | `src/workspace/` | |
+| Reviewed context and briefs | `src/handover/` | `media/handover/` |
+| Tasks, plans and automation | `src/workflow/` | `media/workflow/` |
+| Metrics and task evidence | `src/usage/` | `media/usage/` |
+
+The host also imports the local rules from `media/assessment/assessment.mjs`. Keep that module independent of the DOM. `test/dependencies.test.cjs` checks relative imports for cycles between modules and between feature directories, including lazy imports.
+
 ## Sidebar responsibilities
 
 `media/view.mjs` binds controls, renders state and coordinates webview messages, persistence and focus. Two controllers run independently of the DOM.
 
-- `session-controller.mjs` tracks Guide, Work and assessment provider state. It restores effort preferences by destination, tracks model changes and invalidates advice when the active model, permissions or completed history change. Background session updates leave the active draft alone.
-- `draft-controller.mjs` uses the shared draft context for the milestone display, Effort Check and Send. It routes Guide to `chatSend` and Work to `codexSend`. Send uses the selected effort even during a check. Only a matching acknowledgement can finish a pending submission, and acceptance consumes only the submitted attachment if it is still current.
+- `media/composer/session-controller.mjs` tracks Guide, Work and assessment provider state. It restores effort preferences by destination, tracks model changes and invalidates advice when the active model, permissions or completed history change. Background session updates leave the active draft alone.
+- `media/composer/draft-controller.mjs` uses the shared draft context for the milestone display, Effort Check and Send. It routes Guide to `chatSend` and Work to `codexSend`. Send uses the selected effort even during a check. Only a matching acknowledgement can finish a pending submission, and acceptance consumes only the submitted attachment if it is still current.
 
 The composer owns the correction selection and tracks draft and effort revisions separately. The assessment controller handles provider requests and cancellation.
+
+## Extension message handling
+
+`src/extension.cjs` constructs services, registers commands and the sidebar, and owns visibility and disposal. Each view gets a fixed set of message handlers. `src/messages/extension-messages.cjs` ignores unknown message types, validates composer preferences and coordinates Usage visibility.
+
+- `src/messages/conversation-handlers.cjs` handles Guide and Work conversations, access, file references, tasks, handover and plans. Both Send routes use `src/conversations/submission.cjs`. Malformed submissions receive no acknowledgement. Accepted and rejected requests retain their request ID.
+- `src/messages/provider-handlers.cjs` manages provider selection, model preferences and Effort Check messages. Provider choices are shared across views. Each view has its own picker lock and pending checks. The extension cancels checks when the sidebar is hidden or disposed.
+
+The handlers receive their dependencies at registration so tests can exercise them without VS Code activation.
 
 ## VS Code and Codex
 
@@ -52,7 +80,7 @@ Guide and Codex conversations are saved in VS Code workspace state with separate
 
 The mode switch returns to the destination mode's active history without transferring messages. Explicit handover uses a workspace-scoped link between stable Guide and Codex record IDs. Each link stores independent positions in the two append-only histories. The position advances past the highest selected exchange on successful completion. Earlier exchanges remain selectable. Existing archives require no migration.
 
-The host’s `submission.cjs` validates the request and selected model, checks Guide correction links, builds usage metadata and dispatches directly to the Guide or Work session. Ordinary messages skip Handover. For an attachment ID, Handover validates and releases the reviewed context before the session can save synchronously. It supplies the source turn ID for Usage and a way to restore the attachment if the session declines. Invalid context rejects the submission.
+The host’s `src/conversations/submission.cjs` validates the request and selected model, checks Guide correction links, builds usage metadata and dispatches directly to the Guide or Work session. Ordinary messages skip Handover. For an attachment ID, Handover validates and releases the reviewed context before the session can save synchronously. It supplies the source turn ID for Usage and a way to restore the attachment if the session declines. Invalid context rejects the submission.
 
 The extension host assembles previews from completed user and assistant text. A selection token and conversation revisions bind an attachment to the reviewed histories. The webview submits an attachment ID. The host validates it and includes the approved snapshot as labelled reference material in the next turn. The original draft remains separate. Guide reconstructs the attachment from the saved turn, while Codex resumes its thread. Further handovers exclude the attachment field and tool activity.
 
@@ -62,7 +90,7 @@ Link creation and replacement take effect after completion. Rejected submissions
 
 ## Draft assessment
 
-`media/draft-context.mjs` derives the milestone shown above the draft, the text for Effort Check and the submission snapshot from the same draft, pending milestone and attachment. An explicit next-step request uses the first pending milestone of an active plan awaiting approval. Effort Check assesses the milestone alone. Send keeps the original wording and appends the milestone. An attachment takes precedence and keeps the draft unchanged.
+`media/composer/draft-context.mjs` derives the milestone shown above the draft, the text for Effort Check and the submission snapshot from the same draft, pending milestone and attachment. An explicit next-step request uses the first pending milestone of an active plan awaiting approval. Effort Check assesses the milestone alone. Send keeps the original wording and appends the milestone. An attachment takes precedence and keeps the draft unchanged.
 
 Workflow updates invalidate advice only when the effective milestone changes. The sidebar looks up the latest completed reply in the selected mode only when a check starts without an attachment. The composer retains ownership of effort selection and submission revisions.
 
@@ -115,6 +143,8 @@ Structured briefs use the same editable attachment as free-form briefs. Only the
 The Usage dashboard and expanded usage settings share one metrics subscription. Opening Usage hides the conversation and composer without changing routes, interrupting streams or starting an assessment. Local calendar filters use the record end time. The default session filter uses the extension host session ID. Live output estimates stay separate from the provider totals.
 
 The metrics service receives numeric usage, identifiers and classifications. Responses usage is aggregated over completed rounds. Codex cumulative thread totals are differenced within a continuously observed thread. A new thread starts at zero. Restoring an existing thread discards the baseline until a new total is observed. Missing or decreasing counters give unavailable usage. Cached input and reasoning output are subsets and are never added to the reported total.
+
+Each sidebar Effort Check gets a fresh UUID (`checkId`). The numeric `requestId` restarts when the sidebar reloads. Model results and cancellations must match both identifiers. A Guide message, Work message or reviewed task carries the check ID only when it has a current recommendation. Usage matches that ID within the extension host session when the turn finishes. A linked correction can change the displayed recommendation without changing the check ID or selected effort. Automatic reviews retain their separate numeric IDs.
 
 Explicit links, task origins and continuation IDs group workflow requests. Overlap is counted once using the earliest start and latest finish. A recovered task indicates that only the time to disconnect was measured. Acceptance is developer-rated. A linked correction adds a local advisory factor and can move the recommendation up one supported level towards High. Neither access errors nor command exit codes change recommendations independently.
 

@@ -1,9 +1,9 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {localChatModel, replyLocal} = require('../src/ollama-chat.cjs');
-const {Research} = require('../src/research.cjs');
-const {CodexSession} = require('../src/codex-session.cjs');
-const {ChatSession} = require('../src/chat-session.cjs');
+const {localChatModel, replyLocal} = require('../src/providers/ollama-chat.cjs');
+const {Research} = require('../src/workspace/research.cjs');
+const {CodexSession} = require('../src/codex/codex-session.cjs');
+const {ChatSession} = require('../src/conversations/chat-session.cjs');
 
 const tag = 'example:local';
 const info = {capabilities:['completion','tools'], thinking:{values:[false,'low','high'],default:'high'}};

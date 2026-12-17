@@ -1,11 +1,11 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { submit } = require('../src/submission.cjs');
-const { Handover } = require('../src/handover.cjs');
-const { ConversationStore } = require('../src/conversation-store.cjs');
-const { ChatSession } = require('../src/chat-session.cjs');
-const { CodexSession } = require('../src/codex-session.cjs');
-const { ChatGptConnection } = require('../src/chatgpt-assessment.cjs');
+const { submit } = require('../src/conversations/submission.cjs');
+const { Handover } = require('../src/handover/handover.cjs');
+const { ConversationStore } = require('../src/conversations/conversation-store.cjs');
+const { ChatSession } = require('../src/conversations/chat-session.cjs');
+const { CodexSession } = require('../src/codex/codex-session.cjs');
+const { ChatGptConnection } = require('../src/providers/chatgpt-assessment.cjs');
 
 const completed = (draft, reply) => ({ draft, reply, status: 'completed' });
 const finish = () => new Promise(resolve => setImmediate(resolve));
@@ -336,7 +336,7 @@ test('local briefs require an advertised model and recheck locality and thinking
   assert.ok(f.messages.at(-1).error);
 });
 
-const { TaskCoordinator } = require('../src/tasks.cjs');
+const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
 
 function proposal() {
   const f = fixture();
@@ -627,11 +627,11 @@ test('restored task summaries distinguish shell writes and reported verification
   assert.match(result,/Shell write to test\/store.test.cjs/);
   assert.match(result,/Codex reported · TypeScript checks passed, 128 tests passed/);
   assert.doesNotMatch(result,/private|secret|failed.txt|node --test|unconfirmed\.$/);
-  const {summary} = require('../src/task-result.cjs');
+  const {summary} = require('../src/usage/task-result.cjs');
   assert.match(summary(completed('check','- **Tests:** 128 passed, 1 failed, 0 skipped')),/128 passed, 1 failed/);
 });
 
-const {WorkflowCoordinator} = require('../src/workflow.cjs');
+const {WorkflowCoordinator} = require('../src/workflow/workflow.cjs');
 
 /** @param {Function} [check] */
 function automated(check = async () => ({advice:{effort:'high'}})) {
@@ -983,7 +983,7 @@ test('a later direct turn allows a fresh review after approval without sharing i
 });
 
 test('recovery rejects skipped milestones, unsupported evidence and mismatched next tasks atomically', () => {
-  const {parseReview} = require('../src/workflow.cjs');
+  const {parseReview} = require('../src/workflow/workflow.cjs');
   const plan = trackerPlan();
   const [a,b] = plan.pending.map(title => ({title,...trackerEvidence}));
   for (const result of [
@@ -1027,7 +1027,7 @@ function projectFixture(t) {
   const fs = require('node:fs');
   const root = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'conatus-plan-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const {ProjectPlans} = require('../src/project-plans.cjs');
+  const {ProjectPlans} = require('../src/workflow/project-plans.cjs');
   const plans = new ProjectPlans(()=>root,()=>false,()=> 'a'.repeat(40));
   const f = automated();
   f.workflow.plans = plans;
@@ -1198,7 +1198,7 @@ test('failed verification stops automatic advancement before Guide marks the mil
 });
 
 test('verification considers the latest exit for each recognised check and reported failures', () => {
-  const {failedVerification} = require('../src/task-result.cjs');
+  const {failedVerification} = require('../src/usage/task-result.cjs');
   const check = (command,exitCode) => ({kind:'command',lines:[command],status:'completed',exitCode});
   const activities = [check('npm test',1),check('npm run typecheck',0)];
   assert.equal(failedVerification({activities}),true);

@@ -1,0 +1,157 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createConversationHandlers } = require('../src/messages/conversation-handlers.cjs');
+const { createProviderHandlers } = require('../src/messages/provider-handlers.cjs');
+const { createMessageHandler } = require('../src/messages/extension-messages.cjs');
+const { createAssessments } = require('../src/assessment/assessment-host.cjs');
+
+function storage() {
+  const values = new Map();
+  return {
+    keys: () => [...values.keys()],
+    get: key => values.get(key),
+    async update(key, value) { values.set(key, value); },
+  };
+}
+
+function fixture(overrides = {}) {
+  const posted = [], cancelled = [], sent = [];
+  const post = message => posted.push(message);
+  const cancelAssessment = reason => cancelled.push(reason);
+  const deps = {
+    post, cancelAssessment, globalState: storage(), workspaceState: storage(),
+    providers: {}, connection: { chatModel: { id: 'guide' } },
+    sessions: {
+      chat: { send(draft, effort) { sent.push(['chat', draft, effort]); return true; } },
+      codex: { model: { id: 'work' }, send(draft, effort) { sent.push(['codex', draft, effort]); return false; } },
+    },
+    assessment: {}, checks: { cancelAssessment }, log: { warn: assert.fail },
+    publish: () => post('work state'), publishAssessment: () => post('assessment state'),
+    chatStore: {}, codexStore: {}, handover: {}, workflow: {}, tasks: {}, plans: {},
+    syncWorkflow: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
+    vscode: {}, window: {}, apple: {}, isCurrent: () => true, isSigningOut: () => false,
+    connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
+    localChatModel: assert.fail, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
+    ...overrides,
+  };
+  const receive = createMessageHandler({
+    ...deps, conversations: createConversationHandlers(deps), providers: createProviderHandlers(deps),
+  });
+  return { receive, posted, cancelled, sent, ...deps };
+}
+
+test('only known messages dispatch and valid Guide and Work requests receive matching decisions', () => {
+  const { receive, posted, sent } = fixture();
+  const message = { type: 'chatSend', requestId: 1, modelId: 'guide', draft: '  Review  ', effort: 'low' };
+  for (const invalid of [null, 1, {}, { type: 'constructor' }, { type: 'toString' },
+    { type: ['chatSend'] }, { ...message, draft: ' ' }, { ...message, requestId: '1' }]) {
+    assert.equal(receive(invalid), undefined);
+  }
+  receive(message);
+  receive({ ...message, type: 'codexSend', requestId: 2, modelId: 'work', effort: 'high' });
+  receive({ ...message, requestId: 3, modelId: 'stale' });
+  assert.deepEqual(sent, [['chat', '  Review  ', 'low'], ['codex', '  Review  ', 'high']]);
+  assert.deepEqual(posted, [
+    { type: 'submission', requestId: 1, accepted: true },
+    { type: 'submission', requestId: 2, accepted: false },
+    { type: 'submission', requestId: 3, accepted: false },
+  ]);
+});
+
+test('composer sync exposes only validated composer updates and keeps response length live', async () => {
+  const { receive, globalState, assessment, posted } = fixture();
+  await globalState.update('chat.model', 'private');
+  for (const [key, value] of [['responseLength', 'detailed'], ['codex.task', 'high'], ['localTrigger', 'manual'],
+    ['responseLength', 'invalid'], ['chat.model', 'bad'], ['codex.', 'low'], ['localTrigger', 'always']]) {
+    await receive({ type: 'composerPreference', key, value });
+  }
+  receive({ type: 'composerSync' });
+  assert.equal(assessment.responseLength, 'detailed');
+  assert.equal(globalState.get('chat.model'), 'private');
+  assert.deepEqual(posted, [{ type: 'composerPreferences', preferences: {
+    responseLength: 'detailed', 'codex.task': 'high', localTrigger: 'manual',
+  } }]);
+});
+
+test('model preferences persist separately and declined selections republish state', () => {
+  const { receive, globalState, cancelled, posted } = fixture({
+    sessions: { chat: {}, codex: { selectModel: id => id === 'work' } },
+    assessment: { selectChatModel: id => id === 'reply', selectAssessmentModel: id => id === 'checker' },
+  });
+  receive({ type: 'chatModel', id: 'reply' });
+  receive({ type: 'codexModel', id: 'work' });
+  receive({ type: 'assessmentModel', id: 'checker' });
+  receive({ type: 'chatModel', id: 'missing' });
+  receive({ type: 'codexModel', id: 1 });
+  receive({ type: 'assessmentModel', id: 'missing' });
+  assert.equal(globalState.get('chat.model'), 'reply');
+  assert.equal(globalState.get('codex.model'), 'work');
+  assert.equal(globalState.get('effortCheck.model'), 'checker');
+  assert.deepEqual(cancelled, ['reply model changed', 'checking model changed']);
+  assert.deepEqual(posted, [{ type: 'chatModelSelected' }, 'assessment state', { type: 'chatModelSelected' }, 'work state']);
+});
+
+test('Guide access persists only accepted changes and file references must match the saved entry', async () => {
+  const opened = [];
+  const chat = {
+    entries: [{ references: [{ file: 'a.txt', line: 4 }] }], workspace: () => '/project',
+    setAccess: message => message.accept, access: { files: true }, chosenRoot: '/project', onChange() {},
+  };
+  const { receive, workspaceState, cancelled } = fixture({
+    sessions: { chat }, accessKey: () => 'chat.permissions', openFile: (...args) => opened.push(args),
+  });
+  await receive({ type: 'chatAccess', accept: false });
+  assert.deepEqual(workspaceState.keys(), []);
+  await receive({ type: 'chatAccess', accept: true });
+  assert.deepEqual(workspaceState.get('chat.permissions'), { files: true, root: '/project' });
+  assert.deepEqual(cancelled, ['access changed']);
+  for (const line of [5, 4]) receive({ type: 'openReference', index: 0, file: 'a.txt', line });
+  assert.deepEqual(opened, [['a.txt', 4]]);
+});
+
+test('request cancellation and disabling Effort Check abort real pending checks without accepting late replies', async () => {
+  const posted = [], pending = [];
+  const assessment = {
+    assess: (_, signal) => new Promise(resolve => pending.push({ signal, resolve })),
+    disable() {},
+  };
+  const checks = createAssessments({
+    session: {}, tasks: {}, codexStore: {}, assessment, webview: { postMessage: m => posted.push(m) }, getChecker: () => undefined,
+    chat: { entries: [] }, handover: { attachment: () => undefined }, log: { info() {}, warn: assert.fail }, metrics: { record: assert.fail },
+  });
+  const { receive } = fixture({ assessment, checks });
+  for (const requestId of [1, 2]) {
+    const done = receive({ type: 'assessmentRequest', requestId, mode: 'chat', draft: 'Explain this' });
+    const check = pending.at(-1);
+    receive({ type: 'assessmentCancel', requestId: 9 });
+    assert.equal(check.signal.aborted, false);
+    receive(requestId === 1 ? { type: 'assessmentCancel', requestId } : { type: 'assessmentDisable' });
+    assert.equal(check.signal.aborted, true);
+    check.resolve({ outcome: 'no-suggestion' });
+    await done;
+  }
+  assert.deepEqual(posted.map(m => [m.requestId, m.cancelled]), [[1, true], [2, true]]);
+});
+
+test('a stale picker cannot change the checker and local mode requires a local checker', async () => {
+  let current = true;
+  const requests = [];
+  const { receive, cancelled, providers } = fixture({
+    providers: { local: { tag: 'local' } }, isCurrent: () => current,
+    window: { showQuickPick: async () => 'tiny', showWarningMessage: assert.fail },
+    listLocalModels: async () => ['tiny'],
+    checks: { assess: m => requests.push(m.requestId), cancelAssessment: reason => cancelled.push(reason) },
+  });
+  const pending = receive({ type: 'chooseOllama' });
+  current = false;
+  await pending;
+  assert.equal(providers.checker, undefined);
+  receive({ type: 'assessmentRequest', requestId: 1 });
+  current = true;
+  await receive({ type: 'chooseOllama' });
+  receive({ type: 'assessmentRequest', requestId: 2 });
+  receive({ type: 'assessmentDisable' });
+  receive({ type: 'assessmentRequest', requestId: 3 });
+  assert.deepEqual(requests, [2]);
+  assert.deepEqual(cancelled, ['Ollama model changed', 'assessment disabled']);
+});

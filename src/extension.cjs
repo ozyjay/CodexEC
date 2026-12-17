@@ -1,51 +1,29 @@
 const { asError } = require('./errors.cjs');
-const {createRuntime, locateCodex, localWorkspace} = require('./runtime-host.cjs');
-const {registerCommands} = require('./commands.cjs');
-const {createAssessments, assessmentModes, assessmentTriggers} = require('./assessment-host.cjs');
+const {createRuntime, locateCodex, localWorkspace} = require('./runtime/runtime-host.cjs');
+const {registerCommands} = require('./messages/commands.cjs');
+const {createAssessments} = require('./assessment/assessment-host.cjs');
 const vscode = require('vscode');
-const { openWorkspaceFile } = require('./workspace-file.cjs');
+const { openWorkspaceFile } = require('./workspace/workspace-file.cjs');
 const { readFile } = require('node:fs/promises');
-const { promptRequest } = require('./requests.cjs');
-const { CodexSession } = require('./codex-session.cjs');
-const { ChatGptAuth } = require('./chatgpt-auth.cjs');
-const { ChatGptConnection } = require('./chatgpt-assessment.cjs');
-const { listLocalModels, assessWithOllama } = require('./ollama-assessment.cjs');
-const apple = require('./apple-assessment.cjs');
-const {localChatModel, replyLocal} = require('./ollama-chat.cjs');
-const { ChatSession } = require('./chat-session.cjs');
-const { Metrics } = require('./metrics.cjs');
-const { ProjectPlans } = require('./project-plans.cjs');
-const { WorkflowCoordinator } = require('./workflow.cjs');
-const { TaskCoordinator } = require('./tasks.cjs');
-const { Handover } = require('./handover.cjs');
-const { ConversationStore } = require('./conversation-store.cjs');
-const { historyItems, matchesProvider } = require('./conversation-history.cjs');
-const { startNewConversation } = require('./new-conversation.cjs');
-const { submit } = require('./submission.cjs');
-const assessmentModelKey = 'effortCheck.model';
-const chatModelKey = 'chat.model';
-const codexModelKey = 'codex.model';
-const preferencePrefix = 'composer.';
+const { promptRequest } = require('./codex/requests.cjs');
+const { CodexSession } = require('./codex/codex-session.cjs');
+const { ChatGptAuth } = require('./providers/chatgpt-auth.cjs');
+const { ChatGptConnection } = require('./providers/chatgpt-assessment.cjs');
+const { listLocalModels, assessWithOllama } = require('./providers/ollama-assessment.cjs');
+const apple = require('./providers/apple-assessment.cjs');
+const {localChatModel, replyLocal} = require('./providers/ollama-chat.cjs');
+const { ChatSession } = require('./conversations/chat-session.cjs');
+const { Metrics } = require('./usage/metrics.cjs');
+const { ProjectPlans } = require('./workflow/project-plans.cjs');
+const { WorkflowCoordinator } = require('./workflow/workflow.cjs');
+const { TaskCoordinator } = require('./workflow/tasks.cjs');
+const { Handover } = require('./handover/handover.cjs');
+const { ConversationStore } = require('./conversations/conversation-store.cjs');
+const { matchesProvider } = require('./conversations/conversation-history.cjs');
+const { createConversationHandlers } = require('./messages/conversation-handlers.cjs');
+const { createProviderHandlers, assessmentModelKey, chatModelKey, codexModelKey, localKey, consentKey } = require('./messages/provider-handlers.cjs');
+const { createMessageHandler, preferencePrefix } = require('./messages/extension-messages.cjs');
 
-function composerPreferences(storage) {
-  return Object.fromEntries(storage.keys()
-    .filter(key => key.startsWith(preferencePrefix))
-    .map(key => [key.slice(preferencePrefix.length), storage.get(key)]));
-}
-
-function validPreference(key, value) {
-  if (key === 'liveUsage') return ['off', 'text', 'graph'].includes(value);
-  if (key === 'spacing') return ['compact', 'comfortable'].includes(value);
-  if (key === 'palette') return ['forest', 'ocean', 'plum', 'lagoon', 'indigo', 'rose', 'ember', 'amber', 'slate'].includes(value);
-  if (key === 'intensity') return ['rich','subtle'].includes(value);
-  if (key === 'font') return ['comic', 'vscode', 'system', 'serif', 'mono'].includes(value);
-  if (key === 'fontSize') return ['auto', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'].includes(value);
-  if (key === 'responseLength') return ['concise', 'balanced', 'detailed'].includes(value);
-  if (key === 'selection') return ['manual', 'recommendations'].includes(value);
-  if (['localTrigger', 'chatgptTrigger', 'ollamaTrigger', 'appleTrigger'].includes(key)) return assessmentTriggers.includes(value);
-  return typeof key === 'string' && (key === 'chat' || /^codex\..{1,256}$/.test(key)) &&
-    typeof value === 'string' && /^[a-z]{1,20}$/.test(value);
-}
 function activate(context) {
   const resolver = createRuntime(context);
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
@@ -54,7 +32,6 @@ function activate(context) {
     () => log.warn('Could not save Chat conversation history.'));
   const codexStore = new ConversationStore(context.workspaceState, 'codex',
     () => log.warn('Could not save Codex conversation history.'));
-  const localKey = 'ollama.workspaceModel';
   let local = context.workspaceState.get(localKey);
   let currentView;
   /** @type {WorkflowCoordinator | undefined} */
@@ -194,7 +171,6 @@ function activate(context) {
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
 
-  const consentKey = 'chatgpt.privacy.v2';
   let signingOut = false;
   let cancelCurrentCheck;
 
@@ -278,310 +254,41 @@ function activate(context) {
     }
   }
 
-  async function openHistory(mode) {
-    const target = mode === 'chat' ? chat : session;
-    const store = mode === 'chat' ? chatStore : codexStore;
-    if (target.active) return;
-    const items = historyItems(store.list(), store.activeId, !!local);
-    const name = mode === 'chat' ? 'Guide' : 'Work';
-    if (!items.length) {
-      void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
-      return;
-    }
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
-    // The provider or active conversation may have changed while the picker was open.
-    if (!picked || target.active || picked.id === store.activeId) return;
-    if (!matchesProvider(store.records.get(picked.id), !!local)) return;
-    const record = store.open(picked.id);
-    if (record) {
-      target.restoreConversation(record);
-      handover.changed();
-    }
-  }
+  const providers = {
+    get local() { return local; },
+    set local(model) { local = model; },
+    get checker() { return localChecker; },
+    set checker(checker) { localChecker = checker; },
+  };
 
   const provider = {
     async resolveWebviewView(view) {
       currentView = view;
       const { webview } = view;
       webview.options = { enableScripts: true, localResourceRoots: [media] };
-      handover.post = data => void webview.postMessage(data);
-      const {assess, cancelAssessment, cancelRequest, recordLocal} = createAssessments({
+      const post = data => void webview.postMessage(data);
+      handover.post = post;
+      const checks = createAssessments({
         webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker:() => localChecker,
       });
-      let choosingModel = false;
-      async function chooseLocalModel(provider) {
-        if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
-        choosingModel = true;
-        try {
-          if (provider === 'apple') {
-            const status = await apple.availability();
-            if (currentView !== view || assessment.assessmentEnabled || assessment.connection) return;
-            if (status !== 'available') {
-              const reason = status === 'disabled' ? 'Turn on Apple Intelligence in System Settings and try again.'
-                : status === 'downloading' ? 'Apple Intelligence is preparing the model. Try again when it is ready.'
-                  : 'Apple Foundation Models is unavailable on this Mac.';
-              void vscode.window.showWarningMessage(reason);
-              return;
-            }
-            cancelAssessment('Apple model selected');
-            localChecker = { provider, model: apple.model, assess: apple.assess };
-            publishAssessment();
-            return;
-          }
-          const names = await listLocalModels();
-          if (!names.length) {
-            void vscode.window.showInformationMessage('Install a local chat model in Ollama, then choose it again.');
-            return;
-          }
-          const name = await vscode.window.showQuickPick(names, {
-            title: 'Effort Check · Ollama',
-            placeHolder: 'Choose an installed model for local draft checks',
-          });
-          if (!name || name === localChecker?.model || currentView !== view || assessment.assessmentEnabled || assessment.connection) return;
-          cancelAssessment('Ollama model changed');
-          localChecker = { provider, model: name, assess: (input, signal) => assessWithOllama(name, input, signal) };
-          publishAssessment();
-        } catch {
-          void vscode.window.showWarningMessage('Could not list local models. Start Ollama on 127.0.0.1:11434 and try again.');
-        } finally {
-          choosingModel = false;
-        }
-      }
-      async function chooseProvider(useOllama) {
-        if (choosingModel || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
-        choosingModel = true;
-        try {
-          let next;
-          if (useOllama) {
-            const names = await listLocalModels();
-            if (!names.length) throw Error('No installed models.');
-            const tag = await vscode.window.showQuickPick(names, {title:'Ollama · Guide and Work', placeHolder:'Choose a local model with tool support for workspace tasks'});
-            if (!tag) return;
-            next = await localChatModel(tag, AbortSignal.timeout(5000));
-          }
-          if (currentView !== view || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
-          const switching = !!local !== !!next;
-          cancelAssessment('provider changed');
-          assessment.disable();
-          session.server?.close?.();
-          local = next;
-          session.ollama = local?.tag;
-          session.error = '';
-          if (switching) {
-            chatStore.startNew();
-            codexStore.startNew();
-            chat.newConversation();
-            session.newConversation();
-          } else chat.onChange();
-          handover.changed();
-          publishAssessment();
-          publish();
-          if (!local && context.globalState.get(consentKey)) void assessment.connect(false);
-          void session.connect();
-          await context.workspaceState.update(localKey, local);
-        } catch {
-          void vscode.window.showWarningMessage('Could not set the provider. Check Ollama on 127.0.0.1:11434 and the installed model.');
-        } finally {
-          choosingModel = false;
-        }
-      }
+      const { cancelAssessment } = checks;
       cancelCurrentCheck = cancelAssessment;
-      async function projectPlan(openCurrent) {
-        try {
-          const revision = handover.revision();
-          const root = chat.workspace?.();
-          const current = workflow?.state;
-          const choices = openCurrent ? [] : plans.list();
-          if (!openCurrent && !choices.length) {
-            void vscode.window.showInformationMessage('No plans in docs/plans yet. Start one in Guide with Review task → Automate → Milestones.');
-            return;
-          }
-          const name = openCurrent ? current?.project?.name : await vscode.window.showQuickPick(choices, {
-            title:'Project plans · docs/plans', placeHolder:'Choose a plan to preview and continue in Guide',
-          });
-          if (!name || root !== chat.workspace?.()) return;
-          const doc = plans.read(name);
-          const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
-          await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
-          if (openCurrent || !doc.plan.pending.length) return;
-          const choice = await vscode.window.showInformationMessage('Add the next milestone to Guide for review?',{
-            modal:true, detail:doc.plan.pending[0] + '\n\nThe title enters Guide history. You approve each Work run.',
-          },'Continue in Guide');
-          if (choice !== 'Continue in Guide' || currentView !== view) return;
-          if (root !== chat.workspace?.() || revision !== handover.revision())
-            throw Error('Conversation changed. Choose the plan again.');
-          workflow?.offer(doc.project);
-          handover.post?.({type:'handoverOpen',mode:'chat'});
-        } catch (error) {
-          void vscode.window.showWarningMessage(asError(error).message);
-        }
-      }
-
-      async function exportPlan(id) {
-        const content = workflow?.exportPlan(id);
-        if (!content) return;
-        try {
-          const document = await vscode.workspace.openTextDocument({language:'markdown',content});
-          await vscode.window.showTextDocument(document,{preview:false});
-        } catch { void vscode.window.showWarningMessage('Could not open a Markdown copy of this plan.'); }
-      }
-      const messages = webview.onDidReceiveMessage(message => {
-        if (!message || typeof message !== 'object') return;
-        switch (message.type) {
-          case 'chooseProvider':
-            if (typeof message.ollama === 'boolean') void chooseProvider(message.ollama);
-            break;
-          case 'usage':
-            showingMetrics = message.action !== 'close';
-            if (showingMetrics) void metrics.handle(message);
-            break;
-          case 'composerSync':
-            void webview.postMessage({ type: 'composerPreferences', preferences: composerPreferences(context.globalState) });
-            break;
-          case 'composerPreference':
-            if (validPreference(message.key, message.value)) {
-              if (message.key === 'responseLength') assessment.responseLength = message.value;
-              void context.globalState.update(preferencePrefix + message.key, message.value)
-                .then(undefined, () => log.warn('Could not save the composer preference.'));
-            }
-            break;
-          case 'workflow':
-            if (message.action === 'plans' || message.action === 'openPlan') void projectPlan(message.action === 'openPlan');
-            else if (message.action === 'export') void exportPlan(message.id);
-            else workflow?.handle(message);
-            break;
-          case 'task':
-            void tasks.handle(message);
-            break;
-          case 'handover':
-            if (!local || message.provider !== 'chatgpt') void handover.handle(message, assessment).then(syncWorkflow);
-            break;
-          case 'openReference': {
-            const root = chat.workspace?.();
-            if (root && Number.isSafeInteger(message.index) && typeof message.file === 'string' &&
-                chat.entries[message.index]?.references?.some(ref => ref.file === message.file && ref.line === message.line)) {
-              void openWorkspaceFile(vscode, localWorkspace(), message.file, message.line);
-            }
-            break;
-          }
-          case 'openWorkspaceFile':
-            void openWorkspaceFile(vscode, localWorkspace(), message.path);
-            break;
-          case 'codexSignIn':
-            void signInCodex();
-            break;
-          case 'codexSync':
-            publish();
-            break;
-          case 'codexConnect':
-            void session.connect();
-            break;
-          case 'chatAccess':
-            if (chat.setAccess(message)) {
-              cancelAssessment('access changed');
-              void context.workspaceState.update(accessKey(), {...chat.access, root:chat.chosenRoot}).then(
-                undefined, () => vscode.window.showWarningMessage('Could not save Guide permissions. Check them when reopening this workspace.'));
-            } else chat.onChange();
-            break;
-          case 'chatSync':
-            if (workflow) { workflow.last = undefined; workflow.sync(); }
-            if (context.workspaceState.get('clearedLegacyHistory')) {
-              void webview.postMessage({ type: 'clearLegacyHistory' });
-            }
-            void webview.postMessage(chat.snapshot());
-            break;
-          case 'chatRestore':
-            if (!local && !signingOut && context.globalState.get(consentKey)) void assessment.connect(false);
-            break;
-          case 'chatConnect':
-            void connectChatGPT();
-            break;
-          case 'chatCancelConnect':
-            assessment.cancelConnection();
-            break;
-          case 'codexModel':
-            if (!local && typeof message.id === 'string' && session.selectModel(message.id)) {
-              void context.globalState.update(codexModelKey, message.id);
-            } else {
-              publish();
-            }
-            break;
-          case 'chatModel':
-            if (!local && typeof message.id === 'string' && !chat.active && assessment.selectChatModel(message.id)) {
-              cancelAssessment('reply model changed');
-              void context.globalState.update(chatModelKey, message.id);
-            } else {
-              publishAssessment();
-            }
-            void webview.postMessage({ type: 'chatModelSelected' });
-            break;
-          case 'codexSend':
-          case 'chatSend': {
-            const accepted = submit(message, connection.chatModel, session.model, sessions, handover);
-            if (accepted === undefined) return;
-            void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
-            break;
-          }
-          case 'codexStop':
-            void session.stop();
-            break;
-          case 'codexNew':
-            startNewConversation(codexStore, session, handover);
-            break;
-          case 'chatContinue':
-            if (!chat.continueReply(message)) void webview.postMessage(chat.snapshot());
-            break;
-          case 'chatStop':
-            chat.stop();
-            break;
-          case 'chatNew':
-            startNewConversation(chatStore, chat, handover);
-            break;
-          case 'conversationHistory':
-            if (assessmentModes.includes(message.mode)) void openHistory(message.mode);
-            break;
-          case 'assessmentSync':
-            publishAssessment();
-            break;
-          case 'chooseOllama':
-            void chooseLocalModel('ollama');
-            break;
-          case 'chooseApple':
-            void chooseLocalModel('apple');
-            break;
-          case 'assessmentEnable':
-            if (!localChecker) void connectChatGPT(true);
-            break;
-          case 'assessmentDisable':
-            cancelAssessment('assessment disabled');
-            if (localChecker) {
-              localChecker = undefined;
-              publishAssessment();
-              break;
-            }
-            if (assessment.connection) assessment.cancelConnection();
-            assessment.disable();
-            break;
-          case 'assessmentModel':
-            if (typeof message.id === 'string' && assessment.selectAssessmentModel(message.id)) {
-              cancelAssessment('checking model changed');
-              void context.globalState.update(assessmentModelKey, message.id);
-            }
-            break;
-          case 'assessmentRequest':
-            if (!local || localChecker) void assess(message);
-            break;
-          case 'assessmentCancel':
-            cancelRequest(message);
-            break;
-          case 'assessmentLocal':
-            recordLocal(message);
-            break;
-          case 'assessmentUsage':
-            void manageUsage();
-            break;
-        }
+      const isCurrent = () => currentView === view;
+      const { globalState, workspaceState } = context;
+      const conversations = createConversationHandlers({
+        sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
+        post, publish, syncWorkflow, signInCodex, cancelAssessment, workspaceState, accessKey,
+        isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });
+      const providerHandlers = createProviderHandlers({
+        providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
+        publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut: () => signingOut,
+        window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama,
+      });
+      const messages = webview.onDidReceiveMessage(createMessageHandler({
+        conversations, providers: providerHandlers, globalState, assessment, post, log, metrics,
+        setShowingMetrics: visible => { showingMetrics = visible; },
+      }));
       const visibility = view.onDidChangeVisibility(() => {
         if (!view.visible) cancelAssessment('sidebar hidden');
         else if (showingMetrics) metrics.handle({action:'sync'});

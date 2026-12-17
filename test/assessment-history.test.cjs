@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { recentAssessmentHistory } = require('../src/assessment-history.cjs');
+const { recentAssessmentHistory } = require('../src/assessment/assessment-history.cjs');
 
 test('assessment history takes the latest four completed exchanges in order and bounds each message', () => {
   /** @type {{status:string, draft:string, reply:string, activities?:string[]}[]} */

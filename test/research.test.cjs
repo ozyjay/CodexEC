@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const {tmpdir} = require('node:os');
 const path = require('node:path');
-const {Research, researchReply} = require('../src/research.cjs');
-const {ChatSession} = require('../src/chat-session.cjs');
+const {Research, researchReply} = require('../src/workspace/research.cjs');
+const {ChatSession} = require('../src/conversations/chat-session.cjs');
 
 const signal = new AbortController().signal;
 const read = file => ({type:'function_call',namespace:'workspace',name:'read',call_id:'id', arguments:JSON.stringify({path:file,line:1})});
@@ -176,7 +176,7 @@ test('empty responses report only known output types and no content', async () =
 });
 
 test('Chat logs only safe HTTP and stream failure fields through the SDK', async t => {
-  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const {ChatGptConnection} = require('../src/providers/chatgpt-assessment.cjs');
   const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
   connection.chatModel = {id:'fixture', efforts:['medium']};
   const failures = [];
@@ -212,7 +212,7 @@ test('Chat logs only safe HTTP and stream failure fields through the SDK', async
 });
 
 test('Chat reads the local clock only when called and keeps the reading out of saved history', async t => {
-  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const {ChatGptConnection} = require('../src/providers/chatgpt-assessment.cjs');
   const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
   connection.chatModel = {id:'fixture', efforts:[]};
   const chat = new ChatSession(connection, () => {});
@@ -291,7 +291,7 @@ test('file consent applies only to the chosen trusted folder and survives web ch
 });
 
 test('persistent HTTP tools rejection stops with actionable advice', async t => {
-  const {ChatGptConnection} = require('../src/chatgpt-assessment.cjs');
+  const {ChatGptConnection} = require('../src/providers/chatgpt-assessment.cjs');
   const connection = new ChatGptConnection({current:async () => ({accessToken:'fixture'})}, () => {});
   connection.chatModel = {id:'fixture', efforts:[]};
   const chat = new ChatSession(connection, () => {});

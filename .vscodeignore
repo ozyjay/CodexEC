@@ -19,7 +19,7 @@ coverage/**
 **/*.ts
 **/*.mts
 node_modules/**
-media/*.mjs
+media/**/*.mjs
 !node_modules/**/LICENSE*
 !node_modules/**/NOTICE*
 

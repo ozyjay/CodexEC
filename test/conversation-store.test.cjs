@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { setImmediate: nextTurn } = require('node:timers/promises');
-const { ConversationStore } = require('../src/conversation-store.cjs');
+const { ConversationStore } = require('../src/conversations/conversation-store.cjs');
 
 test('workspace archives retain separate conversations, current selection and the Codex thread', async () => {
   const values = new Map();

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { historyItems, matchesProvider } = require('../src/conversation-history.cjs');
+const { historyItems, matchesProvider } = require('../src/conversations/conversation-history.cjs');
 
 test('history keeps store order and marks only the current conversation', () => {
   const records = [

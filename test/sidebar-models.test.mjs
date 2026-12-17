@@ -33,7 +33,13 @@ async function openSidebar(t, preferences = {}, saved = {}) {
     type: 'assessmentState', enabled: true, modelOptions: [astra, sol, mini],
     automaticModel: mini.name, modelPreference: astra.id, modelId: astra.id, model: astra.name, chatModel: astra,
   };
-  const receive = data => window.dispatchEvent(new window.MessageEvent('message', { data }));
+  const receive = data => {
+    if (data.type === 'assessmentResult') {
+      const request = messages.find(m => m.type === 'assessmentRequest' && m.requestId === data.requestId);
+      data = { checkId: request?.checkId, ...data };
+    }
+    window.dispatchEvent(new window.MessageEvent('message', { data }));
+  };
   const change = (node, value) => {
     node.value = value;
     node.dispatchEvent(new window.Event('change'));
@@ -118,6 +124,7 @@ test('accepting a send restores preferred effort without clearing the next draft
   edit('Compare these designs.');
   const chip = element('effort-check');
   chip.click();
+  const originalCheck = messages.at(-1);
   receive({ type: 'assessmentResult', requestId: messages.at(-1).requestId,
     result: { advice: { effort: 'high' }, requestedModel: astra, responseModel: astra.id } });
   await Promise.resolve();
@@ -128,6 +135,7 @@ test('accepting a send restores preferred effort without clearing the next draft
   const sent = messages.at(-1);
   assert.equal(sent.type, 'chatSend');
   assert.equal(sent.effort, 'high');
+  assert.equal(sent.checkId, originalCheck.checkId);
   receive({ type: 'submission', accepted: false, requestId: sent.requestId });
   assert.equal(element('draft').value, sent.draft);
   assert.equal(element('effort').value, 'high');
@@ -143,6 +151,7 @@ test('accepting a send restores preferred effort without clearing the next draft
   assert.equal(messages.at(-1), check);
   element('send').click();
   assert.equal(messages.at(-1).effort, 'medium');
+  assert.equal(messages.at(-1).checkId, undefined);
   receive({ type: 'submission', accepted: true, requestId: messages.at(-1).requestId });
   assert.equal(element('draft').value, '');
   assert.equal(messages.at(-1).type, 'assessmentCancel');
@@ -192,7 +201,7 @@ test('Apple checks require host support, use separate timing and cancel on retur
   element('assessment-toggle').click();
   assert.equal(messages.at(-1).type, 'assessmentDisable');
   receive(rules);
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId, checkId: request.checkId });
   edit('');
 });
 
@@ -213,7 +222,7 @@ test('Ollama starts on demand and discards pending advice when the local model c
   assert.equal(request.localProvider, 'ollama');
   assert.equal(request.localModel, 'small');
   receive({ ...local, model: 'other', modelId: 'other' });
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId, checkId: request.checkId });
   receive({ type: 'assessmentResult', requestId: request.requestId, result: { advice: { effort: 'high' } } });
   await Promise.resolve();
   assert.equal(chip.textContent, 'Check draft');
@@ -282,12 +291,12 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(element('assessment-model-used').textContent, '');
 
   chip.click();
-  const beforeCompletion = messages.at(-1).requestId;
+  const { requestId: beforeCompletion, checkId } = messages.at(-1);
   receive({ type: 'chatState', historyRevision: 0, busy: true, entries: [] });
   assert.equal(chip.textContent, 'Checking…');
   assert.equal(messages.at(-1).requestId, beforeCompletion);
   receive({ type: 'chatState', historyRevision: 1, busy: false, entries: [] });
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: beforeCompletion });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: beforeCompletion, checkId });
   receive({ type: 'assessmentResult', requestId: beforeCompletion,
     result: { advice, requestedModel: sol, responseModel: sol.id, contextTurns: 0 } });
   assert.equal(chip.textContent, 'Check draft');
@@ -340,7 +349,7 @@ test('the sidebar independently switches Chat replies and Effort Check models', 
   assert.equal(revised.draft, draft.value);
   t.mock.timers.tick(50000);
   await Promise.resolve();
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: revised.requestId, reason: 'timeout' });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: revised.requestId, checkId: revised.checkId, reason: 'timeout' });
   assert.equal(chip.textContent, 'Check again');
   assert.equal(element('effort-check-status').textContent, 'The check timed out. You can check again.');
   assert.equal(element('send').disabled, false);
@@ -398,7 +407,7 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   chip.click();
   const check = messages.at(-1);
   change(picker, mini.id);
-  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId });
+  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId, checkId: check.checkId });
   assert.deepEqual(messages.at(-1), { type: 'codexModel', id: mini.id });
   assert.equal(element('send').disabled, true);
   const switched = { ...state, model: mini, modelPreference: mini.id };
@@ -527,7 +536,7 @@ test('handover preview, generation, editing, removal and switching invalidate st
   element('attach-context').click();
   assert.equal(messages.at(-1).action, 'edit');
   receive({ type: 'handoverAttached', mode: 'codex', attachment: { ...attachment, id: 'corrected' } });
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: check.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: check.requestId, checkId: check.checkId });
   receive({ type: 'assessmentResult', requestId: check.requestId, result: { advice: { effort: 'high' } } });
   assert.equal(chip.textContent, 'Check draft');
   chip.click();
@@ -557,7 +566,7 @@ test('Send and Continue wait for a Chat model change and use the new effort', as
   chip.click();
   const check = messages.at(-1);
   change(replyModel, mini.id);
-  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId });
+  assert.deepEqual(messages.at(-2), { type: 'assessmentCancel', requestId: check.requestId, checkId: check.checkId });
   assert.deepEqual(messages.at(-1), { type: 'chatModel', id: mini.id });
 
   const messageCount = messages.length;

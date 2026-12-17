@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { approvalMilestone, assessmentInputs, draftContext } from '../media/draft-context.mjs';
+import { approvalMilestone, assessmentInputs, draftContext } from '../media/composer/draft-context.mjs';
 
 const step = 'Verify retries';
 const phrase = '  Please proceed to the next milestone!  ';

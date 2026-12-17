@@ -31,7 +31,7 @@ test('typecheck includes every handwritten JavaScript file and excludes generate
   }
   const strict = project('tsconfig.strict.json');
   assert.equal(strict.options.noImplicitAny, true);
-  assert.ok(strict.fileNames.some(file => path.relative(root, file) === path.join('src', 'codex-client.cjs')));
+  assert.ok(strict.fileNames.some(file => path.relative(root, file) === path.join('src', 'codex', 'codex-client.cjs')));
 });
 
 test('sidebar types match the markup', () => {

@@ -2,7 +2,7 @@
 
 ## Reproduce the assessment comparison
 
-Run `npm run --silent benchmark -- gpt-5.4-mini` to print the synthetic cases and observations as JSON. Other documented target models are listed in `src/model-efforts.cjs`. The command uses local rules, three repetitions per case, the target default and each supported fixed level. It never submits the tasks.
+Run `npm run --silent benchmark -- gpt-5.4-mini` to print the synthetic cases and observations as JSON. Other documented target models are listed in `src/providers/model-efforts.cjs`. The command uses local rules, three repetitions per case, the target default and each supported fixed level. It never submits the tasks.
 
 To compare a model checker, enable Apple Foundation Models, a local Ollama model or ChatGPT in Conatus. Run **Conatus: Benchmark Effort Check** in the Command Palette, select a connected target model and review the confirmation. Each run sends 90 synthetic assessment requests to the selected checker. Results open in an unsaved editor. Repeat with the same target for each provider. Keep unavailable checks separate from incorrect recommendations.
 

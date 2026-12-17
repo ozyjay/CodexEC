@@ -201,6 +201,8 @@ Unsent context is temporary. A pending attachment stays with its destination whe
 
 ## Development
 
+See the [source layout](docs/architecture.md#source-layout) for the host and sidebar entry points and feature directories.
+
 Use Node.js 24 and run `npm ci`, then `npm run check` to typecheck and run the tests. Press **F5** to open the Extension Development Host. Run `npm run package` to build and verify the portable preview and, on Apple silicon, the native preview. Use `npm run package -- --portable` to build only the portable preview without Xcode.
 
 `npm run typecheck` checks handwritten JavaScript in `src`, `media`, `native`, `scripts` and `test` with strict null checking. The main project allows implicit `any` while the JavaScript is being annotated. [The strict project](tsconfig.strict.json) also rejects implicit `any` in the Codex client, composer, local assessment and other listed modules. After changing sidebar element IDs or tags, run `node scripts/sidebar-types.cjs` to refresh their types.

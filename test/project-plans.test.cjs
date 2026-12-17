@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const {ProjectPlans,parseDocument} = require('../src/project-plans.cjs');
-const {summary} = require('../src/task-result.cjs');
+const {ProjectPlans,parseDocument} = require('../src/workflow/project-plans.cjs');
+const {summary} = require('../src/usage/task-result.cjs');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'conatus-doc-'));

@@ -6,7 +6,7 @@
 
 Keep Chat on the Responses API. In Codex mode, extend the existing Node client that speaks JSON-RPC directly to Codex App Server over stdio. This gives the extension host control over server-initiated approvals, streamed activity and turn cancellation.
 
-Today [locateCodex](../src/extension.cjs) finds a configured binary, a stable standalone installation or a stable binary from the official extension. [AppServer](../src/app-server.cjs) launches `codex app-server --listen stdio://`. [CodexSession](../src/codex-session.cjs) already drives threads, turns, streaming and interruption. The executable hosts the server. Changing who supplies it and how Conatus calls it are independent decisions.
+Today [locateCodex](../src/runtime/runtime-host.cjs) finds a configured binary, a stable standalone installation or a stable binary from the official extension. [AppServer](../src/codex/app-server.cjs) launches `codex app-server --listen stdio://`. [CodexSession](../src/codex/codex-session.cjs) already drives threads, turns, streaming and interruption. The executable hosts the server. Changing who supplies it and how Conatus calls it are independent decisions.
 
 Use protocol types generated from the supported Codex runtime to check request and event shapes. The extension host owns the connection and must handle protocol changes when upgrading the runtime. [App Server protocol](https://learn.chatgpt.com/docs/app-server)
 

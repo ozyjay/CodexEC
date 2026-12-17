@@ -1,0 +1,125 @@
+const { asError } = require('../errors.cjs');
+const { historyItems, matchesProvider } = require('../conversations/conversation-history.cjs');
+const { startNewConversation } = require('../conversations/new-conversation.cjs');
+const { submit } = require('../conversations/submission.cjs');
+
+function createConversationHandlers({
+  sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
+  post, publish, syncWorkflow, signInCodex, cancelAssessment, workspaceState, accessKey,
+  isCurrent, vscode, openFile,
+}) {
+  const { chat, codex: session } = sessions;
+
+  async function openHistory(mode) {
+    const target = mode === 'chat' ? chat : session;
+    const store = mode === 'chat' ? chatStore : codexStore;
+    if (target.active) return;
+    const items = historyItems(store.list(), store.activeId, !!connection.local);
+    const name = mode === 'chat' ? 'Guide' : 'Work';
+    if (!items.length) {
+      void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
+    // The provider or active conversation may have changed while the picker was open.
+    if (!picked || target.active || picked.id === store.activeId) return;
+    if (!matchesProvider(store.records.get(picked.id), !!connection.local)) return;
+    const record = store.open(picked.id);
+    if (record) {
+      target.restoreConversation(record);
+      handover.changed();
+    }
+  }
+
+  async function projectPlan(openCurrent) {
+    try {
+      const revision = handover.revision();
+      const root = chat.workspace?.();
+      const current = workflow?.state;
+      const choices = openCurrent ? [] : plans.list();
+      if (!openCurrent && !choices.length) {
+        void vscode.window.showInformationMessage('No plans in docs/plans yet. Start one in Guide with Review task → Automate → Milestones.');
+        return;
+      }
+      const name = openCurrent ? current?.project?.name : await vscode.window.showQuickPick(choices, {
+        title:'Project plans · docs/plans', placeHolder:'Choose a plan to preview and continue in Guide',
+      });
+      if (!name || root !== chat.workspace?.()) return;
+      const doc = plans.read(name);
+      const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
+      await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
+      if (openCurrent || !doc.plan.pending.length) return;
+      const choice = await vscode.window.showInformationMessage('Add the next milestone to Guide for review?',{
+        modal:true, detail:doc.plan.pending[0] + '\n\nThe title enters Guide history. You approve each Work run.',
+      },'Continue in Guide');
+      if (choice !== 'Continue in Guide' || !isCurrent()) return;
+      if (root !== chat.workspace?.() || revision !== handover.revision())
+        throw Error('Conversation changed. Choose the plan again.');
+      workflow?.offer(doc.project);
+      handover.post?.({type:'handoverOpen',mode:'chat'});
+    } catch (error) {
+      void vscode.window.showWarningMessage(asError(error).message);
+    }
+  }
+
+  async function exportPlan(id) {
+    const content = workflow?.exportPlan(id);
+    if (!content) return;
+    try {
+      const document = await vscode.workspace.openTextDocument({language:'markdown',content});
+      await vscode.window.showTextDocument(document,{preview:false});
+    } catch { void vscode.window.showWarningMessage('Could not open a Markdown copy of this plan.'); }
+  }
+
+  function send(message) {
+    const accepted = submit(message, connection.chatModel, session.model, sessions, handover);
+    if (accepted !== undefined) post({ type: 'submission', accepted, requestId: message.requestId });
+  }
+
+  return {
+    chatSend: send,
+    codexSend: send,
+    codexSync: () => publish(),
+    codexSignIn: () => signInCodex(),
+    codexConnect: () => session.connect(),
+    codexStop: () => session.stop(),
+    chatStop: () => chat.stop(),
+    codexNew: () => startNewConversation(codexStore, session, handover),
+    chatNew: () => startNewConversation(chatStore, chat, handover),
+    chatContinue(message) {
+      if (!chat.continueReply(message)) post(chat.snapshot());
+    },
+    chatAccess(message) {
+      if (!chat.setAccess(message)) return chat.onChange();
+      cancelAssessment('access changed');
+      return workspaceState.update(accessKey(), { ...chat.access, root: chat.chosenRoot }).then(
+        undefined, () => vscode.window.showWarningMessage('Could not save Guide permissions. Check them when reopening this workspace.'));
+    },
+    chatSync() {
+      if (workflow) { workflow.last = undefined; workflow.sync(); }
+      if (workspaceState.get('clearedLegacyHistory')) post({ type: 'clearLegacyHistory' });
+      post(chat.snapshot());
+    },
+    conversationHistory({ mode }) {
+      if (mode === 'chat' || mode === 'codex') return openHistory(mode);
+    },
+    workflow(message) {
+      if (message.action === 'plans' || message.action === 'openPlan') return projectPlan(message.action === 'openPlan');
+      if (message.action === 'export') return exportPlan(message.id);
+      return workflow?.handle(message);
+    },
+    task: message => tasks.handle(message),
+    handover(message) {
+      if (!connection.local || message.provider !== 'chatgpt') return handover.handle(message, assessment).then(syncWorkflow);
+    },
+    openReference({ index, file, line }) {
+      if (chat.workspace?.() && Number.isSafeInteger(index) && typeof file === 'string' &&
+          chat.entries[index]?.references?.some(ref => ref.file === file && ref.line === line)) {
+        return openFile(file, line);
+      }
+    },
+    openWorkspaceFile: message => openFile(message.path),
+  };
+}
+
+module.exports = { createConversationHandlers };

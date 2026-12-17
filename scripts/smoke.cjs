@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const assert = require('node:assert/strict');
-const {CodexSession} = require('../src/codex-session.cjs');
-const {RuntimeResolver} = require('../src/runtime.cjs');
+const {CodexSession} = require('../src/codex/codex-session.cjs');
+const {RuntimeResolver} = require('../src/runtime/runtime.cjs');
 
 const official = process.argv[2] && path.resolve(process.argv[2]);
 const home = fs.mkdtempSync(path.resolve('out/smoke-'));

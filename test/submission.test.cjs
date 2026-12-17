@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { submit } = require('../src/submission.cjs');
+const { submit } = require('../src/conversations/submission.cjs');
 
 const chat = { id: 'reply' };
 const codex = { id: 'task' };

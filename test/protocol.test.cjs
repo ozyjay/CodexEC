@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {tmpdir} = require('node:os');
-const {AppServer} = require('../src/app-server.cjs');
-const {CodexClient,validEvent} = require('../src/codex-client.cjs');
-const {RuntimeResolver} = require('../src/runtime.cjs');
-const {RequestCoordinator,promptRequest} = require('../src/requests.cjs');
+const {AppServer} = require('../src/codex/app-server.cjs');
+const {CodexClient,validEvent} = require('../src/codex/codex-client.cjs');
+const {RuntimeResolver} = require('../src/runtime/runtime.cjs');
+const {RequestCoordinator,promptRequest} = require('../src/codex/requests.cjs');
 
 async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(tmpdir(),'conatus-protocol-'));
@@ -105,7 +105,7 @@ test('MCP form answers preserve primitive types and require submit', async () =>
 });
 
 test('stopping an active turn dismisses its prompt and rejects a late approval', async () => {
-  const {CodexSession} = require('../src/codex-session.cjs');
+  const {CodexSession} = require('../src/codex/codex-session.cjs');
   /** @type {((response:object)=>void) | undefined} */
   let finish;
   /** @type {AbortSignal | undefined} */

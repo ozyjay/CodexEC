@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Metrics, difference, responseUsage} from '../src/metrics.cjs';
-import {totals, periodRows} from '../media/usage.mjs';
-import {explain, assessDraft, assessReview} from '../media/assessment.mjs';
-import {compare, fixtures} from '../src/benchmark.cjs';
-import {validEvent} from '../src/codex-client.cjs';
+import {Metrics, difference, responseUsage} from '../src/usage/metrics.cjs';
+import {totals, periodRows} from '../media/usage/usage.mjs';
+import {explain, assessDraft, assessReview} from '../media/assessment/assessment.mjs';
+import {compare, fixtures} from '../src/assessment/benchmark.cjs';
+import {validEvent} from '../src/codex/codex-client.cjs';
 
 const model = {id:'demo',efforts:['low','medium','high'],defaultEffort:'medium'};
 test('all ten benchmark categories compare three runs with independent fixed baselines', async () => {
@@ -70,7 +70,7 @@ test('overlapping work counts once and totals distinguish partial and missing co
 });
 
 test('an observed thread counts cumulative updates once and ignores stale turns', async () => {
-  const {CodexSession} = await import('../src/codex-session.cjs');
+  const {CodexSession} = await import('../src/codex/codex-session.cjs');
   const session = new CodexSession({canUseWorkspace:()=>true,onChange(){}});
   const metrics = new Metrics({get:()=>undefined},()=>{},assert.fail);
   session.metrics = metrics;
@@ -123,7 +123,7 @@ test('automatic review effort follows the evidence, uncertainty and objective', 
   assert.ok(check('Improve it','Update the settings')?.question);
 });
 
-import {OutputRate} from '../media/live-rates.mjs';
+import {OutputRate} from '../media/usage/live-rates.mjs';
 
 test('live speed measures new text only and expires the one- and ten-second windows independently', () => {
   const rate = new OutputRate(0,120);

@@ -21,7 +21,7 @@ async function verify(file, target) {
       if (/^extension\/(protocol|scripts|src|test|runtime)\//.test(name)) {
         throw Error('Unexpected development sources or bundled runtime: ' + name);
       }
-      if (/^extension\/(media\/[^/]+\.mjs|node_modules\/markdown-it\/dist\/)/.test(name)) {
+      if (/^extension\/(media\/.+\.mjs$|node_modules\/markdown-it\/dist\/)/.test(name)) {
         throw Error('Duplicate webview sources: ' + name);
       }
       if (name.startsWith('extension/native/') && (target !== 'darwin-arm64' || name !== helperPath)) {

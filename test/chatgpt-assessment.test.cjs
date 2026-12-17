@@ -4,9 +4,9 @@ const { mkdtemp, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
-const { ChatGptAuth } = require('../src/chatgpt-auth.cjs');
-const { ChatGptConnection, requestAdvice } = require('../src/chatgpt-assessment.cjs');
-const { resolveModel } = require('../src/codex-session.cjs');
+const { ChatGptAuth } = require('../src/providers/chatgpt-auth.cjs');
+const { ChatGptConnection, requestAdvice } = require('../src/providers/chatgpt-assessment.cjs');
+const { resolveModel } = require('../src/codex/codex-session.cjs');
 
 test('ChatGPT sign-in and assessment use the consented account and ignore the submitted conversation', async t => {
   const { exportJWK, generateKeyPair, SignJWT } = await import('jose');

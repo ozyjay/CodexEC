@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { openWorkspaceFile } from '../src/workspace-file.cjs';
+import { openWorkspaceFile } from '../src/workspace/workspace-file.cjs';
 import { JSDOM } from 'jsdom';
-import { renderReply } from '../media/reply-markdown.mjs';
+import { renderReply } from '../media/conversation/reply-markdown.mjs';
 
 test('Chat and Codex render assistant Markdown as each reply streams', async t => {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');

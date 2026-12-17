@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { listLocalModels, assessWithOllama } = require('../src/ollama-assessment.cjs');
+const { listLocalModels, assessWithOllama } = require('../src/providers/ollama-assessment.cjs');
 
 const input = {
   draft: 'Go ahead.', mode: 'codex', allowedEfforts: ['low', 'medium'],

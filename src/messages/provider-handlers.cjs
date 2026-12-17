@@ -1,0 +1,144 @@
+const assessmentModelKey = 'effortCheck.model';
+const chatModelKey = 'chat.model';
+const codexModelKey = 'codex.model';
+const localKey = 'ollama.workspaceModel';
+const consentKey = 'chatgpt.privacy.v2';
+
+function createProviderHandlers({
+  providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
+  publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
+  window, apple, listLocalModels, localChatModel, assessWithOllama,
+}) {
+  const { chat, codex: session } = sessions;
+  const { cancelAssessment } = checks;
+  let choosingModel = false;
+  async function chooseLocalModel(provider) {
+    if (choosingModel || assessment.assessmentEnabled || assessment.connection) return;
+    choosingModel = true;
+    try {
+      if (provider === 'apple') {
+        const status = await apple.availability();
+        if (!isCurrent() || assessment.assessmentEnabled || assessment.connection) return;
+        if (status !== 'available') {
+          const reason = status === 'disabled' ? 'Turn on Apple Intelligence in System Settings and try again.'
+            : status === 'downloading' ? 'Apple Intelligence is preparing the model. Try again when it is ready.'
+              : 'Apple Foundation Models is unavailable on this Mac.';
+          void window.showWarningMessage(reason);
+          return;
+        }
+        cancelAssessment('Apple model selected');
+        providers.checker = { provider, model: apple.model, assess: apple.assess };
+        publishAssessment();
+        return;
+      }
+      const names = await listLocalModels();
+      if (!names.length) {
+        void window.showInformationMessage('Install a local chat model in Ollama, then choose it again.');
+        return;
+      }
+      const name = await window.showQuickPick(names, {
+        title: 'Effort Check · Ollama',
+        placeHolder: 'Choose an installed model for local draft checks',
+      });
+      if (!name || name === providers.checker?.model || !isCurrent() || assessment.assessmentEnabled || assessment.connection) return;
+      cancelAssessment('Ollama model changed');
+      providers.checker = { provider, model: name, assess: (input, signal) => assessWithOllama(name, input, signal) };
+      publishAssessment();
+    } catch {
+      void window.showWarningMessage('Could not list local models. Start Ollama on 127.0.0.1:11434 and try again.');
+    } finally {
+      choosingModel = false;
+    }
+  }
+  async function chooseProvider(useOllama) {
+    if (choosingModel || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+    choosingModel = true;
+    try {
+      let next;
+      if (useOllama) {
+        const names = await listLocalModels();
+        if (!names.length) throw Error('No installed models.');
+        const tag = await window.showQuickPick(names, {title:'Ollama · Guide and Work', placeHolder:'Choose a local model with tool support for workspace tasks'});
+        if (!tag) return;
+        next = await localChatModel(tag, AbortSignal.timeout(5000));
+      }
+      if (!isCurrent() || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
+      const switching = !!providers.local !== !!next;
+      cancelAssessment('provider changed');
+      assessment.disable();
+      session.server?.close?.();
+      providers.local = next;
+      session.ollama = next?.tag;
+      session.error = '';
+      if (switching) {
+        chatStore.startNew();
+        codexStore.startNew();
+        chat.newConversation();
+        session.newConversation();
+      } else chat.onChange();
+      handover.changed();
+      publishAssessment();
+      publish();
+      if (!next && globalState.get(consentKey)) void assessment.connect(false);
+      void session.connect();
+      await workspaceState.update(localKey, next);
+    } catch {
+      void window.showWarningMessage('Could not set the provider. Check Ollama on 127.0.0.1:11434 and the installed model.');
+    } finally {
+      choosingModel = false;
+    }
+  }
+
+  return {
+    chooseProvider(message) {
+      if (typeof message.ollama === 'boolean') return chooseProvider(message.ollama);
+    },
+    chooseOllama: () => chooseLocalModel('ollama'),
+    chooseApple: () => chooseLocalModel('apple'),
+    chatRestore() {
+      if (!providers.local && !isSigningOut() && globalState.get(consentKey)) return assessment.connect(false);
+    },
+    chatConnect: () => connectChatGPT(),
+    chatCancelConnect: () => assessment.cancelConnection(),
+    codexModel({ id }) {
+      if (!providers.local && typeof id === 'string' && session.selectModel(id)) {
+        void globalState.update(codexModelKey, id);
+      } else publish();
+    },
+    chatModel({ id }) {
+      if (!providers.local && typeof id === 'string' && !chat.active && assessment.selectChatModel(id)) {
+        cancelAssessment('reply model changed');
+        void globalState.update(chatModelKey, id);
+      } else publishAssessment();
+      post({ type: 'chatModelSelected' });
+    },
+    assessmentSync: () => publishAssessment(),
+    assessmentEnable() {
+      if (!providers.checker) return connectChatGPT(true);
+    },
+    assessmentDisable() {
+      cancelAssessment('assessment disabled');
+      if (providers.checker) {
+        providers.checker = undefined;
+        publishAssessment();
+        return;
+      }
+      if (assessment.connection) assessment.cancelConnection();
+      assessment.disable();
+    },
+    assessmentModel({ id }) {
+      if (typeof id === 'string' && assessment.selectAssessmentModel(id)) {
+        cancelAssessment('checking model changed');
+        void globalState.update(assessmentModelKey, id);
+      }
+    },
+    assessmentRequest(message) {
+      if (!providers.local || providers.checker) return checks.assess(message);
+    },
+    assessmentCancel: message => checks.cancelRequest(message),
+    assessmentLocal: message => checks.recordLocal(message),
+    assessmentUsage: () => manageUsage(),
+  };
+}
+
+module.exports = { createProviderHandlers, assessmentModelKey, chatModelKey, codexModelKey, localKey, consentKey };

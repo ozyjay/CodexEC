@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Grouped host and sidebar modules by feature and added a test for circular dependencies between modules and feature directories.
+
+- Fixed Usage linking a turn to a different Effort Check when the sidebar reloaded before the turn finished.
+
+- Separated sidebar message handling from extension activation so conversation, provider and preference behaviour can be tested independently.
+
 - Added **Run until complete** for milestone plans. Cona can start the next verified step automatically while keeping **Review each task** as the default.
 
 - Separated sidebar session and draft decisions from control binding and rendering, preserving Guide and Work routing and effort selection.

@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
-const { CodexSession, resolveModel } = require('../src/codex-session.cjs');
+const { CodexSession, resolveModel } = require('../src/codex/codex-session.cjs');
 
-const {workInstructions:developerInstructions} = require('../src/project-guidance.cjs');
+const {workInstructions:developerInstructions} = require('../src/workspace/project-guidance.cjs');
 const catalogue = [{
   id: 'listed',
   model: 'listed',

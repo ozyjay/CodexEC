@@ -4,8 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {tmpdir} = require('node:os');
 const {existsSync} = require('node:fs');
-const managed = require('../src/managed-runtime.cjs');
-const {RuntimeResolver} = require('../src/runtime.cjs');
+const managed = require('../src/runtime/managed-runtime.cjs');
+const {RuntimeResolver} = require('../src/runtime/runtime.cjs');
 
 async function temporary(t) {
   const dir = await fs.mkdtemp(path.join(tmpdir(),'conatus-cache-'));

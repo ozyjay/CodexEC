@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { ChatSession } = require('../src/chat-session.cjs');
+const { ChatSession } = require('../src/conversations/chat-session.cjs');
 
 function streamingChat() {
   const turns = [];

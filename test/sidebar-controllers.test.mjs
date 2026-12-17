@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AssessmentController } from '../media/assessment-controller.mjs';
-import { Composer } from '../media/composer.mjs';
-import { createDraftController } from '../media/draft-controller.mjs';
-import { createPreferences } from '../media/preferences.mjs';
-import { createSessionController, disconnectedModel } from '../media/session-controller.mjs';
+import { AssessmentController } from '../media/assessment/assessment-controller.mjs';
+import { Composer } from '../media/composer/composer.mjs';
+import { createDraftController } from '../media/composer/draft-controller.mjs';
+import { createPreferences } from '../media/settings/preferences.mjs';
+import { createSessionController, disconnectedModel } from '../media/composer/session-controller.mjs';
 
 const guide = { id: 'reply', defaultEffort: 'medium', efforts: ['low', 'medium', 'high'] };
 const work = { id: 'task', defaultEffort: 'high', efforts: ['medium', 'high'] };
@@ -42,7 +42,7 @@ test('session changes cancel only affected checks and restore effort by destinat
   sessions.updateCodex({ model: work, entries: [], historyRevision: 1 });
   assert.equal(messages.at(-1), request);
   sessions.useMode('codex');
-  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId });
+  assert.deepEqual(messages.at(-1), { type: 'assessmentCancel', requestId: request.requestId, checkId: request.checkId });
   assert.equal(checks.receive({ requestId: request.requestId, result: { advice: { effort: 'high' } } }), false);
   await pending;
   assert.equal(composer.advice, null);

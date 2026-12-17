@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assessDraft } from '../media/assessment.mjs';
-import { Composer } from '../media/composer.mjs';
+import { assessDraft } from '../media/assessment/assessment.mjs';
+import { Composer } from '../media/composer/composer.mjs';
 
 const model = { efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' };
 const rename = 'Rename the Retry button to Try again in the failed-job dialog.';
@@ -216,7 +216,7 @@ test('a late acceptance preserves a suggestion applied to the next draft', async
 });
 
 test('local checks use a single attached task for a short follow-up without sending the brief', async () => {
-  const { AssessmentController } = await import('../media/assessment-controller.mjs');
+  const { AssessmentController } = await import('../media/assessment/assessment-controller.mjs');
   const sent = [];
   const checks = new AssessmentController(message => sent.push(message));
   const assess = (draft, text, format = 'brief') => checks.assess({ draft, mode: 'codex', model },

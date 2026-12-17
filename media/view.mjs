@@ -1,15 +1,15 @@
 import { byId } from './sidebar.mjs';
-import { liveRates } from './live-rates.mjs';
-import { usagePanel } from './usage.mjs';
-import { createResearch } from './research.mjs';
-import { HandoverView } from './handover.mjs';
-import { AssessmentController } from './assessment-controller.mjs';
-import { effortLabels } from './assessment.mjs';
-import { createDraftController } from './draft-controller.mjs';
-import { createSessionController, disconnectedModel } from './session-controller.mjs';
-import { Composer } from './composer.mjs';
-import { createConversation } from './conversation.mjs';
-import { createPreferences, renderRoute } from './preferences.mjs';
+import { liveRates } from './usage/live-rates.mjs';
+import { usagePanel } from './usage/usage.mjs';
+import { createResearch } from './workflow/research.mjs';
+import { HandoverView } from './handover/handover.mjs';
+import { AssessmentController } from './assessment/assessment-controller.mjs';
+import { effortLabels } from './assessment/assessment.mjs';
+import { createDraftController } from './composer/draft-controller.mjs';
+import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
+import { Composer } from './composer/composer.mjs';
+import { createConversation } from './conversation/conversation.mjs';
+import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
 const vscode = acquireVsCodeApi();
 const assessmentMessages = {

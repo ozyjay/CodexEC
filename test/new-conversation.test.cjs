@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { startNewConversation } = require('../src/new-conversation.cjs');
+const { startNewConversation } = require('../src/conversations/new-conversation.cjs');
 
 test('an idle session resets the store, then the session, then notifies handover once', () => {
   const calls = [];
