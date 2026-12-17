@@ -122,3 +122,19 @@ test('automatic review effort follows the evidence, uncertainty and objective', 
   assert.equal(check('Find duplicate jobs','Investigate intermittent queue failures')?.effort,'high');
   assert.ok(check('Improve it','Update the settings')?.question);
 });
+
+import {OutputRate} from '../media/live-rates.mjs';
+
+test('live speed measures new text only and expires the one- and ten-second windows independently', () => {
+  const rate = new OutputRate(0,120);
+  rate.observe(250,160);
+  rate.observe(500,160);
+  assert.deepEqual(rate.sample(1000),{time:1000,current:10,average:10});
+  rate.observe(1750,240);
+  assert.deepEqual(rate.sample(2000),{time:2000,current:20,average:15});
+  rate.observe(2250,230);
+  assert.deepEqual(rate.sample(10000),{time:10000,current:0,average:3});
+  assert.equal(rate.sample(10250).average,2);
+  assert.equal(rate.sample(11750).average,0);
+  assert.equal(rate.changes.length,0);
+});

@@ -33,6 +33,7 @@ function composerPreferences(storage) {
 }
 
 function validPreference(key, value) {
+  if (key === 'liveUsage') return ['off', 'text', 'graph'].includes(value);
   if (key === 'spacing') return ['compact', 'comfortable'].includes(value);
   if (key === 'palette') return ['forest', 'ocean', 'plum'].includes(value);
   if (key === 'font') return ['comic', 'vscode', 'system', 'serif', 'mono'].includes(value);

@@ -930,3 +930,44 @@ test('a pending attachment is visible only in its destination across instant swi
   modes[1].click();
   assert.equal(element('attachment').hidden,false);
 });
+
+test('live usage is optional, follows concurrent streams and stops with the last reply',async t => {
+  const {element,receive,messages,change,sol} = await openSidebar(t);
+  const select = element('liveUsage');
+  const panel = element('live-rates');
+  const stream = (type,reply,busy=true) => receive({type,model:sol,busy,
+    entries:[{id:type,draft:'test',status:busy ? 'inProgress' : 'completed',reply}]});
+  stream('chatState','Existing response');
+  assert.equal(select.value,'off');
+  assert.ok(panel.hidden);
+  change(select,'text');
+  assert.deepEqual(messages.at(-1),{type:'composerPreference',key:'liveUsage',value:'text'});
+  assert.ok(!panel.hidden);
+  assert.match(panel.textContent,/Guide≈0.0 tok\/s10s avg 0.0/);
+  assert.equal(panel.querySelector('svg')?.getAttribute('display'),'none');
+  stream('codexState','');
+  stream('codexState','Generated code');
+  assert.equal(panel.childElementCount,2);
+  change(select,'graph');
+  assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
+  assert.equal(panel.querySelectorAll('polyline').length,4);
+  assert.match(panel.textContent,/Work≈[1-9]/);
+  stream('chatState','Finished',false);
+  assert.equal(panel.childElementCount,1);
+  assert.doesNotMatch(panel.textContent,/Guide/);
+  stream('codexState','Stopped',false);
+  assert.ok(panel.hidden);
+  assert.equal(panel.childElementCount,0);
+  stream('chatState','New');
+  change(select,'off');
+  assert.ok(panel.hidden);
+  assert.ok(!messages.some(m => m.type === 'usage' && m.action === 'retain'));
+});
+
+test('graph preference restores without enabling usage retention',async t => {
+  const {element,receive} = await openSidebar(t,{liveUsage:'graph'});
+  assert.equal(element('liveUsage').value,'graph');
+  assert.equal(element('retain').checked,false);
+  receive({type:'chatState',busy:true,entries:[{id:'live',draft:'Hello',reply:'',status:'inProgress'}]});
+  assert.ok(element('live-rates').querySelector('svg[display="block"]'));
+});

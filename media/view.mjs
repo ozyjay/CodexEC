@@ -1,4 +1,5 @@
 import { byId } from './sidebar.mjs';
+import { liveRates } from './live-rates.mjs';
 import { usagePanel } from './usage.mjs';
 import { createResearch } from './research.mjs';
 import { HandoverView } from './handover.mjs';
@@ -66,6 +67,17 @@ const responseLength = byId('response-length');
 const settings = byId('settings');
 const openSettings = byId('open-settings');
 const closeSettings = byId('close-settings');
+const rates = liveRates(byId('live-rates'));
+const liveUsage = byId('liveUsage');
+function setLiveUsage(value) {
+  liveUsage.value = ['text','graph'].includes(value) ? value : 'off';
+  rates.configure(liveUsage.value, chat, codex);
+}
+liveUsage.onchange = () => {
+  setLiveUsage(liveUsage.value);
+  savePreference('liveUsage', liveUsage.value);
+};
+
 const appearance = /** @type {const} */ (['spacing', 'palette', 'font', 'fontSize']).map(key => {
   const select = byId(key);
   select.addEventListener('change', () => {
@@ -424,6 +436,7 @@ window.addEventListener('message', ({ data }) => {
       document.documentElement.dataset[select.id] = select.value;
     }
     restorePreferences(data.preferences, responseLength, composer);
+    setLiveUsage(data.preferences.liveUsage);
     handover.request('sync');
     vscode.postMessage({ type: 'assessmentSync' });
     vscode.postMessage({ type: 'codexSync' });
@@ -479,6 +492,7 @@ window.addEventListener('message', ({ data }) => {
     const historyChanged = codex.historyRevision !== data.historyRevision;
     if (!modelChanged) data.model = codex.model;
     codex = data;
+    rates.observe('Work',codex);
     if (modelChanged || historyChanged) research.invalidate();
     if (composer.mode !== 'codex') { render(); renderConversation(); return; }
     if (modelChanged) useMode('codex');
@@ -491,6 +505,7 @@ window.addEventListener('message', ({ data }) => {
     if (accessChanged || historyChanged) research.invalidate();
     if (chat.conversationRevision !== data.conversationRevision || !data.tasks?.some(t => t.id === correction)) correction = undefined;
     chat = data;
+    rates.observe('Guide',chat);
     if (composer.mode !== 'chat') return render();
     if (accessChanged || historyChanged) composer.scheduleAssessment();
     else render();

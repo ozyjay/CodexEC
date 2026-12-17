@@ -40,6 +40,7 @@ interface SidebarElements {
   'turns': HTMLElementTagNameMap['ol'];
   'finish-guided': HTMLElementTagNameMap['button'];
   'continue-reply': HTMLElementTagNameMap['button'];
+  'live-rates': HTMLElementTagNameMap['section'];
   'handover-notice': HTMLElementTagNameMap['p'];
   'composer': HTMLElementTagNameMap['form'];
   'unlink-correction': HTMLElementTagNameMap['button'];
@@ -97,6 +98,8 @@ interface SidebarElements {
   'choose-apple': HTMLElementTagNameMap['button'];
   'choose-ollama': HTMLElementTagNameMap['button'];
   'usage': HTMLElementTagNameMap['details'];
+  'liveUsage': HTMLElementTagNameMap['select'];
+  'rate-description': HTMLElementTagNameMap['p'];
   'retain': HTMLElementTagNameMap['input'];
   'report': HTMLElementTagNameMap['select'];
   'past': HTMLElementTagNameMap['label'];

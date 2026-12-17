@@ -37,6 +37,10 @@ The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposa
 
 In **Settings**, open **Usage and quality** to compare requests, tasks and linked workflows. Mark acceptance criteria as met or unmet separately from turn completion. By default measurements last for this extension host session. Opt in to keep up to 2,000 records locally for 30 days. Token counts come from provider reports where available. Overlapping requests count once in elapsed workflow time.
 
+**Settings → Usage and quality → Live usage** controls the display above the composer. Choose **Off** (default), **Text** or **Graph**. Each active Guide or Work reply shows its estimated output speed over the previous second and a rolling 10-second average. Graph plots 30 seconds of activity with a dashed average line. Pauses between bursts of text count towards the average.
+
+Live speed uses roughly four characters per token. Accuracy varies with the model, language and code. Input, hidden reasoning and command output are excluded. These estimates stay in the sidebar and are separate from provider usage reports.
+
 ## Preview and diagnostic builds
 
 Use the **preview** for everyday testing. Choose a **diagnostic build** when investigating a specific issue.
