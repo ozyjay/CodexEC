@@ -112,6 +112,8 @@ For a workspace change, expand **Codex task** if needed and connect to Codex. Ch
 
 Keep chatting while Codex works. **Stop task** interrupts Codex separately from Chat. **Open in Codex** shows the associated history. The card labels the summary **Included in Chat** or **Codex only**. If the outcome is unknown, choose **Refresh result** and review the thread before starting more work. Nothing is retried automatically by Conatus.
 
+When the task finishes, choose **Finish and return to Guided** below the Codex replies or on the Guided task card. Review the task summary and completed follow-ups in that thread. Deselect anything you want to leave out, then choose **Attach and continue**. Your draft stays editable in the original Guided conversation. Choose **Send** when ready. To continue with just the included summary, select **Guided** directly.
+
 ### Effort Check
 
 To get model-based suggestions in either mode, open **Settings**, expand **Effort Check**, choose **Continue with ChatGPT** and authorise plan usage. With ChatGPT, Effort Check defaults to **On demand**. Select **Check draft** to assess your draft against the current mode, available effort levels and excerpts from up to four completed turns in the active conversation. You can choose **Automatically** to run after you pause typing. Choose **Use local rules** to stop remote assessments. Each new VS Code session starts with local rules and retains the ChatGPT connection for when you enable it again.

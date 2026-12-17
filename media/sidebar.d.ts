@@ -26,6 +26,7 @@ interface SidebarElements {
   'welcome-description': HTMLElementTagNameMap['p'];
   'starters': HTMLElementTagNameMap['div'];
   'turns': HTMLElementTagNameMap['ol'];
+  'finish-guided': HTMLElementTagNameMap['button'];
   'continue-reply': HTMLElementTagNameMap['button'];
   'mode-choice': HTMLElementTagNameMap['dialog'];
   'mode-title': HTMLElementTagNameMap['h2'];
@@ -112,6 +113,7 @@ interface SidebarElements {
   'handover': HTMLElementTagNameMap['dialog'];
   'handover-title': HTMLElementTagNameMap['h2'];
   'handover-selection': HTMLElementTagNameMap['section'];
+  'return-summary': HTMLElementTagNameMap['p'];
   'destination': HTMLElementTagNameMap['select'];
   'replace-link': HTMLElementTagNameMap['label'];
   'transfer-summary': HTMLElementTagNameMap['p'];

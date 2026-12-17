@@ -15,6 +15,8 @@ Both modes share the same compact disclosure and apply action. Switching to or f
 
 Choose a **Brief provider**, **Brief model** and **Brief effort** independently of Chat, Codex and Effort Check. ChatGPT initially uses the Chat reply model. Ollama lists installed local completion models. Apple Foundation Models uses the on-device model on supported Macs. Effort starts at **Model default** and only offers supported overrides. Changing these settings cancels pending generation and keeps existing edits. Only the generate button sends the selection to the chosen provider.
 
+**Finish and return to Guided** opens a review of the completed Codex task and follow-ups up to the next delegated task. Escape leaves the current mode and draft intact. **Attach and continue** returns to Guided with the approved context and focuses the draft. Sending remains a separate action.
+
 Attaching, editing or removing context invalidates earlier advice. ChatGPT Effort Check receives the approved attachment separately from the draft and recent history. The disclosure names the source mode. For short follow-ups such as “Go ahead”, local rules can recognise a single specific task in an attached brief. They leave longer briefs and transcripts to model-based checks. The attachment never selects effort or initiates a send.
 
 ## Chat access and task review

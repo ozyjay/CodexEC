@@ -31,11 +31,11 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     ].filter(Boolean).join(' ');
   }
 
-  function result(container, entry, index, chat, codex) {
+  function result(container, entry, index, chat, codex, automatic) {
     const record = chat.tasks?.find(t => t.index === index);
     const canReview = entry.proposal && entry.status === 'completed';
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
-    const signature = JSON.stringify([record, entry.dismissed, activity.length, activity.at(-1)?.status,
+    const signature = JSON.stringify([automatic, record, entry.dismissed, activity.length, activity.at(-1)?.status,
       entry.references, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
       codex.cwd, record?.live && codex.taskStatus, !!handover.attachment]);
     if (container.renderKey === signature) return;
@@ -76,9 +76,10 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
         link.title = 'Mark this result unsuccessful and link the next Chat request. No Codex text is shared.';
         link.onclick = () => document.dispatchEvent(new window.CustomEvent('linkCorrection',{detail:record.id}));
         if (record.canShare) {
-          const share = add('button','Share additional context');
+          const share = add('button', automatic ? 'Finish and return to Guided' : 'Share additional context');
+          if (automatic) share.className = 'primary';
           share.disabled = chat.busy || codex.busy || !!handover.attachment;
-          share.onclick = () => task('share',{id:record.id});
+          share.onclick = () => task(automatic ? 'finish' : 'share',{id:record.id});
         }
       }
       if (record.live) {

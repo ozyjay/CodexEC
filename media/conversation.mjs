@@ -75,7 +75,7 @@ export function createConversation({composer, handover, research, draftField, pe
     starters.hidden = !!composer.draft.trim();
   }
 
-  function renderConversation({chat, codex, legacyChatEntries}) {
+  function renderConversation({chat, codex, legacyChatEntries, automatic}) {
     const isCodex = composer.mode === 'codex';
     const session = isCodex ? codex : chat;
     const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
@@ -126,7 +126,7 @@ export function createConversation({composer, handover, research, draftField, pe
       if (metadata.textContent !== label) metadata.textContent = label;
       renderActivity(item.querySelector('.turn-activity'), entry.activities ?? []);
       renderReply(item.querySelector('.turn-reply'), entry.reply ?? '', entry.status === 'inProgress');
-      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex);
+      if (!isCodex) research.result(item.querySelector('.research-result'), entry, index - legacyChatEntries.length, chat, codex, automatic);
       const error = /** @type {HTMLElement} */ (item.querySelector('.turn-error'));
       if (error.textContent !== (entry.error ?? '')) error.textContent = entry.error ?? '';
       error.hidden = !entry.error;

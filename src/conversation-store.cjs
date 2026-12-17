@@ -1,15 +1,25 @@
 const { randomUUID } = require('node:crypto');
 
+/**
+ * @param {{id?: string | null, status: string, activities?: {status: string}[]}} entry
+ * @param {string} recordId
+ * @param {number} index
+ * @returns {void}
+ */
+function restoreEntry(entry, recordId, index) {
+  entry.id ??= recordId + '/' + index;
+  if (entry.status !== 'inProgress') return;
+  entry.status = 'interrupted';
+  for (const activity of entry.activities ?? []) {
+    if (activity.status === 'inProgress') activity.status = 'interrupted';
+  }
+}
+
 function restore(record) {
   if (!record) return undefined;
   const restored = structuredClone(record);
   for (const [index, entry] of restored.entries.entries()) {
-    entry.id ??= restored.id + '/' + index;
-    if (entry.status !== 'inProgress') continue;
-    entry.status = 'interrupted';
-    for (const activity of entry.activities ?? []) {
-      if (activity.status === 'inProgress') activity.status = 'interrupted';
-    }
+    restoreEntry(entry, restored.id, index);
   }
   return restored;
 }

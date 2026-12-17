@@ -27,3 +27,22 @@ test('workspace archives retain separate conversations, current selection and th
   assert.equal(new ConversationStore(storage, 'chat', onError).current().id, first);
   assert.equal(new ConversationStore(storage, 'codex', onError).current().threadId, 'codex-thread');
 });
+
+test('recovery backfills missing IDs and interrupts only unfinished work on a copy', () => {
+  const record = {
+    id: 'conversation',
+    entries: [
+      { id: 'existing', status: 'inProgress', activities: [{ status: 'completed' }, { status: 'inProgress' }] },
+      { status: 'completed', activities: [{ status: 'inProgress' }] },
+    ],
+  };
+  const original = structuredClone(record);
+  const storage = { get: () => ({ activeId: record.id, records: [record] }) };
+  const store = new ConversationStore(storage, 'codex', assert.fail);
+
+  assert.deepEqual(store.current().entries, [
+    { id: 'existing', status: 'interrupted', activities: [{ status: 'completed' }, { status: 'interrupted' }] },
+    { id: 'conversation/1', status: 'completed', activities: [{ status: 'inProgress' }] },
+  ]);
+  assert.deepEqual(store.list(), [original]);
+});

@@ -265,11 +265,14 @@ export class HandoverView {
 
   start(data) {
     this.preview = data;
+    const summary = this.el('return-summary');
+    summary.hidden = !data.taskSummary;
+    summary.textContent = data.taskSummary ?? '';
     this.destination.replaceChildren(...data.options.map(o => new Option(o.label, o.value)));
     this.format.value = data.retry?.format ?? 'original';
-    this.el('handover-options').open = !!(data.inline || data.retry);
+    this.el('handover-options').open = !!(data.guided || data.inline || data.retry);
     this.attach.textContent = data.inline ? 'Review task' : 'Attach and continue';
-    this.show(data.inline ? 'Choose task context' : 'Continue in ' + name(data.dest), true, true);
+    this.show(data.inline ? 'Choose task context' : data.guided ? 'Return to Guided' : 'Continue in ' + name(data.dest), true, true);
     this.selectDestination();
     if (this.format.value !== 'original') this.loadModels();
     this.brief.value = data.retry?.format === 'brief' ? data.retry.text : '';
@@ -281,7 +284,8 @@ export class HandoverView {
     const option = options.find(o => o.value === this.destination.value);
     this.el('replace-link').hidden = !option.replace;
     this.replace.checked = false;
-    const selected = this.preview.taskIndex !== undefined ? [this.preview.taskIndex] : this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
+    const selected = this.preview.guided ? items.map(item => item.index)
+      : this.preview.taskIndex !== undefined ? [this.preview.taskIndex] : this.preview.inline ? [this.preview.index] : retry?.indices ?? items.filter(e => e.index >= option.position).slice(-8).map(e => e.index);
     this.el('exchanges').replaceChildren(...items.map(item => {
       const row = document.createElement('div');
       row.className = 'exchange';
@@ -290,6 +294,7 @@ export class HandoverView {
       box.value = item.index;
       box.checked = selected.includes(item.index);
       const details = document.createElement('details');
+      if (this.preview.guided) details.open = true;
       const title = document.createElement('summary');
       title.textContent = '[' + (item.index + 1) + '] ' + (item.index < option.position ? 'Earlier · ' : '') + item.text.slice(5, 85).split('\n')[0];
       box.setAttribute('aria-label', 'Include ' + title.textContent);
@@ -418,7 +423,7 @@ export class HandoverView {
         this.preview = undefined;
         this.attachment = data.attachment;
         this.panel.close();
-        this.switchMode(data.mode, data.draft);
+        this.switchMode(data.guided ? 'auto' : data.mode, data.draft);
         break;
       case 'handoverError':
         if (this.panel.open) {

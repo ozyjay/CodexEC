@@ -859,3 +859,37 @@ test('Ollama routing keeps the draft and hides cloud-only controls', async t => 
   element('default-provider').click();
   assert.deepEqual(messages.at(-1),{type:'chooseProvider',ollama:false});
 });
+
+test('Codex offers a reviewed return to Guided with follow-ups, draft and Chat effort intact', async t => {
+  const {messages, receive, edit, astra} = await openSidebar(t, {chat:'high', selection:'manual'}, {mode:'codex'});
+  const entry = {draft:'Implement',reply:'Done',status:'completed'};
+  const task = {id:'task',index:0,state:'completed',summary:'2 files',canShare:true};
+  receive({type:'chatState',entries:[entry],tasks:[task],busy:false});
+  const codex = {type:'codexState',model:astra,entries:[{...entry,taskId:'task'},{...entry,draft:'Verify'}]};
+  receive({...codex,busy:true});
+  const finish = element('finish-guided');
+  assert.ok(finish.hidden);
+  receive({...codex,busy:false});
+  assert.equal(finish.hidden,false);
+  edit('What should we do next?');
+  finish.click();
+  assert.deepEqual(messages.at(-1),{type:'task',action:'finish',id:'task'});
+  receive({type:'handoverPreview',guided:true,source:'codex',dest:'chat',token:'review',taskIndex:0,
+    options:[{value:'current',label:'Current conversation',position:0}],
+    items:[{index:0,text:'User\nImplement'},{index:1,text:'User\nVerify'}]});
+  assert.equal(element('handover-title').textContent,'Return to Guided');
+  assert.equal(element('exchanges').querySelectorAll('input:checked').length,2);
+  element('attach-context').click();
+  assert.deepEqual(messages.at(-1).indices,[0,1]);
+  receive({type:'handoverAttached',guided:true,mode:'chat',
+    attachment:{id:'approved',source:'codex',format:'original',indices:[0,1],text:'Results'}});
+  assert.ok(document.querySelector('input[value="auto"][name="mode"]:checked'));
+  assert.equal(document.activeElement,element('draft'));
+  assert.equal(element('draft').value,'What should we do next?');
+  assert.equal(element('effort').value,'high');
+  assert.ok(finish.hidden);
+  assert.ok(!messages.some(m => ['chatSend','codexSend'].includes(m.type)));
+  element('send').click();
+  assert.equal(messages.at(-1).type,'chatSend');
+  assert.equal(messages.at(-1).attachmentId,'approved');
+});

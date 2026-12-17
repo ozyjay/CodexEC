@@ -634,7 +634,7 @@ select {
 #linked { max-height: 25vh; overflow: auto; }
 #linked summary, #continue, #review-context { color: var(--accent); }
 #linked summary, .turn-context summary, #exchanges summary { cursor: pointer; }
-#continue-reply { margin-top: 12px; align-self: flex-start; }
+#finish-guided, #continue-reply { margin-top: 12px; align-self: flex-start; }
 #continue { background: var(--accent-surface); border-color: var(--accent-line); }
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
@@ -703,7 +703,7 @@ select {
 .research-result { overflow-wrap: anywhere; margin-top: 8px; }
 .research-result button { white-space: normal; max-width: 100%; margin: 3px 4px 3px 0; }
 .research-result a { display: block; color: var(--accent); }
-.research-result p, #task-context { white-space: pre-wrap; }
+#return-summary, .research-result p, #task-context { white-space: pre-wrap; }
 .task-card { padding: 8px; background: var(--accent-surface); border: 1px solid var(--accent-line); border-radius: 8px; }
 #task h2 { font-size: 1.1em; margin: 0; }
 #task-error { color: var(--vscode-errorForeground); }

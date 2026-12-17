@@ -146,7 +146,8 @@ class Handover {
     }));
   }
 
-  review(mode, action, index, taskSource) {
+  review(mode, action, index, taskSource, returnTask) {
+    const guided = !!returnTask;
     this.idle();
     const incoming = action === 'taskReturn' || action === 'updates' || action === 'retry';
     const source = incoming ? opposite[mode] : mode;
@@ -162,7 +163,10 @@ class Handover {
     }
     const sourceId = incoming ? taskSource ?? retry?.sourceId ?? current?.[source] : from.activeId;
     const record = from.records.get(sourceId);
-    const items = exchanges(record).filter(item => action !== 'taskReturn' || item.index === index);
+    // A later delegated task starts a separate review, even in the same thread.
+    const nextTask = guided ? record?.entries.findIndex((entry, i) => i > index && entry.taskId) : -1;
+    const items = exchanges(record).filter(item => action !== 'taskReturn' || item.index === index ||
+      (guided && item.index > index && (nextTask < 0 || item.index < nextTask)));
     requireValid(items.length, 'No completed exchanges are available.');
     const linked = this.link(source, sourceId);
     const options = [];
@@ -189,9 +193,9 @@ class Handover {
     }
     this.clear();
     const token = randomUUID();
-    this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, index, token, source, sourceId, dest, items, options, revision: this.revision(),
+    this.preview = { local: /** @type {LocalCatalogue | undefined} */ (undefined), inline, guided, index, token, source, sourceId, dest, items, options, revision: this.revision(),
       draft: retry && this.sessions[mode].entries[index].draft };
-    this.post?.({ type: 'handoverPreview', ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
+    this.post?.({ type: 'handoverPreview', guided, taskSummary:returnTask?.summary, ...(inline && {inline, index}), token, source, dest, items, options, retry, ...(taskSource && {taskIndex:index}) });
   }
 
   selection(message) {
@@ -244,7 +248,7 @@ class Handover {
 
   attach(message) {
     requireValid(!this.preview?.inline);
-    const { source, sourceId, dest, items, text, option, draft } = this.selection(message);
+    const { source, sourceId, dest, items, text, option, draft, guided } = this.selection(message);
     requireValid(!option.replace || message.replace === true, 'Confirm link replacement first.');
     const brief = message.format === 'brief';
     requireValid(brief || message.format === 'original');
@@ -261,13 +265,14 @@ class Handover {
     store.activeId ??= option.id;
     this.clear();
     this.pendingRevision = this.revision();
+    this.pendingGuided = guided;
     this.pending = {
       id: randomUUID(), source, sourceId, destinationId: option.id,
       format: message.format, text: brief ? message.brief : text,
       indices: items.map(e => e.index), position: items.at(-1).index + 1,
     };
     this.sync();
-    this.post?.({ type: 'handoverAttached', mode: dest, draft, attachment: this.pending });
+    this.post?.({ type: 'handoverAttached', mode: dest, guided, draft, attachment: this.pending });
   }
 
   attachment(mode, id, revision = this.revision()) {
@@ -300,7 +305,7 @@ class Handover {
         const a = this.attachment(mode, message.id);
         requireValid(a?.format === 'brief' && typeof message.brief === 'string' && message.brief.trim());
         this.pending = { ...a, id: randomUUID(), text: message.brief };
-        return this.post?.({ type: 'handoverAttached', mode, attachment: this.pending });
+        return this.post?.({ type: 'handoverAttached', mode, guided: this.pendingGuided, attachment: this.pending });
       }
       if (action === 'briefModels') return await this.listBriefModels(message);
       if (action === 'generate') return await this.generate(message, connection);

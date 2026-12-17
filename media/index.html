@@ -60,6 +60,7 @@
       <div id="starters" class="starters" role="group" aria-label="Suggested drafts"></div>
     </div>
     <ol id="turns"></ol>
+    <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guided</button>
     <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
   </main>
   <dialog id="mode-choice" aria-labelledby="mode-title" closedby="any">
@@ -266,6 +267,7 @@
   <dialog id="handover" aria-labelledby="handover-title">
     <h2 id="handover-title"></h2>
     <section id="handover-selection">
+      <p id="return-summary" hidden></p>
       <label class="model-field">Destination<select id="destination"></select></label>
       <label id="replace-link" hidden><input type="checkbox"> Replace existing links after a successful reply</label>
       <p id="transfer-summary" role="status"></p>

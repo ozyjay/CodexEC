@@ -16,6 +16,14 @@ class TaskCoordinator {
     this.tasks = journal.filter(t => t.state !== 'dispatching' || t.threadId || t.turnId)
       .map(t => unresolved.has(t.state) ? {...t,state:'unknown'} : t);
     this.tail = Promise.resolve();
+    // Rebuild older summaries from saved activity without running Codex again.
+    for (const task of this.tasks) {
+      if (task.state !== 'completed') continue;
+      const entry = handover.stores.codex.records.get(task.codex)?.entries.find(e => e.taskId === task.id);
+      if (entry?.status !== 'completed') continue;
+      try { task.summary = summary(entry); }
+      catch { this.warn('Could not refresh a saved task summary. Review its Codex thread.'); }
+    }
     if (this.tasks.length !== journal.length) void this.save();
     const {chat, codex} = handover.sessions;
     this.chat = chat;
@@ -210,10 +218,11 @@ class TaskCoordinator {
           if (entry) this.complete(record, entry);
         }
       }
-      if (message.action === 'share' && record.state === 'completed') {
+      if (['share', 'finish'].includes(message.action) && record.state === 'completed') {
+        if (h.pending) throw Error('Remove or send the attached context before reviewing another task.');
         const index = h.stores.codex.records.get(record.codex)?.entries.findIndex(e => e.taskId === record.id);
         if (!(index >= 0)) throw Error('Task exchange unavailable.');
-        return h.review('chat', 'taskReturn', index, record.codex);
+        return h.review('chat', 'taskReturn', index, record.codex, message.action === 'finish' ? record : undefined);
       }
       if (message.action === 'open') {
         if (h.stores.codex.activeId !== record.codex) {

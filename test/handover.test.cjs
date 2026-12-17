@@ -561,3 +561,67 @@ test('recovery honours an explicit unlink after dispatch', async () => {
   assert.equal(record.state,'completed');
   assert.deepEqual(service.links,[]);
 });
+
+test('Finish returns reviewed Codex work to Guided and waits for an explicit send', async () => {
+  const f = proposal();
+  await f.tasks.run({...f.request, share:false});
+  await finish();
+  const id = f.tasks.visible()[0].id;
+  const original = f.stores.chat.activeId;
+  const record = f.stores.codex.current();
+  record.entries.push(
+    {...completed('Partial', 'private'), status:'interrupted'},
+    completed('Rerun checks', '128 tests passed'),
+    {...completed('Another task', 'unrelated'), taskId:'another'},
+    completed('Later', 'unrelated'),
+  );
+  f.stores.codex.save(record);
+  const fresh = fixture(f.values);
+  const tasks = new TaskCoordinator(f.tasks.storage, fresh.service, assert.fail);
+  await tasks.handle({action:'finish',id});
+  const preview = fresh.messages.at(-1);
+  assert.equal(preview.guided,true);
+  assert.match(preview.taskSummary,/Codex task · completed/);
+  assert.deepEqual(preview.items.map(item => item.index),[0,2]);
+  assert.equal(preview.options[0].id,original);
+  assert.equal(fresh.service.pending,undefined);
+  const selection = {token:preview.token,destination:'current',format:'original'};
+  assert.throws(() => fresh.service.attach({...selection,indices:[0,3]}));
+  fresh.service.attach({...selection,indices:[0,2]});
+  const attached = fresh.messages.at(-1);
+  assert.equal(attached.guided,true);
+  assert.equal(attached.mode,'chat');
+  assert.match(attached.attachment.text,/Built the schema[\s\S]*128 tests passed/);
+  assert.doesNotMatch(attached.attachment.text,/private|unrelated/);
+  assert.equal(fresh.calls.length,0);
+  assert.ok(fresh.send('chat','What next?'));
+  await finish();
+  assert.equal(fresh.service.link('chat').codexPosition,3);
+  assert.match(fresh.calls[0].at(-1).content,/128 tests passed/);
+});
+
+test('restored task summaries distinguish shell writes and reported verification without copying commands', async () => {
+  const f = proposal();
+  await f.tasks.run(f.request);
+  await finish();
+  const saved = f.stores.codex.current();
+  const entry = saved.entries[0];
+  const command = {kind:'command',status:'completed',exitCode:0};
+  entry.activities = [
+    {kind:'files',status:'completed',lines:['src/store.cjs']},
+    {...command,lines:[`/bin/bash -lc "cat >> test/store.test.cjs <<'EOF'\nprivate\nEOF\nnode --test"`]},
+    {...command,lines:['cat > ../private <<EOF\nsecret\nEOF']},
+    {...command,exitCode:1,lines:['cat > failed.txt <<EOF\nsecret\nEOF']},
+  ];
+  entry.reply = 'private\n**Verification:** `npm run check` passed both TypeScript checks and all 128 tests.';
+  f.stores.codex.save(saved);
+  const fresh = fixture(f.values);
+  const tasks = new TaskCoordinator(f.tasks.storage, fresh.service, assert.fail);
+  const result = tasks.visible()[0].summary;
+  assert.match(result,/2 files/);
+  assert.match(result,/Shell write to test\/store.test.cjs/);
+  assert.match(result,/Codex reported · TypeScript checks passed, 128 tests passed/);
+  assert.doesNotMatch(result,/private|secret|failed.txt|node --test|unconfirmed\.$/);
+  const {summary} = require('../src/task-result.cjs');
+  assert.match(summary(completed('check','- **Tests:** 128 passed, 1 failed, 0 skipped')),/128 passed, 1 failed/);
+});

@@ -11,7 +11,7 @@ import { createPreferences, renderRoute } from './preferences.mjs';
 const vscode = acquireVsCodeApi();
 const usage = usagePanel(message => vscode.postMessage(message));
 /** @typedef {{id:string, name:string, efforts:string[], defaultEffort:string, unavailableModel?:string}} Model */
-/** @typedef {{status:string, reply:string}} Entry */
+/** @typedef {{status:string, reply:string, taskId?:string}} Entry */
 const disconnectedModel = { id: '', efforts: [], defaultEffort: '' };
 const assessmentMessages = {
   'too-long': 'Draft exceeds the 32,000-character limit for model checks. Shorten it to check, or send with your current effort.',
@@ -120,12 +120,12 @@ const handover = new HandoverView({
       draftField.value = draft;
       composer.edit(draft);
     }
-    if (nextMode === composer.mode && !automatic) composer.scheduleAssessment();
+    if (nextMode === (automatic ? 'auto' : composer.mode)) composer.scheduleAssessment();
     else switchMode(nextMode);
     persist();
     draftField.focus();
   },
-  invalidate: () => composer.scheduleAssessment(),
+  invalidate: () => { composer.scheduleAssessment(); renderConversation(); },
 });
 
 const research = createResearch(message => vscode.postMessage(message), () => ++nextRequestId,
@@ -146,7 +146,7 @@ const composer = new Composer({
 const timeline = createConversation({composer, handover, research, draftField, persist,
   isPending:() => !!pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
-  timeline.renderConversation({chat, codex, legacyChatEntries});
+  timeline.renderConversation({chat, codex, legacyChatEntries, automatic});
 }
 
 draftField.value = typeof saved.draft === 'string' ? saved.draft : '';
@@ -156,6 +156,12 @@ renderConversation();
 function render() {
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
+  const finish = byId('finish-guided');
+  const taskId = isCodex && codex.entries?.findLast(entry => entry.taskId)?.taskId;
+  const task = taskId && chat.tasks?.find(record => record.id === taskId && record.state === 'completed');
+  finish.hidden = !task || codex.busy;
+  finish.disabled = chat.busy || !!pendingSubmission || !!handover.attachment;
+  finish.onclick = () => vscode.postMessage({type:'task', action:'finish', id:taskId});
   const session = isCodex ? codex : chat;
   const model = isCodex ? codex.model : assessment.chatModel;
   const changingModel = isCodex ? changingCodexModel : changingChatModel;
@@ -428,6 +434,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data?.type?.startsWith('handover')) {
     handover.receive(data);
     render();
+    if (data.type === 'handoverAttached') renderConversation();
   } else if (data?.type === 'assessmentState') {
     const sourceChanged = data.enabled !== assessment.enabled || data.modelId !== assessment.modelId ||
       data.localProvider !== assessment.localProvider;
