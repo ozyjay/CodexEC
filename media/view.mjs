@@ -26,7 +26,6 @@ const assessmentMessages = {
 };
 const saved = /** @type {{mode?:string, draft?:string, conversations?:{chat?:object[]}, briefSettings?:{provider?:string}}} */ (vscode.getState()) ?? {};
 const mode = saved.mode === 'codex' ? 'codex' : 'chat';
-let correction;
 let nextMilestone = '';
 function planStep(draft) {
   return !handover.attachment && /^(?:please )?(?:continue with |proceed (?:to|with) |do |start )?(?:the )?next (?:step|milestone)[.!?]?$/i.test(draft.trim())
@@ -41,7 +40,6 @@ const {preferences, assessmentTriggers, checkSource, savePreference, restorePref
 let legacyChatEntries = saved.conversations?.chat ?? [];
 let chat = { entries: /** @type {Entry[]} */ ([]), historyRevision: 0, busy: false, stopping: false };
 let codex = { model: /** @type {Model | null} */ (null), entries: /** @type {Entry[]} */ ([]), historyRevision: 0, loading: true, busy: false, stopping: false, error: '' };
-let pendingSubmission;
 let changingCodexModel = false;
 let changingChatModel = false;
 let nextRequestId = 0;
@@ -164,7 +162,7 @@ const composer = new Composer({
   assess: (context, signal) => {
     if (context.mode === 'chat' && changingChatModel) return;
     const previous = (context.mode === 'chat' ? chat : codex).entries?.findLast(e => e.status === 'completed');
-    return checks.assess({...context, draft:planStep(context.draft) || context.draft, correction:!!correction,
+    return checks.assess({...context, draft:planStep(context.draft) || context.draft, correction:!!composer.correction,
       history:previous && !handover.attachment ? [{assistant:previous.reply}] : [], access:context.mode === 'chat' ? chat.access : undefined}, signal, composer.assessmentTrigger,
       assessment.enabled, handover.attachment, assessment.localProvider, assessment.modelId);
   },
@@ -172,7 +170,7 @@ const composer = new Composer({
   trigger: assessmentTriggers.local,
 });
 const timeline = createConversation({composer, handover, research, draftField, persist,
-  isPending:() => !!pendingSubmission, post:message => vscode.postMessage(message)});
+  isPending:() => !!composer.pendingSubmission, post:message => vscode.postMessage(message)});
 function renderConversation() {
   timeline.renderConversation({chat, codex, legacyChatEntries});
 }
@@ -182,6 +180,7 @@ composer.edit(draftField.value);
 renderConversation();
 
 function render() {
+  const { pendingSubmission, correction } = composer;
   handover.render(composer.mode, chat.busy || codex.busy, !!pendingSubmission);
   const isCodex = composer.mode === 'codex';
   const bring = byId('bring');
@@ -533,23 +532,23 @@ window.addEventListener('message', ({ data }) => {
     const historyChanged = chat.historyRevision !== data.historyRevision;
     const accessChanged = JSON.stringify(chat.access) !== JSON.stringify(data.access);
     if (accessChanged || historyChanged) research.invalidate();
-    if (chat.conversationRevision !== data.conversationRevision || !data.tasks?.some(t => t.id === correction)) correction = undefined;
+    const correction = composer.correction;
+    const unlinked = correction && (chat.conversationRevision !== data.conversationRevision ||
+      !data.tasks?.some(t => t.id === correction.id));
     chat = data;
     rates.observe('Guide',chat);
     if (composer.mode !== 'chat') return render();
-    if (accessChanged || historyChanged) composer.scheduleAssessment();
+    if (unlinked) composer.setCorrection(undefined);
+    else if (accessChanged || historyChanged) composer.scheduleAssessment();
     else render();
     renderConversation();
-  } else if (data?.type === 'submission' && pendingSubmission?.requestId === data.requestId) {
-    const submission = pendingSubmission;
-    pendingSubmission = undefined;
+  } else if (data?.type === 'submission') {
+    const submission = composer.pendingSubmission;
+    if (!submission || submission.requestId !== data.requestId) return;
+    const consumeAttachment = data.accepted && !!submission.attachmentId && handover.pending?.id === submission.attachmentId;
+    if (consumeAttachment) handover.attachment = undefined;
+    composer.finishSubmission(data.accepted, consumeAttachment);
     if (data.accepted) {
-      correction = undefined;
-      if (submission.attachmentId && handover.pending?.id === submission.attachmentId) {
-        handover.attachment = undefined;
-        composer.scheduleAssessment();
-      }
-      composer.acceptSubmission(submission);
       if (draftField.value !== composer.draft) draftField.value = composer.draft;
       persist();
       if (document.activeElement === document.body || document.activeElement === send) draftField.focus();
@@ -561,7 +560,6 @@ window.addEventListener('message', ({ data }) => {
 
 function switchMode(nextMode) {
   usage.show(false);
-  correction = undefined;
   research.invalidate();
   useMode(nextMode);
   persist();
@@ -627,28 +625,25 @@ apply.addEventListener('click', () => {
   }
 });
 byId('unlink-correction').onclick = () => {
-  correction = undefined;
-  composer.scheduleAssessment();
+  composer.setCorrection(undefined);
 };
 document.addEventListener('linkCorrection', event => {
   if (composer.mode !== 'chat' || !chat.tasks?.some(t => t.id === event.detail)) return;
-  correction = event.detail;
-  composer.scheduleAssessment();
+  composer.setCorrection(event.detail);
   draftField.focus();
 });
 composerForm.addEventListener('submit', event => {
   event.preventDefault();
   if (usage.visible || send.disabled || send.hidden) return;
-  const submission = composer.prepareSubmission();
+  const submission = composer.prepareSubmission(++nextRequestId, handover.attachment?.id);
   if (!submission) return;
-  pendingSubmission = { requestId: ++nextRequestId, attachmentId: handover.attachment?.id, ...submission };
-  const { turn, requestId } = pendingSubmission;
+  const { turn, requestId, attachmentId, correction } = submission;
   vscode.postMessage({
     type: turn.mode === 'codex' ? 'codexSend' : 'chatSend',
-    ...(pendingSubmission.attachmentId && { attachmentId: pendingSubmission.attachmentId }),
+    ...(attachmentId && { attachmentId }),
     modelId: composer.model.id,
     requestId,
-    ...(correction && {correction}),
+    ...(correction && { correction: correction.id }),
     ...(composer.advice?.effort && {recommendation:composer.advice.effort, applied:composer.applied, checkId:checks.checkId}),
     draft: scopedDraft(turn.draft),
     effort: turn.effort,

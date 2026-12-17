@@ -63,7 +63,7 @@ On supported Macs, **Use Apple Foundation Models** checks system availability be
 
 Model checks skip drafts over 32,000 characters. The composer explains the limit and keeps Send available. The Apple model can reach its context limit earlier. Shortening the draft allows another check. Local rules have no such limit.
 
-Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. A rejected submission leaves the draft and effort intact.
+Once the host accepts a message, the next draft uses the preferred effort. If the user has already started another draft, preserve its text and any new effort choice. Acceptance clears only the correction linked at Send. Linking a correction afterwards, even to the same task, keeps it for the next message. A rejected submission leaves the draft, effort and correction intact.
 
 For debugging, choose **Conatus** in the VS Code **Output** panel. The log records check timing, mode, request IDs, model IDs, context counts and outcomes. Drafts, conversation text, account details and credentials stay out of the log.
 

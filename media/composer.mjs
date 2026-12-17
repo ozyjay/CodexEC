@@ -11,6 +11,11 @@ export class Composer {
   assessmentState = 'idle';
   revision = 0;
   effortRevision = 0;
+  /** @type {{id:string} | undefined} */
+  correction;
+  /** @type {{requestId:number, turn:{mode:string, draft:string, effort:string},
+   *   attachmentId?:string, correction?:{id:string}, revision:number, effortRevision:number} | undefined} */
+  pendingSubmission;
 
   /**
    * @param {{mode:string, model:Model, delay?:number, trigger?:string, onChange:()=>void,
@@ -29,6 +34,7 @@ export class Composer {
 
   /** @param {string} mode @param {Model} model */
   setContext(mode, model, effort = this.preferredEffort) {
+    if (mode !== this.mode) this.correction = undefined;
     this.mode = mode;
     this.model = model;
     this.effort = model.efforts.includes(effort) ? effort : model.defaultEffort;
@@ -55,6 +61,7 @@ export class Composer {
   select(effort) {
     if (!this.model.efforts.includes(effort)) return;
     this.applied = false;
+    this.effortRevision++;
     this.effort = effort;
     this.preferredEffort = effort;
     this.onChange();
@@ -70,17 +77,36 @@ export class Composer {
     return true;
   }
 
-  prepareSubmission() {
-    if (!this.draft.trim()) return null;
-    const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
-    return { turn, revision: this.revision, effortRevision: this.effortRevision };
+  /** @param {string | undefined} id */
+  setCorrection(id) {
+    // Re-linking the same task is a new selection, even while Send is pending.
+    this.correction = id ? { id } : undefined;
+    this.scheduleAssessment();
   }
 
-  /** @param {{revision:number, effortRevision:number}} submission */
-  acceptSubmission({ revision, effortRevision }) {
-    // Typing can start a new draft before the host accepts the previous one.
+  /** @param {number} requestId @param {string} [attachmentId] */
+  prepareSubmission(requestId, attachmentId) {
+    if (this.pendingSubmission || !this.draft.trim()) return null;
+    const turn = { mode: this.mode, draft: this.draft, effort: this.effort };
+    this.pendingSubmission = {
+      requestId, turn, attachmentId, correction: this.correction,
+      revision: this.revision, effortRevision: this.effortRevision,
+    };
+    return this.pendingSubmission;
+  }
+
+  /** @param {boolean} accepted */
+  finishSubmission(accepted, attachmentConsumed = false) {
+    const submission = this.pendingSubmission;
+    this.pendingSubmission = undefined;
+    if (!submission || !accepted) return;
+
+    const { revision, effortRevision, correction } = submission;
+    const correctionConsumed = !!correction && correction === this.correction;
+    if (correctionConsumed) this.correction = undefined;
     if (effortRevision === this.effortRevision) this.effort = this.preferredEffort;
     if (revision === this.revision) this.edit('');
+    else if (correctionConsumed || attachmentConsumed) this.scheduleAssessment();
     else this.onChange();
   }
 

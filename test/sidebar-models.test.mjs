@@ -76,6 +76,43 @@ test('profile settings override older sidebar state and keep Codex model prefere
   assert.equal(effort.value, 'high');
 });
 
+test('late acceptance consumes only the submitted correction and preserves later choices', async t => {
+  const { messages, receive, element, edit, change } = await openSidebar(t, { selection: 'manual' });
+  receive({ type: 'chatState', entries: [], tasks: [{ id: 'first' }, { id: 'second' }] });
+  const link = detail => document.dispatchEvent(new window.CustomEvent('linkCorrection', { detail }));
+  const send = () => {
+    element('send').click();
+    assert.equal(messages.at(-1).type, 'chatSend');
+    return messages.at(-1);
+  };
+  const acknowledge = (turn, accepted = true) => receive({ type: 'submission', requestId: turn.requestId, accepted });
+
+  edit('Fix the first task');
+  link('first');
+  const first = send();
+  assert.equal(first.correction, 'first');
+  edit('Fix the second task');
+  change(element('effort'), 'high');
+  link('second');
+  acknowledge(first);
+  assert.equal(element('draft').value, 'Fix the second task');
+  assert.equal(element('effort').value, 'high');
+  const second = send();
+  assert.equal(second.correction, 'second');
+  acknowledge(second, false);
+  const retry = send();
+  assert.equal(retry.correction, 'second');
+  element('unlink-correction').click();
+  link('second');
+  acknowledge(retry);
+  assert.equal(element('unlink-correction').hidden, false);
+  edit('Another correction');
+  const last = send();
+  assert.equal(last.correction, 'second');
+  acknowledge(last);
+  assert.equal(element('unlink-correction').hidden, true);
+});
+
 test('accepting a send restores preferred effort without clearing the next draft', async t => {
   const { messages, receive, element, edit, astra } = await openSidebar(t);
   edit('Compare these designs.');

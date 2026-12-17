@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed a delayed Send acknowledgement clearing a correction linked for the next message.
+
 - Added project guidance discovery, optional repository skill reads and per-task approval instructions for guidance edits.
 - Added persistent milestone plans to Automate, with evidence, documentation review, Markdown export and milestone-aware Effort Check.
 
