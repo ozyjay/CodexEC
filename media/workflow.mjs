@@ -4,11 +4,50 @@ import {effortLabels} from './assessment.mjs';
 const stages = {working:'Working',waiting:'Waiting for Guide',checking:'Preparing review',
   reviewing:'Reviewing',approval:'Awaiting approval',paused:'Paused',complete:'Complete'};
 
+function excerpt(text) {
+  const line = text.replace(/\s+/g,' ').trim();
+  return line.length > 120 ? line.slice(0,119).trimEnd() + '…' : line;
+}
+
+function nextAction(w, task, review) {
+  if (task.state !== 'completed') return 'Open Work to check what happened before continuing.';
+  if (w.stage === 'complete') return 'Check the final report below, then select End to close automation.';
+  if (review?.decision === 'blocked') return 'Answer the question in Guide before continuing.';
+  if (w.stage === 'paused') return 'Check the pause reason, then resume when ready.';
+  if (w.stage !== 'approval') return 'Wait for Guide to review the result.';
+  if (review?.dismissed) return 'Restore the proposal below or ask Guide for a different task.';
+  if (review?.instructions) {
+    const label = review.decision === 'correct' ? 'Review the correction' : 'Review the next task';
+    return label + ' · ' + excerpt(review.instructions);
+  }
+  return w.plan?.pending[0] || 'Ask Guide for the next task.';
+}
+
 export function workflowControls(post, assessment, preferences, update, invalidateTask) {
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing;
+  let guide;
+  function showResult(chat) {
+    guide = chat;
+    const w = state?.active && state.workflow;
+    const task = w && chat?.tasks?.find(t => t.id === w.task && t.share);
+    const result = el('flow-result'), details = el('flow-details');
+    result.hidden = !task || task.live || ['dispatching','running'].includes(task.state);
+    if (result.hidden || details.dataset.task !== task.id) details.open = false;
+    if (result.hidden) {
+      el('flow-outcome').textContent = el('flow-summary').textContent = el('flow-next').textContent = '';
+      return;
+    }
+    details.dataset.task = task.id;
+    const review = chat.entries?.findLast(e => e.reviewTask === task.id && e.status === 'completed' && e.decision);
+    const outcome = review?.decision === 'blocked' ? review.reply :
+      review?.milestone?.evidence || review?.reply?.split('\n\n')[0];
+    el('flow-outcome').textContent = outcome ? excerpt(outcome) : task.state;
+    el('flow-summary').textContent = task.summary || 'No summary available. Check the task in Work.';
+    el('flow-next').textContent = nextAction(w,task,review);
+  }
   function remaining() {
     return pending.value.split(/\r?\n/).map(line => line.trim())
       .filter(line => line && !/^[-*] \[x\]/i.test(line))
@@ -126,6 +165,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     }
   }
   return {
+    showResult,
     begin(request, proposal) {
       const w = state?.active && state.workflow.stage !== 'complete' ? state.workflow : undefined;
       toggle.checked = w?.stage === 'approval';
@@ -150,6 +190,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     fields:() => toggle.checked ? {automation:config()} : {},
     receive(data) {
       state = data;
+      showResult(guide);
       const w = data.active ? data.workflow : undefined;
       el('workflow').hidden = !w || !data.active;
       if (dialog.open && (!data.active || data.version !== version)) dialog.close();

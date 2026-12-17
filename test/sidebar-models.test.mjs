@@ -1219,3 +1219,54 @@ test('plan progress, export and next-step checks follow the active pair without 
   assert.ok(element('workflow').hidden);
   assert.ok(element('plan-context').hidden);
 });
+
+test('returning to Guide shows the latest automated outcome and correction without sending', async t => {
+  const {receive, edit, messages, astra} = await openSidebar(t);
+  const modes = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('[name=mode]'));
+  edit('Keep my notes');
+  modes[1].click();
+  const workflow = {id:'flow', goal:'Save items', task:'new', stage:'approval', count:2};
+  const state = {type:'workflowState', active:true, env:{model:astra.id}, workflow};
+  receive(state);
+  const task = {id:'new', index:0, share:true, state:'completed', summary:'Recorded changes · 1 file\nUpdated store.js'};
+  const review = {draft:'Review', status:'completed', reviewTask:'new', decision:'correct',
+    reply:'Review findings', milestone:{evidence:'Saving works but duplicates remain.'}, instructions:'Reject duplicate IDs.'};
+  const chat = {type:'chatState', tasks:[task], entries:[{...review,reviewTask:'old',reply:'Previous'},review]};
+  receive(chat);
+  assert.equal(element('flow-result').hidden,true);
+  modes[0].click();
+  assert.equal(element('flow-result').hidden,false);
+  assert.equal(element('flow-outcome').textContent,review.milestone.evidence);
+  assert.equal(element('flow-summary').textContent,task.summary);
+  assert.match(element('flow-next').textContent,/Review the correction · Reject duplicate IDs/);
+  assert.equal(element('draft').value,'Keep my notes');
+  assert.ok(!messages.some(m => ['chatSend','codexSend','workflow','task'].includes(m.type)));
+  element('flow-details').open = true;
+  receive({...state,workflow:{...workflow,task:'another',stage:'working'}});
+  assert.equal(element('flow-result').hidden,true);
+  assert.equal(element('flow-details').open,false);
+});
+
+test('Guide distinguishes pending, blocked, complete and failed automation results', async t => {
+  const {receive} = await openSidebar(t);
+  const task = {id:'one', index:0, share:true, state:'completed', summary:'No completed file changes recorded.'};
+  const stage = value => receive({type:'workflowState',active:true,workflow:{id:'w',task:'one',count:1,stage:value}});
+  const entry = {draft:'Review', status:'completed',reviewTask:'one'};
+  receive({type:'chatState',tasks:[task],entries:[{...entry,reply:'Invalid JSON'}]});
+  stage('reviewing');
+  assert.equal(element('flow-outcome').textContent,'completed');
+  assert.match(element('flow-next').textContent,/Wait for Guide/);
+  receive({type:'chatState',tasks:[task],entries:[{...entry,decision:'blocked',reply:'Which folder?'}]});
+  stage('paused');
+  assert.equal(element('flow-outcome').textContent,'Which folder?');
+  assert.match(element('flow-next').textContent,/Answer the question/);
+  receive({type:'chatState',tasks:[task],entries:[{...entry,decision:'complete',reply:'All checks passed.'}]});
+  stage('complete');
+  assert.match(element('flow-next').textContent,/final report/);
+  stage('paused');
+  receive({type:'chatState',tasks:[{...task,state:'failed'}],entries:[]});
+  assert.equal(element('flow-outcome').textContent,'failed');
+  assert.match(element('flow-next').textContent,/Open Work/);
+  receive({type:'chatState',tasks:[{...task,share:false}],entries:[]});
+  assert.equal(element('flow-result').hidden,true);
+});

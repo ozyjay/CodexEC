@@ -134,6 +134,8 @@ In task review, keep summary sharing on, tick **Automate** and set a goal with a
 
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Every Work run needs your approval.** You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
 
+When you return to Guide, **Latest Work** shows the most recent automated task’s status or review. Expand it to see the shared summary of changes, commands and reported checks. **Next** suggests what to do, such as reviewing a correction or answering a question.
+
 #### Track a multi-step plan
 
 Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Use one verifiable outcome per line, as in this refactoring plan.

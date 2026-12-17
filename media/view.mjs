@@ -270,7 +270,7 @@ function render() {
   codexNotice.hidden = !!codex.model && !codex.error && !fallback;
   retry.hidden = !!codex.model || codex.loading || !codex.error;
   chatStatus.hidden = isCodex;
-  research.render(chat, codex, !isCodex && !!assessment.chatModel);
+  research.render(chat, codex, !isCodex && !!assessment.chatModel, composer.mode);
   chatStatus.dataset.state = assessment.error ? 'error' : assessment.chatModel ? 'ready' : 'loading';
   const chatLabel = local ? 'Ollama · ' + local : assessment.error || (assessment.chatModel ? 'Using ChatGPT plan'
     : assessment.connecting ? 'Connecting to ChatGPT…' : 'Connect your ChatGPT account to send messages.');

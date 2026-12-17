@@ -33,6 +33,11 @@ interface SidebarElements {
   'flow-edit': HTMLElementTagNameMap['button'];
   'flow-end': HTMLElementTagNameMap['button'];
   'flow-stage': HTMLElementTagNameMap['div'];
+  'flow-result': HTMLElementTagNameMap['div'];
+  'flow-details': HTMLElementTagNameMap['details'];
+  'flow-outcome': HTMLElementTagNameMap['span'];
+  'flow-summary': HTMLElementTagNameMap['div'];
+  'flow-next': HTMLElementTagNameMap['span'];
   'plan': HTMLElementTagNameMap['details'];
   'plan-summary': HTMLElementTagNameMap['summary'];
   'plan-progress': HTMLElementTagNameMap['progress'];

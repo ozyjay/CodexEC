@@ -954,6 +954,8 @@ select {
 }
 
 #workflow {
+  max-height: 38vh;
+  overflow: auto;
   margin: 6px var(--gutter) 0;
   padding: 7px 9px;
   border: 1px solid var(--accent-line);
@@ -1006,7 +1008,9 @@ select {
 #plan-editor textarea { resize: vertical; border: 1px solid var(--line); padding: 6px; }
 #plan-count { color: var(--muted); font-weight: 400; }
 #plan-editor #plan-warning { color: var(--vscode-errorForeground, var(--text)); }
-#workflow:has(#plan[open]) { max-height: 38vh; overflow: auto; }
+#flow-result { margin-top: 4px; overflow-wrap: anywhere; }
+#flow-details summary { cursor: pointer; }
+#flow-summary { margin: 4px 0; white-space: pre-wrap; }
 .flow-row { flex-wrap: wrap; }
 #flow-title { min-width: min(6em,100%); }
 
