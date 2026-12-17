@@ -4,6 +4,8 @@ const { OpenAI } = require('openai');
 const { turnText } = require('./handover.cjs');
 const { isUsageLimit } = require('./chatgpt-assessment.cjs');
 
+const streamIntervalMs = Math.round(1000 / 30);
+
 const failureMessages = {
   timeout: 'ChatGPT sent no updates for two minutes.',
   network: 'The connection to ChatGPT was interrupted.',
@@ -49,6 +51,9 @@ function failureDetails(error) {
 }
 
 class ChatSession {
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  #streamTimer;
+
   /** @type {(() => string | false | undefined) | undefined} */
   workspace;
   /** @type {(() => {web?:boolean, files?:boolean, root?:string}) | undefined} */
@@ -59,6 +64,7 @@ class ChatSession {
   metrics;
 
   /**
+   * @param {() => void} onChange
    * @param {(record:{entries:object[]}, revision?:number) => void} [onSave]
    * @param {(reason:string, attempt:number, details:object) => void} [onFailure]
    * @param {(event:string, details:object) => void} [log]
@@ -160,6 +166,19 @@ class ChatSession {
     return true;
   }
 
+  #scheduleStreamUpdate() {
+    // Keep the first deadline so a continuous stream still publishes progress.
+    this.#streamTimer ??= setTimeout(() => {
+      this.#streamTimer = undefined;
+      this.onChange();
+    }, streamIntervalMs);
+  }
+
+  #cancelStreamUpdate() {
+    clearTimeout(this.#streamTimer);
+    this.#streamTimer = undefined;
+  }
+
   async runTurn(entry, model, history, controller, continuationRevision, options) {
     const { signal } = controller;
     const prefix = entry.reply;
@@ -172,11 +191,11 @@ class ChatSession {
       const root = this.workspace?.();
       const research = continuationRevision !== undefined ? undefined :
         new Research(access, root, () => this.access === access && (!access.files || (!!root && root === this.chosenRoot && this.workspace?.() === root)), ref => {
-          if (signal.aborted) return;
+          if (signal.aborted || this.active !== controller) return;
           entry.references ??= [];
           if (!entry.references.some(r => JSON.stringify(r) === JSON.stringify(ref))) {
             entry.references.push(ref);
-            this.onChange();
+            this.#scheduleStreamUpdate();
           }
         }, (tool, outcome) => {
           toolCalls++;
@@ -186,9 +205,9 @@ class ChatSession {
         continuation:continuationRevision !== undefined,
         tools:research ? ['local_time', ...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
-        if (signal.aborted) return;
+        if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
-        this.onChange();
+        this.#scheduleStreamUpdate();
       }, research, u => usage.push(u));
       signal.throwIfAborted();
       if (reply) entry.reply = prefix + reply;
@@ -214,6 +233,7 @@ class ChatSession {
         this.onFailure(reason, attempt, details);
       }
     } finally {
+      this.#cancelStreamUpdate();
       this.metrics?.record('chat', {...options, start:started, model:model.id, effort:entry.effort,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
@@ -226,6 +246,7 @@ class ChatSession {
 
   stop() {
     if (!this.active || this.active.signal.aborted) return;
+    this.#cancelStreamUpdate();
     this.active.abort();
     this.onChange();
   }

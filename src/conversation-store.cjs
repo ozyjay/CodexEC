@@ -25,6 +25,10 @@ function restore(record) {
 }
 
 class ConversationStore {
+  /** @type {Promise<unknown>} */
+  #writeTail = Promise.resolve();
+  #recovered = new WeakMap();
+
   constructor(storage, mode, onError) {
     this.storage = storage;
     this.key = 'conversations.' + mode;
@@ -72,22 +76,49 @@ class ConversationStore {
   clear() {
     this.activeId = undefined;
     this.records.clear();
-    return this.storage.update(this.key, undefined);
+    return this.#enqueue(() => this.storage.update(this.key, undefined));
   }
 
   async replaceEntry(saved, index, entry) {
     if (this.records.get(saved.id) !== saved) return false;
+    const activeId = this.activeId;
     const updated = {...saved, entries:saved.entries.slice()};
     updated.entries[index] = entry;
-    // Publish recovery only after the write succeeds, without clobbering a newer save.
-    await this.flush([...this.records.values()].map(record => record === saved ? updated : record));
-    if (this.records.get(saved.id) !== saved) return false;
-    this.records.set(saved.id, updated);
-    return true;
+    const records = [...this.records.values()].map(record => record === saved ? updated : record);
+    return this.#enqueue(async () => {
+      if (this.records.get(saved.id) !== saved) return false;
+      await this.#persist(activeId, records);
+      if (this.records.get(saved.id) !== saved) return false;
+      this.#recovered.set(saved, updated);
+      this.records.set(saved.id, updated);
+      return true;
+    });
   }
 
   flush(records = [...this.records.values()]) {
-    return this.storage.update(this.key, { activeId: this.activeId, records });
+    const activeId = this.activeId;
+    return this.#enqueue(() => this.#persist(activeId, records));
+  }
+
+  #persist(activeId, records) {
+    // A selection change queued during recovery still references the old record.
+    // Only carry the recovery forward for that exact version, never a newer save.
+    return this.storage.update(this.key, {
+      activeId,
+      records: records.map(record => this.#recovered.get(record) ?? record),
+    });
+  }
+
+  /**
+   * @template T
+   * @param {() => PromiseLike<T>} write
+   * @returns {Promise<T>}
+   */
+  #enqueue(write) {
+    const result = this.#writeTail.then(write);
+    // Keep the queue usable while leaving this write's error with its caller.
+    this.#writeTail = result.catch(() => {});
+    return result;
   }
 
   write() {

@@ -541,13 +541,13 @@ test('a failed history write leaves recovery retryable without publishing the re
   const {tasks,service,record} = await lostTask({items:[]});
   const store = service.stores.codex;
   const before = structuredClone(store.records.get(record.codex));
-  const flush = store.flush;
-  store.flush = async () => { throw Error('Write failed'); };
+  const update = store.storage.update;
+  store.storage.update = async () => { throw Error('Write failed'); };
   await tasks.reconcile();
   assert.equal(record.state,'unknown');
   assert.deepEqual(store.records.get(record.codex),before);
   assert.equal(service.link('codex',record.codex),undefined);
-  store.flush = flush;
+  store.storage.update = update;
   await tasks.reconcile();
   assert.equal(record.state,'completed');
   assert.equal(service.link('codex',record.codex).chat,record.chat);
@@ -576,6 +576,7 @@ test('Finish returns reviewed Codex work to Guided and waits for an explicit sen
     completed('Later', 'unrelated'),
   );
   f.stores.codex.save(record);
+  await finish();
   const fresh = fixture(f.values);
   const tasks = new TaskCoordinator(f.tasks.storage, fresh.service, assert.fail);
   await tasks.handle({action:'finish',id});
@@ -615,6 +616,7 @@ test('restored task summaries distinguish shell writes and reported verification
   ];
   entry.reply = 'private\n**Verification:** `npm run check` passed both TypeScript checks and all 128 tests.';
   f.stores.codex.save(saved);
+  await finish();
   const fresh = fixture(f.values);
   const tasks = new TaskCoordinator(f.tasks.storage, fresh.service, assert.fail);
   const result = tasks.visible()[0].summary;

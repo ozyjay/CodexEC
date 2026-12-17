@@ -17,6 +17,9 @@ const { Metrics } = require('./metrics.cjs');
 const { TaskCoordinator } = require('./tasks.cjs');
 const { Handover } = require('./handover.cjs');
 const { ConversationStore } = require('./conversation-store.cjs');
+const { historyItems, matchesProvider } = require('./conversation-history.cjs');
+const { startNewConversation } = require('./new-conversation.cjs');
+const { submit } = require('./submission.cjs');
 const assessmentModelKey = 'effortCheck.model';
 const chatModelKey = 'chat.model';
 const codexModelKey = 'codex.model';
@@ -157,9 +160,8 @@ function activate(context) {
   const expiry = setInterval(() => metrics.prune(), 3600000);
   context.subscriptions.push({dispose:() => clearInterval(expiry)});
   // A provider change and conversation writes can finish separately during shutdown.
-  const matchesProvider = record => !!record?.entries[0]?.ollama === !!local;
   for (const store of [chatStore, codexStore]) {
-    if (store.activeId && !matchesProvider(store.records.get(store.activeId))) store.startNew();
+    if (store.activeId && !matchesProvider(store.records.get(store.activeId), !!local)) store.startNew();
   }
   chat.restoreConversation(chatStore.current());
   session.restoreConversation(codexStore.current());
@@ -250,18 +252,16 @@ function activate(context) {
     const target = mode === 'chat' ? chat : session;
     const store = mode === 'chat' ? chatStore : codexStore;
     if (target.active) return;
-    const items = store.list().filter(matchesProvider).map(record => ({
-      id: record.id,
-      label: record.entries[0].draft.trim().replace(/\s+/g, ' ').slice(0, 80),
-      description: record.id === store.activeId ? 'Current conversation' : undefined,
-    }));
+    const items = historyItems(store.list(), store.activeId, !!local);
     const name = mode === 'chat' ? 'Chat' : 'Codex';
     if (!items.length) {
       void vscode.window.showInformationMessage('No saved ' + name + ' conversations yet.');
       return;
     }
     const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Open a saved ' + name + ' conversation' });
-    if (!picked || !matchesProvider(store.records.get(picked.id)) || target.active || picked.id === store.activeId) return;
+    // The provider or active conversation may have changed while the picker was open.
+    if (!picked || target.active || picked.id === store.activeId) return;
+    if (!matchesProvider(store.records.get(picked.id), !!local)) return;
     const record = store.open(picked.id);
     if (record) {
       target.restoreConversation(record);
@@ -442,12 +442,8 @@ function activate(context) {
             break;
           case 'codexSend':
           case 'chatSend': {
-            if (typeof message.draft !== 'string' || !message.draft.trim() ||
-                typeof message.effort !== 'string' || !Number.isSafeInteger(message.requestId)) return;
-            const isChat = message.type === 'chatSend';
-            const model = isChat ? connection.chatModel : session.model;
-            const accepted = !!model && message.modelId === model.id &&
-              handover.send(isChat ? 'chat' : 'codex', message);
+            const accepted = submit(message, connection.chatModel, session.model, handover);
+            if (accepted === undefined) return;
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;
           }
@@ -455,11 +451,7 @@ function activate(context) {
             void session.stop();
             break;
           case 'codexNew':
-            if (!session.active) {
-              codexStore.startNew();
-              session.newConversation();
-              handover.changed();
-            }
+            startNewConversation(codexStore, session, handover);
             break;
           case 'chatContinue':
             if (!chat.continueReply(message)) void webview.postMessage(chat.snapshot());
@@ -468,11 +460,7 @@ function activate(context) {
             chat.stop();
             break;
           case 'chatNew':
-            if (!chat.active) {
-              chatStore.startNew();
-              chat.newConversation();
-              handover.changed();
-            }
+            startNewConversation(chatStore, chat, handover);
             break;
           case 'conversationHistory':
             if (assessmentModes.includes(message.mode)) void openHistory(message.mode);
