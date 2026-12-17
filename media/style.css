@@ -450,6 +450,7 @@ pre, code { font-family: inherit; }
   overflow-wrap: normal;
 }
 
+.turn-reply a code { color: inherit; }
 .turn-reply pre code { padding: 0; background: none; }
 .reply-table table { min-width: 100%; border-collapse: collapse; }
 .reply-table :is(th, td) { min-width: 8ch; padding: 5px 8px; text-align: start; vertical-align: top; }

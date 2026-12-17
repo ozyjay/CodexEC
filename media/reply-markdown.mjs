@@ -15,16 +15,51 @@ function isWorkspaceLink(url) {
     return false;
   }
 }
-markdown.validateLink = url => isWebLink(url) || isWorkspaceLink(url);
+// Translate file:line and file:start–end into the editor's existing line anchors.
+function workspaceTarget(value) {
+  if (value.includes('#')) return value;
+  return value.replace(/(?<=\.\w+):([1-9]\d*)(?:(?:-|–|%E2%80%93)([1-9]\d*))?$/i,
+    (_, start, end) => '#L' + start + (end ? '-L' + end : ''));
+}
+markdown.validateLink = url => isWebLink(url) || isWorkspaceLink(workspaceTarget(url));
 markdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
   const token = tokens[index];
   const href = token.attrGet('href');
   if (!isWebLink(href)) {
-    token.attrSet('data-workspace-file', href);
+    token.attrSet('data-workspace-file', workspaceTarget(href));
     token.attrSet('href', '#');
   }
   return renderer.renderToken(tokens, index, options);
 };
+
+const fileReference = /(?<![^\s([{"'“])\/?(?:[\w.@+-]+\/)*[\w.@+-]+\.\w+:[1-9]\d*(?:[-–][1-9]\d*)?(?=$|[\s)\]}"'”,.;!?])/gu;
+markdown.core.ruler.after('linkify', 'workspace_references', state => {
+  for (const block of state.tokens) {
+    if (block.type !== 'inline' || !block.children) continue;
+    let inLink = false;
+    block.children = block.children.flatMap(token => {
+      if (token.type === 'link_open') inLink = true;
+      if (token.type === 'link_close') inLink = false;
+      if (inLink || (token.type !== 'text' && token.type !== 'code_inline')) return [token];
+      const parts = [];
+      const segment = content => Object.assign(new state.Token(token.type, token.tag, 0), { content });
+      let offset = 0;
+      for (const match of token.content.matchAll(fileReference)) {
+        const value = match[0];
+        if (token.type === 'code_inline' && value !== token.content) continue;
+        if (!isWorkspaceLink(workspaceTarget(value))) continue;
+        if (match.index > offset) parts.push(segment(token.content.slice(offset, match.index)));
+        const link = new state.Token('link_open', 'a', 1);
+        link.attrSet('href', value);
+        parts.push(link, segment(value), new state.Token('link_close', 'a', -1));
+        offset = match.index + value.length;
+      }
+      if (!offset) return [token];
+      if (offset < token.content.length) parts.push(segment(token.content.slice(offset)));
+      return parts;
+    });
+  }
+});
 
 markdown.block.ruler.before('paragraph', 'browser_status', (state, startLine, endLine, silent) => {
   const line = state.src.slice(state.bMarks[startLine] + state.tShift[startLine], state.eMarks[startLine]);

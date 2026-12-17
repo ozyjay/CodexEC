@@ -47,6 +47,12 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   rendered.querySelector('a')?.click();
   assert.deepEqual(messages.at(-1), { type: 'openWorkspaceFile', path: 'docs/app-server-refactor.md#L5-L11' });
 
+  chatState('Coverage (`tsconfig.json:8–15`). See src/view.mjs:2-4, docs/notes.md:5.');
+  rendered.querySelector('code')?.click();
+  assert.deepEqual(messages.at(-1), { type: 'openWorkspaceFile', path: 'tsconfig.json#L8-L15' });
+  assert.deepEqual([...rendered.querySelectorAll('a')].map(a => a.dataset.workspaceFile),
+    ['tsconfig.json#L8-L15', 'src/view.mjs#L2-L4', 'docs/notes.md#L5']);
+
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
   receive({ type: 'codexState', entries: [{ ...entry, reply: '| Option | Count |\n| --- | ---: |\n| A | 4 |' }] });
   const table = /** @type {HTMLElement} */ (document.querySelector('.turn-reply .reply-table'));
@@ -54,6 +60,19 @@ test('Chat and Codex render assistant Markdown as each reply streams', async t =
   assert.equal(table.querySelector('thead th')?.textContent, 'Option');
   assert.equal(table.querySelector('tbody .reply-align-right')?.textContent, '4');
   assert.equal(table.querySelector('th[style], td[style]'), null);
+});
+
+test('file references respect explicit links, code examples and workspace boundaries', async t => {
+  const { window } = new JSDOM();
+  t.after(() => window.close());
+  const reply = window.document.body;
+  await renderReply(reply, [
+    '[`file.ts:3`](src/file.ts:3–7) [docs.md:2](https://example.test/)',
+    '`../private.ts:4` ../private.ts:4 `run file.ts:3` [command](command:123)',
+    '~~~', 'file.ts:3', '~~~',
+  ].join('\n'));
+  assert.deepEqual([...reply.querySelectorAll('a')].map(a => a.dataset.workspaceFile ?? a.href),
+    ['src/file.ts#L3-L7', 'https://example.test/']);
 });
 
 test('Markdown renders web links and text without activating embedded HTML, images or command links', t => {
