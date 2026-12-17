@@ -159,8 +159,9 @@ function activate(context) {
   chat.workspace = () => vscode.workspace.isTrusted && localWorkspace();
   const accessKey = () => local ? 'ollama.permissions' : 'chat.permissions';
   chat.preferences = () => context.workspaceState.get(accessKey());
+  const sessions = { chat, codex: session };
   const handover = new Handover(context.workspaceState, { chat: chatStore, codex: codexStore },
-    { chat, codex: session }, () => log.warn('Could not save conversation links.'));
+    sessions, () => log.warn('Could not save conversation links.'));
   const tasks = new TaskCoordinator(context.workspaceState, handover, message => void vscode.window.showWarningMessage(message));
   let showingMetrics = false;
   const metrics = new Metrics(context.workspaceState,
@@ -474,7 +475,7 @@ function activate(context) {
             break;
           case 'codexSend':
           case 'chatSend': {
-            const accepted = submit(message, connection.chatModel, session.model, handover);
+            const accepted = submit(message, connection.chatModel, session.model, sessions, handover);
             if (accepted === undefined) return;
             void webview.postMessage({ type: 'submission', accepted, requestId: message.requestId });
             break;

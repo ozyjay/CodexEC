@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { submit } = require('../src/submission.cjs');
 const { Handover } = require('../src/handover.cjs');
 const { ConversationStore } = require('../src/conversation-store.cjs');
 const { ChatSession } = require('../src/chat-session.cjs');
@@ -47,7 +48,9 @@ function fixture(values = new Map()) {
     const { token, items, options } = messages.at(-1);
     return { mode, token, destination: options[0].value, indices: items.map(e => e.index), format: 'original' };
   };
-  const send = (mode, draft) => service.send(mode, { draft, effort: 'low', attachmentId: service.pending?.id });
+  const send = (mode, draft, effort = 'low', attachmentId = service.pending?.id) => submit({
+    type: mode + 'Send', modelId: model.id, requestId: 1, draft, effort, attachmentId,
+  }, model, model, sessions, service);
   return { values, service, stores, messages, calls, chat, codex, select, send };
 }
 
@@ -118,7 +121,7 @@ test('Chat → Codex → Chat restores links, separates positions and excludes p
   f.service.attach(selection);
   assert.equal(f.service.state('chat'), null);
   const id = f.service.pending.id;
-  assert.equal(f.service.send('codex', { attachmentId: id, draft: 'Go', effort: 'high' }), false);
+  assert.equal(f.send('codex', 'Go', 'high', id), false);
   assert.equal(f.service.pending.id, id);
   assert.ok(f.send('codex', 'Implement it'));
   assert.equal(f.service.pending, undefined);
@@ -203,7 +206,7 @@ test('invalid selections, obsolete previews and stale or removed attachment IDs 
   const edited = f.service.pending.id;
   f.service.changed();
   assert.equal(f.messages.at(-1).stale, true);
-  assert.equal(f.service.send('codex', { draft: 'Go', effort: 'low', attachmentId: edited }), false);
+  assert.equal(f.send('codex', 'Go', 'low', edited), false);
   assert.throws(() => f.service.attach(selection), /changed/);
   assert.equal(f.calls.length, 0);
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moved Guide and Work message dispatch into the submission module. Handover supplies reviewed context only when requested.
+
 - Added the latest automated Work outcome and a next-step hint to Guide.
 
 - Fixed a delayed Send acknowledgement clearing a correction linked for the next message.

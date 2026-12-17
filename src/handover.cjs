@@ -287,17 +287,14 @@ class Handover {
       a.destinationId === this.stores[mode].activeId ? a : undefined;
   }
 
-  send(mode, message) {
-    const a = this.attachment(mode, message.attachmentId);
-    if (message.attachmentId && !a) return false;
-    if (a) this.pending = undefined;
-    const options = {recommendation:message.recommendation, applied:message.applied,
-      checkId:message.checkId, origin:a && this.stores[a.source].records.get(a.sourceId)?.entries[a.indices.at(-1)]?.id};
-    if (mode === 'chat' && message.correction && this.sessions.chat.tasks?.().some(t => t.id === message.correction && t.summary))
-      options.correction = message.correction;
-    const accepted = this.sessions[mode].send(message.draft, message.effort, a, undefined, options);
-    if (!accepted && a) this.pending = a;
-    return accepted;
+  takeAttachment(mode, id) {
+    const attachment = this.attachment(mode, id);
+    if (!attachment) return;
+    const { source, sourceId, indices } = attachment;
+    const origin = this.stores[source].records.get(sourceId)?.entries[indices.at(-1)]?.id;
+    // A session can save synchronously, invalidating any still-pending context.
+    this.pending = undefined;
+    return { attachment, origin, restore: () => { this.pending = attachment; } };
   }
 
   async handle(message, connection) {

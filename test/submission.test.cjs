@@ -6,26 +6,63 @@ const chat = { id: 'reply' };
 const codex = { id: 'task' };
 const request = { type: 'chatSend', modelId: chat.id, draft: '  Explain  ', effort: 'low', requestId: 1 };
 
-test('routes each submission unchanged to the selected mode and returns its decision', () => {
+const never = { chat: { send: assert.fail }, codex: { send: assert.fail } };
+
+test('ordinary Guide and Work messages dispatch directly without handover', () => {
   for (const mode of ['chat', 'codex']) {
     const message = { ...request, type: mode + 'Send', modelId: mode === 'chat' ? chat.id : codex.id,
-      effort: mode === 'chat' ? '' : 'high', attachmentId: 'context', recommendation: 'medium', applied: false };
+      effort: mode === 'chat' ? '' : 'high', recommendation: 'medium', applied: false, checkId: 7 };
     for (const accepted of [true, false]) {
-      let calls = 0;
-      const result = submit(message, chat, codex, {
-        send(destination, received) {
-          calls++;
-          assert.equal(destination, mode);
-          assert.equal(received, message);
-          assert.equal(received.draft, request.draft);
-          assert.equal(received.effort, mode === 'chat' ? '' : 'high');
-          return accepted;
-        },
-      });
-      assert.equal(calls, 1);
-      assert.equal(result, accepted);
+      const calls = [];
+      const sessions = { ...never, [mode]: { send(...args) { calls.push(args); return accepted; } } };
+      assert.equal(submit(message, chat, codex, sessions), accepted);
+      assert.deepEqual(calls, [[request.draft, message.effort, undefined, undefined,
+        { recommendation: 'medium', applied: false, checkId: 7, origin: undefined }]]);
     }
   }
+});
+
+test('reviewed context carries its origin and is restored only on rejection', () => {
+  const message = { ...request, attachmentId: 'reviewed', correction: 'task', checkId: 8,
+    recommendation: 'low', applied: true };
+  const attachment = { text: 'approved brief' };
+  for (const accepted of [true, false]) {
+    const events = [];
+    const handover = {
+      takeAttachment(mode, id) {
+        events.push([mode, id]);
+        return { attachment, origin: 'source', restore() { events.push('restore'); } };
+      },
+    };
+    const sessions = { ...never, chat: {
+      tasks: () => [{ id: 'task', summary: 'reviewed result' }],
+      send(draft, effort, context, task, options) {
+        events.push('send');
+        assert.equal(context, attachment);
+        assert.deepEqual(options, { origin: 'source', correction: 'task', recommendation: 'low', applied: true, checkId: 8 });
+        return accepted;
+      },
+    } };
+    assert.equal(submit(message, chat, codex, sessions, handover), accepted);
+    assert.deepEqual(events, [['chat', 'reviewed'], 'send', ...(accepted ? [] : ['restore'])]);
+  }
+});
+
+test('missing or stale reviewed context never falls back to an ordinary send', () => {
+  const message = { ...request, attachmentId: 'stale' };
+  assert.equal(submit(message, chat, codex, never), false);
+  assert.equal(submit(message, chat, codex, never, { takeAttachment: () => undefined }), false);
+});
+
+test('only Guide accepts a correction matching a task with a summary', () => {
+  const options = [];
+  const send = (...args) => { options.push(args[4]); return true; };
+  const sessions = { chat: { send, tasks: () => [{ id: 'done', summary: 'result' }, { id: 'pending' }] }, codex: { send } };
+  for (const correction of ['unknown', 'pending', 'done']) {
+    assert.ok(submit({ ...request, correction }, chat, codex, sessions));
+  }
+  assert.ok(submit({ ...request, type: 'codexSend', modelId: codex.id, correction: 'done' }, chat, codex, sessions));
+  assert.deepEqual(options.map(o => o.correction), [undefined, undefined, 'done', undefined]);
 });
 
 test('ignores malformed submissions without sending or acknowledging them', () => {
@@ -33,12 +70,11 @@ test('ignores malformed submissions without sending or acknowledging them', () =
     { type: 'unknown' }, { draft: ' \n ' }, { draft: 42 }, { effort: null },
     { requestId: undefined }, { requestId: '1' }, { requestId: 1.5 }, { requestId: 2 ** 53 },
   ]) {
-    assert.equal(submit({ ...request, ...fields }, chat, codex, { send: assert.fail }), undefined);
+    assert.equal(submit({ ...request, ...fields }, chat, codex, never), undefined);
   }
 });
 
 test('rejects stale or unavailable models without sending to either mode', () => {
-  const never = { send: assert.fail };
   assert.equal(submit({ ...request, modelId: codex.id }, chat, codex, never), false);
   assert.equal(submit({ ...request, type: 'codexSend' }, chat, codex, never), false);
   assert.equal(submit({ ...request, modelId: undefined }, chat, codex, never), false);
