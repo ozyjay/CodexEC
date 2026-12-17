@@ -7,6 +7,8 @@ import { JSDOM } from 'jsdom';
 async function openSidebar(t, preferences = {}, saved = {}) {
   const html = await readFile(new URL('../media/index.html', import.meta.url), 'utf8');
   const { window } = new JSDOM(html);
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   const messages = [];
   Object.assign(globalThis, {
     window,
@@ -394,6 +396,54 @@ test('Codex picker invalidates pending checks, updates effort and leaves both Ch
   assert.equal(picker.options[0].disabled, false);
 });
 
+test('mode choice keeps the current route and draft until confirmed and skips Guided', async t => {
+  const { receive, messages, edit, element, astra } = await openSidebar(t);
+  const entries = [{ status: 'completed', draft: 'Design', reply: 'A ledger' }];
+  receive({ type: 'chatState', entries, busy: false });
+  receive({ type: 'codexState', entries, model: astra, busy: false });
+  edit('Keep this draft');
+  const pick = value => /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=' + value + ']'));
+  const dialog = element('mode-choice');
+  assert.equal(element('conversation').contains(element('continue')), false);
+  pick('auto').click();
+  assert.equal(dialog.open, false);
+  pick('codex').click();
+  assert.equal(dialog.open, false);
+  assert.equal(pick('codex').checked, true);
+  pick('chat').click();
+  assert.equal(dialog.open, true);
+  assert.equal(element('mode-title').textContent, 'Switch to Chat');
+  assert.equal(pick('codex').checked, true);
+  element('cancel-switch').click();
+  assert.equal(dialog.open, false);
+  assert.equal(document.activeElement, pick('codex'));
+  assert.equal(element('send').getAttribute('aria-label'), 'Send to Codex');
+  pick('chat').click();
+  element('switch-only').click();
+  assert.equal(dialog.open, false);
+  assert.equal(pick('chat').checked, true);
+  assert.equal(element('draft').value, 'Keep this draft');
+  assert.equal(messages.some(m => m.action === 'continue' || m.action === 'attach'), false);
+});
+
+test('mode choice uses incoming updates at the active destination for a linked pair', async t => {
+  const { receive, element, astra } = await openSidebar(t);
+  const entries = [{ status: 'completed', draft: 'Design', reply: 'A ledger' }];
+  receive({ type: 'chatState', entries, busy: false });
+  receive({ type: 'codexState', entries, model: astra, busy: false });
+  receive({ type: 'handoverState', chat: { id: 'pair', updates: 1 }, codex: { id: 'pair', updates: 0 } });
+  const pick = value => /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=' + value + ']'));
+  pick('codex').click();
+  assert.equal(element('mode-choice').open, false);
+  assert.equal(pick('codex').checked, true);
+  pick('chat').click();
+  assert.equal(element('mode-choice').open, true);
+  element('switch-only').click();
+  receive({ type: 'handoverState', chat: { id: 'pair', updates: 1 }, codex: { id: 'other', updates: 0 } });
+  pick('codex').click();
+  assert.equal(element('mode-choice').open, true);
+});
+
 test('handover preview, generation, editing, removal and switching invalidate stale checks', async t => {
   const { messages, receive, element, edit, astra, sol } = await openSidebar(t);
   const panel = element('handover');
@@ -402,7 +452,11 @@ test('handover preview, generation, editing, removal and switching invalidate st
   receive({ type: 'chatState', entries: [{ status: 'completed', draft: 'Design', reply: 'A ledger' }] });
   receive({ type: 'codexState', model: sol, entries: [], busy: false });
   edit('Implement it');
+  /** @type {HTMLInputElement} */ (document.querySelector('[name=mode][value=codex]')).click();
+  assert.equal(element('mode-choice').open, true);
+  assert.equal(element('mode-title').textContent, 'Switch to Codex');
   element('continue').click();
+  assert.equal(element('mode-choice').open, false);
   assert.equal(messages.at(-1).action, 'continue');
   const preview = {
     type: 'handoverPreview', source: 'chat', dest: 'codex', token: 'token',
@@ -764,6 +818,7 @@ test('Cona introduces both modes while keeping providers, effort and send destin
   receive({type:'chatState',entries,busy:false,access:{web:true,files:false}});
   assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · ChatGPT/);
   /** @type {HTMLInputElement} */ (document.querySelector('input[name="mode"][value="codex"]')).click();
+  element('switch-only').click();
   receive({type:'codexState',model:astra,entries,busy:false});
   assert.match(document.querySelector('.turn-meta')?.textContent ?? '',/Cona · Codex/);
   assert.equal(element('draft').placeholder,'Give Cona a workspace task…');

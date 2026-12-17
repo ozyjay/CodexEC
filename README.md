@@ -128,7 +128,7 @@ Active replies can run beyond two minutes. Chat stops waiting after two minutes 
 
 ## Continue a conversation in the other mode
 
-The **Guided | Chat | Codex** switch keeps the two histories independent. Use **Continue in Codex** or **Continue in Chat** below a reply to share context deliberately.
+The **Guided | Chat | Codex** switch keeps the two histories independent. When switching between Chat and Codex with new completed exchanges, choose **Continue with this conversation…** to review what to share, or **Switch without sharing** to open the other conversation directly. Escape cancels the switch. Switching to or from Guided skips this prompt.
 
 1. Review the destination and the number of exchanges to share. **Original messages** is the default, with up to eight recent new exchanges selected.
 2. Open **Customise what to share** to review or change the selected exchanges, see the character and estimated token counts, or choose an **Editable brief** or **Structured brief**. Large selections show a warning in the main popup. Implementation, investigation and review templates can cite numbered exchanges. You can write a brief or generate one using **ChatGPT**, **Ollama (local)** or **Apple Foundation Models (local)** on supported Macs. Local providers generate briefs on your device and work without ChatGPT sign-in. Choose a model and thinking effort where available. The optional fidelity check sends the selection and edited brief to the chosen provider for comparison. Review the brief before continuing. You can edit past the 6,000-character target.

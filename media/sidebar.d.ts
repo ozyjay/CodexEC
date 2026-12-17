@@ -27,7 +27,11 @@ interface SidebarElements {
   'starters': HTMLElementTagNameMap['div'];
   'turns': HTMLElementTagNameMap['ol'];
   'continue-reply': HTMLElementTagNameMap['button'];
+  'mode-choice': HTMLElementTagNameMap['dialog'];
+  'mode-title': HTMLElementTagNameMap['h2'];
+  'cancel-switch': HTMLElementTagNameMap['button'];
   'continue': HTMLElementTagNameMap['button'];
+  'switch-only': HTMLElementTagNameMap['button'];
   'handover-notice': HTMLElementTagNameMap['p'];
   'composer': HTMLElementTagNameMap['form'];
   'unlink-correction': HTMLElementTagNameMap['button'];

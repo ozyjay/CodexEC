@@ -51,7 +51,6 @@ export class HandoverView {
       this.el('handover-error').textContent = '';
       this.update();
     };
-    byId('continue').onclick = () => this.request('continue');
     for (const button of this.linked.querySelectorAll('button')) {
       button.onclick = () => {
         this.linked.open = false;
@@ -186,18 +185,17 @@ export class HandoverView {
         button.disabled = busy || submitting || !!this.attachment;
       }
     }
-    this.el('continue').disabled = busy || submitting || !!this.attachment;
-    this.el('continue').title = busy ? 'Wait for both replies to finish first.'
-      : this.attachment ? 'Send or remove your attached context first.' : '';
     this.el('attachment').hidden = !this.attachment;
     this.el('remove-context').disabled = this.el('review-context').disabled = submitting;
     if (this.attachment) this.el('review-context').textContent = label(this.attachment);
   }
 
-  turns(entries) {
-    const button = this.el('continue');
-    button.hidden = !entries.some(e => e.status === 'completed' && e.reply?.trim());
-    button.textContent = 'Continue in ' + name(other(this.mode));
+  hasUpdates(entries) {
+    const source = this.links[this.mode];
+    const destination = this.links[other(this.mode)];
+    // The destination counts incoming exchanges only for its linked source.
+    if (source && source.id === destination?.id) return destination.updates > 0;
+    return entries.some(e => e.status === 'completed' && e.reply?.trim());
   }
 
   turn(item, entry, index) {

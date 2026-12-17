@@ -635,12 +635,11 @@ select {
 #linked summary, #continue, #review-context { color: var(--accent); }
 #linked summary, .turn-context summary, #exchanges summary { cursor: pointer; }
 #continue-reply { margin-top: 12px; align-self: flex-start; }
-#continue { margin: 12px 0 0 auto; background: var(--accent-surface); border-color: var(--accent-line); }
-#continue::after { content: ' →'; }
+#continue { background: var(--accent-surface); border-color: var(--accent-line); }
 #attachment { display: flex; gap: 4px; }
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
-#settings, #task, #handover {
+#mode-choice, #settings, #task, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;
   padding: 13px;
@@ -650,7 +649,10 @@ select {
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
-#settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
+#mode-choice::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
+#mode-choice { margin: 48px auto auto; max-height: calc(100vh - 54px); width: min(330px, calc(100% - 12px)); }
+#mode-choice .settings-header { padding: 0; border: 0; }
+#mode-choice > button { width: 100%; margin-top: 8px; padding: 8px; white-space: normal; }
 #settings { width: min(420px, calc(100% - 12px)); padding: 0; }
 #settings[open] { display: flex; flex-direction: column; }
 .settings-header {

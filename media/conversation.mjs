@@ -79,7 +79,6 @@ export function createConversation({composer, handover, research, draftField, pe
     const isCodex = composer.mode === 'codex';
     const session = isCodex ? codex : chat;
     const entries = isCodex ? session.entries : [...legacyChatEntries, ...session.entries];
-    handover.turns(session.entries);
     const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
     const modeChanged = renderedMode !== composer.mode;
     const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;

@@ -61,8 +61,15 @@
     </div>
     <ol id="turns"></ol>
     <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
-    <button id="continue" hidden></button>
   </main>
+  <dialog id="mode-choice" aria-labelledby="mode-title" closedby="any">
+    <div class="settings-header">
+      <h2 id="mode-title"></h2>
+      <button id="cancel-switch" class="icon-button" aria-label="Cancel mode switch">×</button>
+    </div>
+    <button id="continue" autofocus>Continue with this conversation…</button>
+    <button id="switch-only">Switch without sharing</button>
+  </dialog>
   <p id="handover-notice" role="status" hidden></p>
   <form id="composer" aria-label="Composer">
     <button type="button" id="unlink-correction" hidden>Linked correction · Remove</button>

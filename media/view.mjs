@@ -513,9 +513,35 @@ function switchMode(nextMode) {
   renderConversation();
 }
 
+const modeChoice = byId('mode-choice');
+byId('cancel-switch').onclick = () => modeChoice.close();
+byId('continue').onclick = () => {
+  modeChoice.close();
+  handover.request('continue');
+};
+
 for (const input of modeInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
+    const session = composer.mode === 'chat' ? chat : codex;
+    if (!automatic && input.value !== 'auto' && !chat.busy && !codex.busy &&
+        !pendingSubmission && !handover.attachment && handover.hasUpdates(session.entries)) {
+      // Keep the current route selected until the user commits to a switch.
+      for (const current of modeInputs) {
+        if (current.value === composer.mode) {
+          current.checked = true;
+          current.focus();
+        }
+      }
+      byId('mode-title').textContent = 'Switch to ' + (input.value === 'chat' ? 'Chat' : 'Codex');
+      byId('switch-only').onclick = () => {
+        modeChoice.close();
+        switchMode(input.value);
+        input.focus();
+      };
+      modeChoice.showModal();
+      return;
+    }
     handover.remove();
     switchMode(input.value);
   });
@@ -550,7 +576,7 @@ chip.addEventListener('click', () => {
   else if (!chip.hidden) void composer.checkDraft();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && openAdvice) {
+  if (event.key === 'Escape' && openAdvice && !modeChoice.open) {
     event.preventDefault();
     event.stopPropagation();
     closeAdvice(true);
