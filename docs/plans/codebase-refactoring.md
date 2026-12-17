@@ -12,7 +12,7 @@ Remove design smells in Conatus by separating submission, draft context, sidebar
 - [x] **Extract sidebar feature controllers** — the view delegates feature decisions rather than implementing them.
 - [x] **Separate extension message handlers** — feature handlers can be tested independently of VS Code activation.
 - [x] **Verify metrics correlation** — sidebar recreation cannot associate a turn with an unrelated check.
-- [ ] **Reorganise directories** — feature boundaries are reflected in the filesystem without introducing circular dependencies.
+- [x] **Reorganise directories** — feature boundaries are reflected in the filesystem without introducing circular dependencies.
 
 ## Decisions and dependencies
 
@@ -20,7 +20,7 @@ Keep Guide and Work routing explicit. Preserve the user's selected effort and dr
 
 ## Next action
 
-**Reorganise directories** — feature boundaries are reflected in the filesystem without introducing circular dependencies.
+Plan complete
 
 ## Activity
 
@@ -172,3 +172,9 @@ HEAD at recording · 96a5af149cc542489adeb4615d3d45c5c075f571
 - Documentation · README.md:201–205 links to the source layout. docs/architecture.md:7–24 documents feature directories, entry points and dependency checks. CHANGELOG.md:5 records the reorganisation. No outstanding documentation corrections or required AGENTS.md or skill changes identified.
 
 Question · The directory reorganisation is structurally sound. Independent inspection confirms cohesive host and sidebar feature directories and a regression test for circular dependencies. Work reported successful final tests, type checking and diff checks after an earlier test failure. However, bundle verification is missing. Can you use Review Work results to share the output of `npm run bundle` for the reorganised codebase? **Documentation** · README.md:201–205 links to the source layout. docs/architecture.md:7–24 documents feature directories, entry points and dependency checks. CHANGELOG.md:5 records the reorganisation. No outstanding documentation corrections or required AGENTS.md or skill changes identified.
+
+### Follow-up verification · 2026-12-17T14:53:40.224Z
+
+- Verified · **Reorganise directories** — feature boundaries are reflected in the filesystem without introducing circular dependencies.
+- Evidence · At 9df981f, npm run bundle built the extension and sidebar successfully. npm run typecheck and git diff --check passed. All 223 tests passed, including the circular import check for modules and feature directories. Live Extension Development Host verification remains outstanding.
+- Documentation · README.md links to the source layout in docs/architecture.md. CHANGELOG.md records the reorganisation.

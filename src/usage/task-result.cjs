@@ -32,25 +32,28 @@ function verification(activity) {
   const raw = activity.lines?.[0] ?? '';
   const shell = /^\/(?:usr\/)?bin\/(?:bash|zsh|sh) -lc (['"])([^'"\r\n]+)\1$/.exec(raw);
   const command = shell?.[2] ?? raw;
-  if (!/^(?:npm (?:run (?:check|typecheck|test|lint|build)|test)|node --test|git diff --check|cargo (?:test|check)|go test \.\/\.\.|python3 -m (?:pytest|unittest)|pytest)$/.test(command)) return;
+  if (!/^(?:npm (?:run (?:check|typecheck|test|lint|build|bundle)|test)|node --test|git diff --check|cargo (?:test|check)|go test \.\/\.\.|python3 -m (?:pytest|unittest)|pytest)$/.test(command)) return;
   return command;
 }
 
-function verificationLine(activity) {
-  const command = verification(activity);
-  return command && command + ' · exit ' + activity.exitCode + (activity.status === 'failed' ? ' (failed)' : '');
+// Keep command totals for the audit trail, but judge each check by its latest result.
+function verificationResults(entry) {
+  const latest = new Map();
+  let otherFailure = false;
+  for (const activity of entry.activities ?? []) {
+    if (activity.kind !== 'command') continue;
+    const check = verification(activity);
+    const failed = activity.status === 'failed' || (Number.isInteger(activity.exitCode) && activity.exitCode !== 0);
+    if (check) latest.set(check,{activity,failed});
+    else if (failed) otherFailure = true;
+  }
+  const report = testReport(entry);
+  const failed = [...latest.values()].some(result => result.failed) || /Tests failed|[1-9]\d* failed/i.test(report ?? '');
+  return {latest,report,failed,otherFailure};
 }
 
-// A successful rerun supersedes an earlier failure of the same check.
 function failedVerification(entry) {
-  const latest = new Map();
-  for (const activity of entry.activities ?? []) {
-    const check = verification(activity);
-    if (!check) continue;
-    latest.set(check,activity.status === 'failed' || activity.exitCode !== 0);
-  }
-  const report = testReport(entry) ?? '';
-  return [...latest.values()].some(Boolean) || /Tests failed|[1-9]\d* failed/i.test(report);
+  return verificationResults(entry).failed;
 }
 
 function summary(entry) {
@@ -68,8 +71,9 @@ function summary(entry) {
     const target = /^(?:\/(?:usr\/)?bin\/(?:ba|z)?sh -lc ["'])?cat +>>? +(?:\.\/)?([\w-][\w./-]{0,199}) +<< *['"]?\w+['"]?\r?\n/.exec(item.lines?.[0] ?? '')?.[1];
     if (target && !target.split('/').includes('..') && !files.has(target)) files.set(target, 'Shell write to');
   }
-  const report = testReport(entry);
-  const checks = activities.map(verificationLine).filter(Boolean).slice(-12);
+  const {latest,report,failed:checkFailed,otherFailure} = verificationResults(entry);
+  const checks = [...latest].map(([command,{activity}]) =>
+    command + ' · exit ' + activity.exitCode + (activity.status === 'failed' ? ' (failed)' : ''));
   return [
     'Codex task · ' + entry.status,
     files.size ? 'Recorded changes · ' + files.size + (files.size === 1 ? ' file' : ' files') +
@@ -80,7 +84,8 @@ function summary(entry) {
       (commands - succeeded - failed) + ' unconfirmed.',
     ...checks.map(check => 'Observed · ' + check),
     report ? 'Codex reported · ' + report : !checks.length && 'Verification · No recognised test result.',
-    (failed || entry.status !== 'completed') && 'Outstanding · Review incomplete work or failures in Codex.',
+    failed && !otherFailure && !checkFailed && 'Earlier failed checks passed on rerun.',
+    (checkFailed || otherFailure || entry.status !== 'completed') && 'Outstanding · Review incomplete work or failures in Codex.',
   ].filter(Boolean).join('\n');
 }
 

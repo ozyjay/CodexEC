@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed milestone reviews missing `npm run bundle` results and flagging earlier failures after a successful rerun.
+
 - Grouped host and sidebar modules by feature and added a test for circular dependencies between modules and feature directories.
 
 - Fixed Usage linking a turn to a different Effort Check when the sidebar reloaded before the turn finished.

@@ -1206,3 +1206,41 @@ test('verification considers the latest exit for each recognised check and repor
   assert.equal(failedVerification({activities}),false);
   assert.equal(failedVerification({activities,status:'completed',reply:'Tests: 14 passed, 1 failed'}),true);
 });
+
+test('final review receives bundle evidence and resolved retries before closing the saved plan', async t => {
+  const f = projectFixture(t);
+  const plan = {pending:['Reorganise directories'],notes:'Check tests and bundle'};
+  let prompt = '';
+  f.chat.connection.reply = async (model,history) => {
+    prompt = history.at(-1).content;
+    const verified = prompt.includes('Observed · npm run bundle · exit 0') &&
+      prompt.includes('Observed · npm test · exit 0') && !prompt.includes('Outstanding ·');
+    return JSON.stringify({...trackerEvidence,milestoneMet:verified,decision:verified ? 'complete' : 'blocked',
+      review:verified ? 'Verified.' : 'Missing checks.',evidence:'Tests and bundle passed.',instructions:''});
+  };
+  await f.tasks.run({...f.request,automation:{...f.config,plan,runUntilComplete:true}});
+  const command = (text,exitCode) => ({kind:'command',lines:[text],status:exitCode ? 'failed' : 'completed',exitCode});
+  f.codex.entries.at(-1).activities.push(command('npm test',1),command('npm test',0),
+    command("/bin/zsh -lc 'npm run bundle'",0));
+  await finish();
+  assert.match(prompt,/Observed · npm run bundle · exit 0/);
+  assert.doesNotMatch(prompt,/Outstanding ·|Observed · npm test · exit 1/);
+  assert.equal(f.workflow.state.stage,'complete');
+  const doc = f.plans.read(f.workflow.state.project.name);
+  assert.deepEqual(doc.plan.pending,[]);
+  assert.match(f.fs.readFileSync(doc.file,'utf8'),/- \[x\] Reorganise directories[\s\S]*## Next action\n\nPlan complete/);
+  assert.equal(f.calls.length,1);
+});
+
+test('a failed bundle still pauses automation despite other successes or compound commands', async () => {
+  const f = automated();
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  f.codex.entries.at(-1).activities.push(
+    {kind:'command',lines:['npm run bundle'],status:'failed',exitCode:1},
+    {kind:'command',lines:['npm run bundle || true'],status:'completed',exitCode:0},
+    {kind:'command',lines:['npm test'],status:'completed',exitCode:0});
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.reviews.length,0);
+  assert.doesNotMatch(f.tasks.tasks.at(-1).summary,/bundle · exit 0|true/);
+});
