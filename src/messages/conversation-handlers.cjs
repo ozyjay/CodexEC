@@ -38,17 +38,21 @@ function createConversationHandlers({
       const current = workflow?.state;
       const choices = openCurrent ? [] : plans.list();
       if (!openCurrent && !choices.length) {
-        void vscode.window.showInformationMessage('No plans in docs/plans yet. Start one in Guide with Review task → Automate → Milestones.');
+        void vscode.window.showInformationMessage('No plans with unchecked milestones are available in docs/plans. Start one in Guide with Review task → Automate → Milestones.');
         return;
       }
       const name = openCurrent ? current?.project?.name : await vscode.window.showQuickPick(choices, {
         title:'Project plans · docs/plans', placeHolder:'Choose a plan to preview and continue in Guide',
       });
       if (!name || root !== chat.workspace?.()) return;
-      const doc = plans.read(name);
+      const doc = plans.preview(name);
       const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
       await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
       if (openCurrent || !doc.plan.pending.length) return;
+      if (doc.previewOnly) {
+        void vscode.window.showInformationMessage('Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.');
+        return;
+      }
       const choice = await vscode.window.showInformationMessage('Add the next milestone to Guide for review?',{
         modal:true, detail:doc.plan.pending[0] + '\n\nThe title enters Guide history. You approve each Work run.',
       },'Continue in Guide');

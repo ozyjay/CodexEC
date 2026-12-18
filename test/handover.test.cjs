@@ -1073,7 +1073,7 @@ test('project plan survives history clearing and continues via a new, explicitly
   await finish();
   assert.equal(f.workflow.state.stage,'complete');
   assert.equal(f.calls.length,2);
-  assert.deepEqual(f.plans.list(),[name]);
+  assert.deepEqual(f.plans.list(),[]);
   assert.equal(f.plans.read(name).plan.completed.length,2);
   assert.throws(()=>f.workflow.offer(f.plans.read(name).project),/complete/);
 });
@@ -1287,7 +1287,7 @@ test('opt-in Git commits include each verified milestone and its plan before the
   assert.equal(f.git('log','-2','--format=%s'),'Milestone: Show saved items in list\nMilestone: Create schema and test migration');
   const plan = 'docs/plans/' + w.project.name;
   assert.match(f.git('show','HEAD^:' + plan),/- \[ \] Show saved items/);
-  assert.match(f.git('show','HEAD:' + plan),/Plan complete/);
+  assert.match(f.git('show','HEAD:docs/plans/completed/' + w.project.name),/Plan complete/);
   assert.deepEqual(f.git('ls-tree','-r','--name-only','HEAD^').split('\n'),[plan,'schema.txt']);
   assert.equal(f.git('status','--porcelain'),'');
   assert.equal(w.lastCommit,f.git('rev-parse','HEAD').slice(0,8));

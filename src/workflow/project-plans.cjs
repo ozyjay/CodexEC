@@ -9,13 +9,14 @@ const line = text => text.replace(/\s+/g,' ').trim();
 const changed = 'Project plan changed. Save any edits and reopen the plan before continuing.';
 const invalid = 'Check the project plan headings and ordered checklist in docs/plans.';
 
-function parseDocument(text) {
+function parseDocument(text, preview = false) {
   const sections = text.replace(/\r\n/g,'\n').split(/^## (Goal|Milestones|Decisions and dependencies|Next action|Activity)\n/m);
   if (sections.length !== 11 || !/^# [^\n]+$/.test(sections[0].trim()) ||
       sections.filter((_,i) => i % 2).join('|') !== 'Goal|Milestones|Decisions and dependencies|Next action|Activity')
     throw Error(invalid);
   const [heading,goal,list,notes,next,activity] = sections.filter((_,i) => !(i % 2)).map(p => p.trim());
-  if (!goal || goal.length > 4000 || notes.length > 2000 || !list || next.includes('\n')) throw Error(invalid);
+  const previewOnly = notes.length > 2000;
+  if (!goal || goal.length > 4000 || (!preview && previewOnly) || !list || next.includes('\n')) throw Error(invalid);
   const completed = [], pending = [];
   const reviews = new Map();
   for (const match of activity.matchAll(/^- (Verified|Outstanding) · (.+)\n- Evidence · (.+)\n- Documentation · (.+)$/gm))
@@ -34,7 +35,7 @@ function parseDocument(text) {
   if (pending.length + completed.length > 30) throw Error(invalid);
   const finding = reviews.get(pending[0]);
   const last = finding && !finding.met ? {title:pending[0],...finding} : undefined;
-  return {heading,goal,plan:{completed,pending,notes,last},activity};
+  return {heading,goal,previewOnly,plan:{completed,pending,notes,last},activity};
 }
 
 function reviewLines(items) {
@@ -66,10 +67,10 @@ class ProjectPlans {
     this.revision = revision;
   }
 
-  directory(create = false) {
+  directory(create = false, archived = false) {
     let dir = this.root();
     if (!dir) throw Error('Open one trusted local folder for project plans.');
-    for (const part of ['docs','plans']) {
+    for (const part of (archived ? ['docs','plans','completed'] : ['docs','plans'])) {
       dir = path.join(dir,part);
       if (create && !fs.lstatSync(dir,{throwIfNoEntry:false})) fs.mkdirSync(dir);
       if (!fs.lstatSync(dir,{throwIfNoEntry:false})?.isDirectory()) throw Error('Use a local docs/plans directory without symbolic links.');
@@ -85,17 +86,36 @@ class ProjectPlans {
       if (root && !fs.existsSync(path.join(root,'docs','plans'))) return [];
       throw error;
     }
-    return fs.readdirSync(dir,{withFileTypes:true}).filter(e => e.isFile() && fileName.test(e.name)).map(e => e.name).sort();
+    const names = [];
+    for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+      if (!entry.isFile() || !fileName.test(entry.name)) continue;
+      try {
+        const doc = this.preview(entry.name);
+        if (doc.plan.pending.length) names.push(entry.name);
+        else this.archive(doc.project);
+      } catch {
+        // An unsaved or unreadable plan should not block the other choices.
+      }
+    }
+    return names.sort();
   }
 
   read(name) {
+    const doc = this.preview(name);
+    if (doc.previewOnly) throw Error(invalid);
+    return doc;
+  }
+
+  preview(name) {
     if (typeof name !== 'string' || !fileName.test(name)) throw Error(invalid);
-    const file = path.join(this.directory(),name);
+    let file = path.join(this.directory(),name);
+    const archived = !fs.lstatSync(file,{throwIfNoEntry:false});
+    if (archived) file = path.join(this.directory(false,true),name);
     const stat = fs.lstatSync(file,{throwIfNoEntry:false});
     if (!stat?.isFile() || stat.nlink !== 1 || stat.size > limit || this.dirty(file)) throw Error(changed);
     const text = fs.readFileSync(file,'utf8');
     if (text.includes('\uFFFD')) throw Error(invalid);
-    return {...parseDocument(text),file,project:{name,hash:digest(text)}};
+    return {...parseDocument(text,true),file,project:{name,hash:digest(text),archived}};
   }
 
   check(project) {
@@ -104,8 +124,27 @@ class ProjectPlans {
     return doc;
   }
 
+  archive(project) {
+    // Never replace an existing archive. Retry on the next listing if the
+    // destination is unavailable, without losing a successful review.
+    try {
+      const doc = this.preview(project.name);
+      if (doc.project.hash !== project.hash || doc.project.archived || doc.plan.pending.length) return false;
+      const target = path.join(this.directory(true,true),project.name);
+      if (this.dirty(target)) return false;
+      fs.linkSync(doc.file,target);
+      try { fs.unlinkSync(doc.file); }
+      catch (error) {
+        fs.unlinkSync(target);
+        throw error;
+      }
+      return true;
+    } catch { return false; }
+  }
+
   save(w, event = '') {
     const previous = w.project && this.check(w.project);
+    if (previous?.project.archived) throw Error(changed);
     const stem = w.goal.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,52).replace(/^-|-$/g,'');
     const name = w.project?.name ?? (stem || 'plan') + '-' + randomUUID().slice(0,8) + '.md';
     const file = path.join(this.directory(true),name);
@@ -123,6 +162,7 @@ class ProjectPlans {
       } finally { fs.rmSync(temp,{force:true}); }
     }
     w.project = {name,hash:digest(text)};
+    if (!w.plan.pending.length) w.project.archived = this.archive(w.project);
   }
 
   recordWork(w,record) {

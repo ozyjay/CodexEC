@@ -155,3 +155,19 @@ test('a stale picker cannot change the checker and local mode requires a local c
   assert.deepEqual(requests, [2]);
   assert.deepEqual(cancelled, ['Ollama model changed', 'assessment disabled']);
 });
+
+test('Plans opens long notes for reading without offering a task', async () => {
+  const opened = [], notices = [];
+  const {receive} = fixture({
+    handover:{revision:()=>1},
+    plans:{list:()=>['proposal.md'],preview:name=>({file:name,previewOnly:true,plan:{pending:['Start']}})},
+    vscode:{
+      Uri:{file:name=>name},workspace:{openTextDocument:file=>file},
+      window:{showQuickPick:choices=>choices[0],showTextDocument:file=>opened.push(file),
+        showInformationMessage:message=>notices.push(message),showWarningMessage:assert.fail},
+    },
+  });
+  await receive({type:'workflow',action:'plans'});
+  assert.deepEqual(opened,['proposal.md']);
+  assert.deepEqual(notices,['Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.']);
+});

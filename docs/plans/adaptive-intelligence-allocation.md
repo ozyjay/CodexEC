@@ -4,7 +4,7 @@
 
 Make adaptive intelligence allocation the primary long-term purpose of Conatus: dynamically allocate local and cloud capabilities, reasoning effort and relevant context throughout a task to achieve reliable outcomes with minimum unnecessary resource consumption.
 
-**Status: Queued — do not implement until the current [codebase refactoring plan](codebase-refactoring.md) is completed and verified, and the developer explicitly activates this plan.** This is a documentation-only proposal, not a change to current runtime behaviour.
+**Status: Queued — do not implement until the current [codebase refactoring plan](completed/codebase-refactoring.md) is completed and verified, and the developer explicitly activates this plan.** This is a documentation-only proposal, not a change to current runtime behaviour.
 
 Maintain the unified Guide/Work experience as the secondary objective and first host for the allocation engine. Continue improving that experience while a suitable unified ChatGPT/Codex interface is unavailable; reassess its role as supported external integrations evolve. Do not recreate Codex execution capabilities unnecessarily.
 
@@ -82,7 +82,7 @@ For each milestone use focused unit and integration coverage, run `npm run check
 
 ## Next action
 
-**Establish baseline and allocation contract** — only after completion and verification of [codebase refactoring](codebase-refactoring.md) and explicit activation. Inspect the resulting architecture, reuse the existing assessment and usage mechanisms, and define an advisory-first contract and benchmark protocol before writing execution changes.
+**Establish baseline and allocation contract** — only after completion and verification of [codebase refactoring](completed/codebase-refactoring.md) and explicit activation. Inspect the resulting architecture, reuse the existing assessment and usage mechanisms, and define an advisory-first contract and benchmark protocol before writing execution changes.
 
 ## Activity
 

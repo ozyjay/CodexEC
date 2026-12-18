@@ -30,6 +30,51 @@ test('living plans preserve manual notes and append evidence without replacing o
   assert.throws(()=>parseDocument(fs.readFileSync(doc.file,'utf8').replace('[ ] Restore','[x] Restore')),/checklist/);
 });
 
+test('the plans list follows saved checkboxes even when Next action is stale', t => {
+  const {doc,plans,root} = fixture(t);
+  fs.copyFileSync(doc.file,path.join(root,'docs','plans','other.md'));
+  const partial = fs.readFileSync(doc.file,'utf8').replace('[ ] Save','[x] Save');
+  fs.writeFileSync(doc.file,partial);
+  assert.equal(plans.list().length,2);
+  fs.writeFileSync(doc.file,partial.replace('[ ] Restore','[X] Restore'));
+  fs.writeFileSync(path.join(root,'docs','plans','notes.md'),'Unrelated notes');
+  const reopened = new ProjectPlans(()=>root);
+  assert.deepEqual(reopened.list(),['other.md']);
+  assert.equal(fs.existsSync(doc.file),false);
+  const archived = reopened.read(doc.project.name);
+  assert.equal(archived.file,path.join(root,'docs','plans','completed',doc.project.name));
+  assert.equal(archived.plan.completed.length,2);
+  assert.deepEqual(reopened.list(),['other.md']);
+});
+
+test('listing and archiving work when notes exceed the task editor limit', t => {
+  const {doc,plans} = fixture(t);
+  const text = fs.readFileSync(doc.file,'utf8').replace('Keep the format','a'.repeat(2001));
+  fs.writeFileSync(doc.file,text);
+  assert.deepEqual(plans.list(),[doc.project.name]);
+  assert.throws(()=>plans.read(doc.project.name),/checklist/);
+  fs.writeFileSync(doc.file,text.replaceAll('[ ]','[x]'));
+  assert.deepEqual(plans.list(),[]);
+  assert.equal(fs.existsSync(doc.file),false);
+});
+
+test('archiving never overwrites a file or follows a completed directory symlink', t => {
+  const {doc,plans,root} = fixture(t);
+  const complete = fs.readFileSync(doc.file,'utf8').replaceAll('[ ]','[x]');
+  fs.writeFileSync(doc.file,complete);
+  const dir = path.join(root,'docs','plans','completed');
+  fs.symlinkSync(root,dir,'dir');
+  assert.deepEqual(plans.list(),[]);
+  assert.equal(fs.existsSync(path.join(root,doc.project.name)),false);
+  fs.unlinkSync(dir);
+  fs.mkdirSync(dir);
+  const target = path.join(dir,doc.project.name);
+  fs.writeFileSync(target,'Existing plan');
+  assert.deepEqual(plans.list(),[]);
+  assert.equal(fs.readFileSync(target,'utf8'),'Existing plan');
+  assert.equal(fs.readFileSync(doc.file,'utf8'),complete);
+});
+
 test('plan store rejects untrusted roots, dirty buffers, traversal and symlinks', t => {
   const {doc,plans,root} = fixture(t);
   assert.throws(()=>new ProjectPlans(()=>false).save(doc),/trusted/);
