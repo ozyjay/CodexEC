@@ -29,11 +29,12 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('deny-files').onclick = () => choose(false);
     web.checked = !!chat.access?.web;
     files.checked = !!chat.access?.files;
-    web.disabled = chat.busy || !!chat.ollama;
+    web.disabled = chat.busy || (!!chat.ollama && !chat.automaticOllama);
     el('files-provider').textContent = chat.ollama ? 'local Ollama' : 'OpenAI';
     files.disabled = chat.busy || !chat.workspaceAvailable;
     el('access-hint').textContent = [
-      chat.ollama ? 'Web search is off for Ollama.' : '',
+      chat.automaticOllama ? 'Public search uses local SearXNG, which sends search terms to its upstream engines. Enable it for public queries.'
+        : chat.ollama ? 'Choose automatic Qwen4 profiles to enable SearXNG search.' : '',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
       chat.workspaceAvailable && !chat.ollama && 'Workspace reads share names, matches and excerpts with OpenAI.',
       chat.workspaceAvailable && 'Enabling skills shares skill files with Guide.',

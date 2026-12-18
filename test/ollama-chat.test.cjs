@@ -70,3 +70,84 @@ test('Ollama never enables Chat web access, even with saved permissions', () => 
   chat.setAccess({web:true});
   assert.equal(chat.access.web,false);
 });
+
+test('automatic Guide routing uses the role tag and opts in to public search separately', async () => {
+  const {qwenProfiles, workProfile} = require('../src/providers/local-routing.cjs');
+  const selected = {tag:qwenProfiles.guide, id:'ollama/' + qwenProfiles.guide, automatic:true, efforts:['low']};
+  const requests = [];
+  const chat = new ChatSession({
+    local:selected, chatModel:selected,
+    async reply(model, _history, effort, _signal, _delta, research) {
+      requests.push([model.tag, effort, research?.localSearchDraft]);
+      return 'Done.';
+    },
+  }, () => {});
+  const send = async (draft, attachment, options) => {
+    assert.ok(chat.send(draft,'low',attachment,undefined,options));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(chat.entries.at(-1).status, 'completed');
+  };
+  chat.resetAccess('test');
+  assert.equal(chat.access.web,false);
+  assert.equal(workProfile(selected),qwenProfiles.code);
+  await send('Explain this idea');
+  await send('Search the web for the latest Ollama release');
+  assert.ok(chat.setAccess({web:true}));
+  await send('Search the web for the latest Ollama release');
+  await send('Debug this stack trace');
+  await send('Review this patch');
+  await send('Inspect local changes', undefined, {reviewPrompt:'Review the result'});
+  await send('Search the web for the latest Ollama release', {text:'internal'});
+  assert.deepEqual(requests, [
+    [qwenProfiles.guide,'low',undefined],
+    [qwenProfiles.research,'low',undefined],
+    [qwenProfiles.research,'low','Search the web for the latest Ollama release'],
+    [qwenProfiles.code,'low',undefined],
+    [qwenProfiles.review,'low',undefined],
+    [qwenProfiles.review,'low',undefined],
+    [qwenProfiles.research,'low',undefined],
+  ]);
+  assert.deepEqual(chat.entries.map(entry => entry.ollama), requests.map(([model]) => model));
+});
+
+test('SearXNG gets only a public query, never history or workspace evidence', async t => {
+  const refs = [], chunks = [];
+  const research = new Research({web:true,files:true},undefined,()=>true,ref=>refs.push(ref));
+  research.localSearchDraft = 'Search the web for Ollama release notes';
+  const metadata = {url:'https://example.org/release',title:'Release'};
+  let rounds = 0, lookups = 0;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    if (url === 'http://127.0.0.1:8888/search') {
+      lookups++;
+      assert.equal(options.method,'POST');
+      assert.equal(options.body.toString(),'q=Ollama+release+notes&format=json');
+      return Response.json({results:[{...metadata,content:'Release notes'}, {url:'file:///private'}]});
+    }
+    if (url.endsWith('/show')) return Response.json(info);
+    const body = JSON.parse(options.body);
+    if (!rounds++) {
+      assert.deepEqual(body.tools.map(tool => tool.function.name), ['lookup_web']);
+      assert.doesNotMatch(JSON.stringify(body), /private history|workspace_read/);
+      return Response.json({message:{content:'Planning', tool_calls:[{function:{name:'lookup_web',arguments:{query:'Ollama release notes'}}}]},done:true});
+    }
+    assert.ok(body.messages.some(message => message.content === 'private history'));
+    assert.deepEqual(body.tools.map(tool => tool.function.name), ['local_time','project','list','search','read']);
+    assert.match(body.messages.at(-1).content, /https:\/\/example\.org\/release/);
+    return Response.json({message:{content:'Answer'},done:true});
+  });
+  const answer = await replyLocal({tag}, [{role:'user',content:'private history'},
+    {role:'user',content:research.localSearchDraft}], 'low', new AbortController().signal, d => chunks.push(d), research,'balanced');
+  assert.equal(answer,'Answer');
+  assert.deepEqual(chunks,['Answer']);
+  assert.deepEqual(refs,[{action:'web'},metadata]);
+  assert.equal(lookups,1);
+});
+
+test('a failed local search reports SearXNG availability and produces no references', async t => {
+  const {lookupPublicWeb} = require('../src/providers/searxng.cjs');
+  const research = new Research({web:true},undefined,()=>true,assert.fail);
+  t.mock.method(global, 'fetch', async () => new Response(null,{status:403}));
+  await assert.rejects(lookupPublicWeb('Ollama release notes',research,new AbortController().signal),
+    {code:'searxng_unavailable'});
+});

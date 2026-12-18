@@ -97,9 +97,30 @@ Checks start on demand. **Automatically** checks drafts after a pause and saves 
 
 Start Ollama on this computer. In **Settings → Guide and Work provider**, choose **Use Ollama** and select an installed model. Conatus remembers this choice per workspace. Switching providers starts fresh conversations. Switch back to reopen earlier history.
 
-- **Guide** streams replies from Ollama. Web search stays off. Allow reads in a trusted folder to let a tool-capable model search files and read excerpts.
+- **Guide** streams replies from Ollama. With a fixed model, web search stays off. Allow reads in a trusted folder to let a tool-capable model search files and read excerpts.
 - **Work** uses the same model through the Codex CLI. Use a model with tool support and an Ollama server supporting the Responses API. Open one trusted local folder. The usual Codex approval and sandbox settings apply. Commands and connected tools may use the network.
 - Local inference needs no ChatGPT sign-in. Conatus stops on local errors without retrying through OpenAI. Effort Check uses local rules unless you select a local checker. Brief generation has a separate local model picker.
+
+#### Automatic Qwen4 profiles and local web search
+
+Install the four named Ollama models below, then choose **Automatic · Qwen4 profiles** in **Settings → Guide and Work provider → Use Ollama**. The option appears when all four profiles are installed.
+
+| Role | Ollama tag |
+| --- | --- |
+| General Guide conversation | `qwen4-guide:32k` |
+| Public web research in Guide | `qwen4-research:64k` |
+| Work, plus explicit coding or debugging questions in Guide | `qwen4-code:64k` |
+| Guide task reviews and explicit code review requests | `qwen4-review:64k` |
+
+Guide routes from the current request or the task's review state. For public research, make the intent explicit, for example “Search the web for the latest Ollama release”. If a request is ambiguous, Guide uses the conversation profile. Review requests can use approved workspace reads. Effort Check is selected independently. On supported Macs, choose **Use Apple Foundation Models**. OpenCode runs separately with its own profile.
+
+To enable search, start SearXNG on this computer from the repository root:
+
+```sh
+SEARXNG_SECRET="$(openssl rand -hex 32)" docker compose -f integrations/searxng/compose.yaml up -d
+```
+
+With automatic profiles selected, tick **Web search** in Guide. It starts off. Conatus sends a model-generated query to SearXNG at `127.0.0.1:8888`. The lookup sees the current public request, without conversation history, attachments, workspace tool output or the local clock. SearXNG sends terms to upstream search engines. Use public terms. Guide uses returned snippets and links as evidence, and shows the links under **Research**. If search is unavailable, turn off **Web search** to continue with local evidence.
 
 #### Optional Ollama draft checks
 

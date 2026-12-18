@@ -7,7 +7,7 @@ const consentKey = 'chatgpt.privacy.v2';
 function createProviderHandlers({
   providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
   publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
-  window, apple, listLocalModels, localChatModel, assessWithOllama,
+  window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
 }) {
   const { chat, codex: session } = sessions;
   const { cancelAssessment } = checks;
@@ -58,9 +58,12 @@ function createProviderHandlers({
       if (useOllama) {
         const names = await listLocalModels();
         if (!names.length) throw Error('No installed models.');
-        const tag = await window.showQuickPick(names, {title:'Ollama · Guide and Work', placeHolder:'Choose a local model with tool support for workspace tasks'});
-        if (!tag) return;
-        next = await localChatModel(tag, AbortSignal.timeout(5000));
+        const automatic = 'Automatic · Qwen4 profiles';
+        const choices = Object.values(qwenProfiles).every(tag => names.includes(tag)) ? [automatic, ...names] : names;
+        const choice = await window.showQuickPick(choices, {title:'Ollama · Guide and Work', placeHolder:'Choose automatic profiles or a fixed local model'});
+        if (!choice) return;
+        const model = await localChatModel(choice === automatic ? qwenProfiles.guide : choice, AbortSignal.timeout(5000));
+        next = choice === automatic ? {...model, automatic:true} : model;
       }
       if (!isCurrent() || chat.active || session.active || session.loading || session.loginComplete || assessment.connection) return;
       const switching = !!providers.local !== !!next;
@@ -68,7 +71,9 @@ function createProviderHandlers({
       assessment.disable();
       session.server?.close?.();
       providers.local = next;
-      session.ollama = next?.tag;
+      session.ollama = workProfile(next);
+      session.threadLoaded = false;
+      chat.resetAccess('provider changed');
       session.error = '';
       if (switching) {
         chatStore.startNew();

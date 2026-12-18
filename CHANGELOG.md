@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
+
 - Added a fresh Work conversation option that keeps a saved plan, its progress and recent evidence.
 - Added focused Guide reviews for narrow changes and optional Apple or Ollama verification for routine documentation.
 - Added optional adaptive Work effort for later milestones under Run until complete.

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createConversationHandlers } = require('../src/messages/conversation-handlers.cjs');
+const {qwenProfiles, workProfile} = require('../src/providers/local-routing.cjs');
 const { createProviderHandlers } = require('../src/messages/provider-handlers.cjs');
 const { createMessageHandler } = require('../src/messages/extension-messages.cjs');
 const { createAssessments } = require('../src/assessment/assessment-host.cjs');
@@ -31,7 +32,7 @@ function fixture(overrides = {}) {
     workflowChanged: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
     vscode: {}, window: {}, apple: {}, isCurrent: () => true, isSigningOut: () => false,
     connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
-    localChatModel: assert.fail, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
+    localChatModel: assert.fail, qwenProfiles, workProfile, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
     ...overrides,
   };
   const receive = createMessageHandler({
@@ -185,4 +186,29 @@ test('Plans opens long notes for reading without offering a task', async () => {
   await receive({type:'workflow',action:'plans'});
   assert.deepEqual(opened,['proposal.md']);
   assert.deepEqual(notices,['Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.']);
+});
+
+test('selecting automatic Qwen4 saves the Guide profile and connects Work with the code profile', async () => {
+  const models = Object.values(qwenProfiles);
+  const f = fixture({
+    sessions:{
+      chat:{resetAccess() {}, newConversation() {}},
+      codex:{newConversation() {}, connect() {}},
+    },
+    listLocalModels:async () => models,
+    localChatModel:async tag => ({tag, id:'ollama/' + tag, efforts:[]}),
+    window:{showQuickPick:async choices => {
+      assert.deepEqual(choices.slice(1),models);
+      return choices[0];
+    }, showWarningMessage:assert.fail},
+    assessment:{disable() {}},
+    chatStore:{startNew() {}},
+    codexStore:{startNew() {}},
+    handover:{changed() {}},
+  });
+  await f.receive({type:'chooseProvider',ollama:true});
+  assert.equal(f.sessions.codex.ollama,qwenProfiles.code);
+  assert.deepEqual(f.workspaceState.get('ollama.workspaceModel'), {
+    tag:qwenProfiles.guide, id:'ollama/' + qwenProfiles.guide, efforts:[], automatic:true,
+  });
 });

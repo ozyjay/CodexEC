@@ -29,6 +29,8 @@ const web = {type:'namespace', name:'web', description:'Public web lookup', tool
 class Research {
   /** @type {string[] | undefined} */
   emptyOutput;
+  /** @type {string | undefined} */
+  localSearchDraft;
 
   /** @param {(name:string, outcome:string) => void} [logTool] */
   constructor(access, root, authorised, report, logTool = () => {}, plannedReview = false) {

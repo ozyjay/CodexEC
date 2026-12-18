@@ -89,7 +89,7 @@ class WorkflowCoordinator {
 
   environment() {
     const {connection, access} = this.chat;
-    return {model:connection.chatModel?.id, local:!!connection.local, root:this.chat.workspace?.(),
+    return {model:connection.chatModel?.id, local:!!connection.local, automatic:!!connection.local?.automatic, root:this.chat.workspace?.(),
       web:access.web, files:access.files, skills:!!access.skills, ...this.reviewer.settings()};
   }
 

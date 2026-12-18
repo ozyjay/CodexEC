@@ -11,6 +11,7 @@ const { ChatGptAuth } = require('./providers/chatgpt-auth.cjs');
 const { ChatGptConnection } = require('./providers/chatgpt-assessment.cjs');
 const { listLocalModels, assessWithOllama, briefWithOllama } = require('./providers/ollama-assessment.cjs');
 const apple = require('./providers/apple-assessment.cjs');
+const {qwenProfiles, workProfile} = require('./providers/local-routing.cjs');
 const {localChatModel, replyLocal} = require('./providers/ollama-chat.cjs');
 const { ChatSession } = require('./conversations/chat-session.cjs');
 const {planBenchmark} = require('./usage/plan-benchmark.cjs');
@@ -48,7 +49,7 @@ function activate(context) {
     onSave: record => handover.save('codex', record),
     approve: (...args) => promptRequest(vscode, ...args),
   });
-  session.ollama = local?.tag;
+  session.ollama = workProfile(local);
   async function signInCodex() {
     if (local) return;
     if (session.active || session.loading || session.loginComplete) return;
@@ -289,7 +290,7 @@ function activate(context) {
       const providerHandlers = createProviderHandlers({
         providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
         publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut: () => signingOut,
-        window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama,
+        window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
       });
       const messages = webview.onDidReceiveMessage(createMessageHandler({
         conversations, providers: providerHandlers, globalState, assessment, post, log, metrics,

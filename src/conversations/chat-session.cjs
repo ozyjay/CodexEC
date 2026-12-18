@@ -50,6 +50,8 @@ function failureDetails(error) {
   return details;
 }
 
+const {guideProfile, qwenProfiles} = require('../providers/local-routing.cjs');
+
 class ChatSession {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   #streamTimer;
@@ -92,7 +94,7 @@ class ChatSession {
         folder !== this.chosenRoot || !this.access.files)) return false;
     const enabled = files ?? this.access.files;
     const includeSkills = enabled && folder === this.chosenRoot && (skills ?? this.access.skills);
-    this.access = {web:this.connection.local ? false : web, files:enabled, ...(includeSkills && {skills:true})};
+    this.access = {web:(!this.connection.local || this.connection.local.automatic === true) && web, files:enabled, ...(includeSkills && {skills:true})};
     if (files !== undefined) this.chosenRoot = folder;
     this.log('Chat access selected', this.access);
     this.onChange();
@@ -104,7 +106,7 @@ class ChatSession {
     const saved = this.preferences?.();
     this.chosenRoot = folder && saved?.root === folder ? folder : undefined;
     const files = !!this.chosenRoot && saved?.files === true;
-    this.access = {web:!this.connection.local && saved?.web !== false, files, ...(files && saved?.skills === true && {skills:true})};
+    this.access = {web:this.connection.local ? this.connection.local.automatic === true && saved?.web === true : saved?.web !== false, files, ...(files && saved?.skills === true && {skills:true})};
     this.log('Chat access reset', {reason, ...this.access});
   }
 
@@ -117,8 +119,10 @@ class ChatSession {
 
   snapshot() {
     const root = this.workspace?.() || undefined;
+    const local = this.connection.local;
     return {
-      type: 'chatState', ...(this.connection.local && {ollama:this.connection.local.tag}), access:this.access, root, workspaceAvailable:!!root,
+      type: 'chatState', ...(local && {ollama:local.tag, automaticOllama:local.automatic === true}),
+      access:this.access, root, workspaceAvailable:!!root,
       askFiles:!!root && this.chosenRoot !== root, tasks:this.tasks?.(),
       continuationId: this.continuationId,
       entries: this.entries,
@@ -141,9 +145,13 @@ class ChatSession {
 
   /** @param {any} entry @param {string} effort @param {boolean} continuing @param {any} options */
   start(entry, effort, continuing = false, options = {}) {
-    const model = this.connection.chatModel;
-    if (!model || this.active) return false;
-    if (model.efforts.length ? !model.efforts.includes(effort) : effort !== '') return false;
+    const selected = this.connection.chatModel;
+    if (!selected || this.active) return false;
+    if (selected.efforts.length ? !selected.efforts.includes(effort) : effort !== '') return false;
+    const tag = this.connection.local?.automatic
+      ? (continuing && entry.ollama) || guideProfile(entry.draft, entry.reviewTask || options.reviewPrompt)
+      : this.connection.local?.tag;
+    const model = tag && tag !== selected.tag ? {...selected, id:'ollama/' + tag, tag, name:tag} : selected;
 
     const entryForReview = entry.reviewTask;
     const tasks = this.tasks?.() ?? [];
@@ -165,7 +173,7 @@ class ChatSession {
     } else {
       this.entries.push(entry);
     }
-    if (this.connection.local) entry.ollama = this.connection.local.tag;
+    if (tag) entry.ollama = tag;
     Object.assign(entry, { effort, status: 'inProgress', error: '' });
     const controller = new AbortController();
     this.active = controller;
@@ -212,9 +220,12 @@ class ChatSession {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
         }, !!(options.reviewPrompt && options.step));
+      if (research && this.connection.local?.automatic && entry.ollama === qwenProfiles.research &&
+          access.web && !entry.attachment) research.localSearchDraft = entry.draft;
+      const web = this.connection.local ? !!research?.localSearchDraft : access.web;
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
-        tools:research ? ['local_time', ...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
+        tools:research ? ['local_time', ...(web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       let verified;
       if (options.localReview && research) {
         try { verified = await options.localReview(research,signal); }
@@ -241,7 +252,10 @@ class ChatSession {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
-        entry.error = entry.ollama ? 'Ollama could not finish this reply. Check the local server and selected model.' : failureMessages[reason];
+        entry.error = entry.ollama
+          ? error instanceof Error && 'code' in error && error.code === 'searxng_unavailable' ? error.message
+            : 'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.'
+          : failureMessages[reason];
         const details = failureDetails(error);
         if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web &&
             /^(tools|input\[0\]\.tools)/.test(details.param)) {
