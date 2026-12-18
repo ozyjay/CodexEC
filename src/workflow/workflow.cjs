@@ -79,13 +79,29 @@ class WorkflowCoordinator {
         w.stage = 'paused';
         w.goal = 'Project plan unavailable';
         w.unavailable = true;
-        warn('Open the saved plan in docs/plans to check its location and format.');
+        warn('Could not load ' + w.project.name + '. Use Open plan to locate a renamed file or check its format in docs/plans.');
       }
     }
     if (this.state && this.state.stage !== 'complete') {
       this.state.stage = 'paused';
-      this.state.reason = this.state.unavailable ? 'Check the saved document in docs/plans.' : 'Review settings to resume this session.';
+      this.state.reason = this.state.unavailable ? 'Use Open plan to locate the saved document.' : 'Review settings to resume this session.';
     }
+  }
+
+  async reconnect(w, project) {
+    this.h.idle();
+    if (this.state !== w || this.authorised || w.stage !== 'paused' ||
+        w.chat !== this.h.stores.chat.activeId || w.codex !== this.h.stores.codex.activeId)
+      throw Error('Workflow changed. Open the plan again.');
+    if (w.project.name !== project.name && this.plans.locate(w.project.name))
+      throw Error('The original plan is available again. Open it before continuing.');
+    if (this.otherPlans.some(other => other.project?.name === project.name))
+      throw Error('This plan is already linked to another workflow.');
+    const doc = this.plans.check(project);
+    if (doc.project.archived || !doc.plan.pending.length) throw Error('Choose an unfinished plan.');
+    Object.assign(w,{project:doc.project,goal:doc.goal,plan:doc.plan,unavailable:false});
+    this.version++;
+    await this.set('paused','Plan reconnected. Review settings to resume this session.');
   }
 
   // Selecting a file creates only a local, editable proposal. The document

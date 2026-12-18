@@ -78,7 +78,7 @@ class ProjectPlans {
     return dir;
   }
 
-  list() {
+  list(archiveFinished = true) {
     let dir;
     try { dir = this.directory(); }
     catch (error) {
@@ -92,7 +92,7 @@ class ProjectPlans {
       try {
         const doc = this.preview(entry.name);
         if (doc.plan.pending.length) names.push(entry.name);
-        else this.archive(doc.project);
+        else if (archiveFinished) this.archive(doc.project);
       } catch {
         // An unsaved or unreadable plan should not block the other choices.
       }
@@ -106,13 +106,24 @@ class ProjectPlans {
     return doc;
   }
 
-  preview(name) {
+  locate(name) {
     if (typeof name !== 'string' || !fileName.test(name)) throw Error(invalid);
-    let file = path.join(this.directory(),name);
-    const archived = !fs.lstatSync(file,{throwIfNoEntry:false});
-    if (archived) file = path.join(this.directory(false,true),name);
-    const stat = fs.lstatSync(file,{throwIfNoEntry:false});
-    if (!stat?.isFile() || stat.nlink !== 1 || stat.size > limit || this.dirty(file)) throw Error(changed);
+    const dir = this.directory();
+    for (const archived of [false,true]) {
+      if (archived && !fs.lstatSync(path.join(dir,'completed'),{throwIfNoEntry:false})) break;
+      const file = path.join(archived ? this.directory(false,true) : dir,name);
+      if (this.dirty(file)) throw Error(changed);
+      const stat = fs.lstatSync(file,{throwIfNoEntry:false});
+      if (!stat) continue;
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw Error(changed);
+      return {file,archived};
+    }
+  }
+
+  preview(name) {
+    const location = this.locate(name);
+    if (!location) throw Error('Could not find ' + name + ' in docs/plans or completed. Check whether it was renamed.');
+    const {file,archived} = location;
     const text = fs.readFileSync(file,'utf8');
     if (text.includes('\uFFFD')) throw Error(invalid);
     return {...parseDocument(text,true),file,project:{name,hash:digest(text),archived}};

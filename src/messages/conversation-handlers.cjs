@@ -36,29 +36,36 @@ function createConversationHandlers({
       const revision = handover.revision();
       const root = chat.workspace?.();
       const current = workflow?.state;
-      const choices = openCurrent ? [] : plans.list();
+      const saved = openCurrent && current?.project?.name;
+      const missing = saved && current.stage === 'paused' && !plans.locate(saved);
+      const reconnect = missing || (saved && current.unavailable);
+      const choices = missing ? plans.list(false) : openCurrent ? [] : plans.list();
+      if (missing && !choices.length) throw Error('Could not find ' + saved + '. Restore the plan in docs/plans and choose Open plan again.');
       if (!openCurrent && !choices.length) {
         void vscode.window.showInformationMessage('No plans with unchecked milestones are available in docs/plans. Start one in Guide with Review task → Automate → Milestones.');
         return;
       }
-      const name = openCurrent ? current?.project?.name : await vscode.window.showQuickPick(choices, {
-        title:'Project plans · docs/plans', placeHolder:'Choose a plan to preview and continue in Guide',
+      const name = openCurrent && !missing ? saved : await vscode.window.showQuickPick(choices, {
+        title:missing ? 'Plan not found · ' + saved : 'Project plans · docs/plans',
+        placeHolder:missing ? 'Choose the renamed plan to preview' : 'Choose a plan to preview and continue in Guide',
       });
       if (!name || root !== chat.workspace?.()) return;
       const doc = plans.preview(name);
       const file = await vscode.workspace.openTextDocument(vscode.Uri.file(doc.file));
       await vscode.window.showTextDocument(file,{preview:false,preserveFocus:true});
-      if (openCurrent || !doc.plan.pending.length) return;
+      if ((openCurrent && !reconnect) || !doc.plan.pending.length) return;
       if (doc.previewOnly) {
         void vscode.window.showInformationMessage('Shorten Decisions and dependencies to 2,000 characters or fewer to continue in Guide.');
         return;
       }
-      const choice = await vscode.window.showInformationMessage('Add the next milestone to Guide for review?',{
-        modal:true, detail:doc.plan.pending[0] + '\n\nThe title enters Guide history. You approve each Work run.',
-      },'Continue in Guide');
-      if (choice !== 'Continue in Guide' || !isCurrent()) return;
+      const action = reconnect ? 'Reconnect plan' : 'Continue in Guide';
+      const choice = await vscode.window.showInformationMessage(reconnect ? 'Reconnect this workflow to ' + name + '?' : 'Add the next milestone to Guide for review?',{
+        modal:true, detail:doc.plan.pending[0] + (reconnect ? '\n\nChoose only the original plan. The linked conversations will be kept and automation will stay paused.' : '\n\nThe title enters Guide history. You approve each Work run.'),
+      },action);
+      if (choice !== action || !isCurrent()) return;
       if (root !== chat.workspace?.() || revision !== handover.revision())
         throw Error('Conversation changed. Choose the plan again.');
+      if (reconnect) return await workflow.reconnect(current,doc.project);
       workflow?.offer(doc.project);
       handover.post?.({type:'handoverOpen',mode:'chat'});
     } catch (error) {

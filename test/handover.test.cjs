@@ -2040,3 +2040,56 @@ test('blocked reviews leave the plan uncommitted and revoke Git permission', asy
   assert.equal(f.git('diff','--cached','--name-only'),'');
   assert.equal(f.workflow.git,undefined);
 });
+
+test('Open plan reconnects a renamed and retitled plan only after confirmation and stays paused', async t => {
+  const f = projectFixture(t);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
+  await f.tasks.run({...f.request,automation:{...f.config,planTitle:'Old',plan:trackerPlan()}});
+  await finish();
+  const old = f.plans.read('old.md');
+  const file = require('node:path').join(f.plans.directory(),'renamed.md');
+  f.fs.renameSync(old.file,file);
+  f.fs.writeFileSync(file,f.fs.readFileSync(file,'utf8').replace('# Old','# New').replace(old.goal,'Updated goal'));
+  const warnings = [];
+  const restore = () => new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,plans:f.plans,
+    checker:()=>null,publish:()=>{},warn:message=>warnings.push(message)});
+  const workflow = restore();
+  const {task,chat,codex} = workflow.state;
+  assert.equal(workflow.state.unavailable,true);
+  assert.match(warnings.pop(),/old.md/);
+  const calls = f.calls.length;
+  let confirm = action => undefined;
+  const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
+    sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
+    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.tasks,
+    assessment:null,post:null,publish:null,syncWorkflow:null,signInCodex:null,cancelAssessment:null,
+    workspaceState:f.tasks.storage,accessKey:null,openFile:null,
+    vscode:{Uri:{file:x=>x},workspace:{openTextDocument:x=>x},window:{
+      showQuickPick:choices=>{assert.deepEqual(choices,['renamed.md']);return choices[0];},
+      showTextDocument:x=>assert.equal(x,file),
+      showInformationMessage:(_,options,action)=>{assert.equal(action,'Reconnect plan');return confirm(action);},
+      showWarningMessage:message=>warnings.push(message),
+    }},
+  });
+  const open = () => handlers.workflow({action:'openPlan'});
+  await open();
+  assert.equal(workflow.state.project.name,'old.md');
+  confirm = action => { f.fs.appendFileSync(file,'\nUpdated evidence\n'); return action; };
+  await open();
+  assert.match(warnings.pop(),/changed/);
+  assert.equal(workflow.state.project.name,'old.md');
+  confirm = action => action;
+  await open();
+  assert.deepEqual(warnings,[]);
+  for (const restored of [workflow,restore()]) {
+    const w = restored.state;
+    assert.deepEqual([w.task,w.chat,w.codex],[task,chat,codex]);
+    assert.equal(w.project.name,'renamed.md');
+    assert.equal(w.goal,'Updated goal');
+    assert.deepEqual(w.plan,old.plan);
+    assert.equal(w.stage,'paused');
+    assert.equal(w.unavailable,false);
+    assert.ok(!restored.authorised && !restored.git && !restored.runUntilComplete);
+  }
+  assert.equal(f.calls.length,calls);
+});
