@@ -587,6 +587,17 @@ class CodexSession {
     this.restoreConversation();
   }
 
+  restoreTaskEntry(index, entry) {
+    const current = this.entries[index];
+    if (!current || current === this.active?.entry || current.id !== entry.id ||
+        !entry.taskId || current.taskId !== entry.taskId) return false;
+    // The active turn keeps its entry, streamed parts and thread state.
+    this.entries[index] = structuredClone(entry);
+    this.historyRevision++;
+    this.onChange();
+    return true;
+  }
+
   restoreConversation(record) {
     if (this.active) return;
     this.tokenTotal = undefined;

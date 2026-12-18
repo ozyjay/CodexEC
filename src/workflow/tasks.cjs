@@ -243,10 +243,13 @@ class TaskCoordinator {
     const completed = {...original,status,reply,error,activities};
     if (!await store.replaceEntry(saved,index,completed)) throw Error('Work history changed.');
     if (!this.tasks.includes(record)) return;
-    // A later Work send must include the repaired entry, even if the link or
-    // journal write is still pending. Leave other conversations alone.
-    if (recovered && store.activeId === record.codex && !this.codex.active)
-      this.codex.restoreConversation(store.current());
+    // Work saves the entire session when a turn finishes. Keep the checkpoint
+    // until the next save will include the repaired exchange.
+    if (recovered && store.activeId === record.codex) {
+      if (store.records.get(record.codex)?.entries[index] !== completed) throw Error('Work history changed.');
+      if (!this.codex.active) this.codex.restoreConversation(store.current());
+      else if (!this.codex.restoreTaskEntry(index,completed)) throw Error('Active Work exchange changed.');
+    }
     await this.handover.recoverLink(record,completed);
     if (!this.tasks.includes(record)) return;
     await this.save(record,{state:status,turnId:turn ?? record.turnId,summary:summary(completed),completion:undefined});

@@ -75,7 +75,7 @@ TaskCoordinator binds each inline task to a reviewed handover selection and one 
 **Task completion.** CodexSession delegates terminal results for journalled tasks to TaskCoordinator. Live results and results reconstructed from a thread follow the same write order.
 
 1. Save a temporary `completion` checkpoint on the unresolved task. It contains the exchange and turn identifiers when available, status, reply, error and activities. The draft and reviewed attachment stay in the original conversation.
-2. Replace the matching Work exchange in `conversations.codex`. ConversationStore serialises writes and rejects a replacement if the saved conversation changed during the write.
+2. Replace the matching Work exchange in `conversations.codex`. ConversationStore serialises writes and rejects a replacement if the saved conversation changed during the write. When a later turn is running in the same conversation, recovery also replaces the earlier entry in memory after checking its exchange and task IDs. This preserves the streaming reply and ensures the next full conversation save includes the repair. If the entries no longer match, the checkpoint stays pending.
 3. Await any eligible update to `conversationLinks`. Only a successful exchange can advance a link. Both endpoints must still match the dispatch snapshot. A missing snapshot, a changed link or a position already reached leaves the link alone. Before an explicit unlink, Conatus removes affected pending snapshots from the journal so recovery cannot recreate a link that was absent at dispatch.
 4. Save the terminal task state, turn identifier and bounded summary together, removing the temporary result in the same journal write. Only then publish the task summary and notify the workflow of success.
 

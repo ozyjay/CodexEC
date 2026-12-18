@@ -795,6 +795,70 @@ test('a private checkpoint retries offline after another write failure and prese
   assert.doesNotMatch(JSON.stringify(restored.calls),/Codex task result|Built the schema/);
 });
 
+test('concurrent checkpoint refresh during direct Work preserves both replies across restart', async () => {
+  const f = automated();
+  const {snapshots} = traceCompletion(f,'exchange');
+  await f.run();
+  await finish();
+  assert.equal(f.calls.length,1);
+  assert.equal(f.reviews.length,0);
+
+  const warnings = [];
+  const restored = reopenTask(snapshots.get('checkpoint'),message => warnings.push(message));
+  traceCompletion(restored,'exchange');
+  await finish();
+  assert.equal(warnings.length,1);
+  assert.equal(restored.tasks.visible()[0].state,'unknown');
+  assert.equal(restored.codex.entries[0].status,'interrupted');
+
+  const {codex,methods,tasks} = restored;
+  assert.ok(codex.server);
+  codex.server.request = async method => {
+    methods.push(method);
+    if (method === 'thread/resume') return {thread:{id:'thread'}};
+    return {turn:{id:'direct',status:'inProgress'}};
+  };
+  assert.ok(restored.send('codex','List the tables'));
+  await finish();
+  const event = {threadId:'thread',turnId:'direct',itemId:'answer'};
+  codex.notify('item/agentMessage/delta',{...event,delta:'Found '});
+  const direct = codex.entries[1];
+  const refresh = () => tasks.handle({action:'refresh',id:f.request.id});
+  await Promise.all([refresh(),refresh()]);
+  assert.equal(tasks.visible()[0].state,'completed');
+  assert.equal(codex.entries[1],direct);
+  assert.equal(direct.reply,'Found ');
+  assert.equal(direct.status,'inProgress');
+  codex.notify('item/agentMessage/delta',{...event,delta:'two tables.'});
+  codex.notify('turn/completed',{...event,turn:{id:'direct',status:'completed'}});
+  await finish();
+
+  const restarted = reopenTask(restored.values);
+  await restarted.tasks.reconcile();
+  await finish();
+  for (const session of [restored,restarted]) {
+    const [task] = session.values.get('codex.taskJournal');
+    assert.equal(task.state,'completed');
+    assert.equal(task.completion,undefined);
+    assert.equal(session.tasks.visible()[0].state,'completed');
+    const entries = session.values.get('conversations.codex').records[0].entries;
+    assert.deepEqual(entries.map(e => [e.taskId,e.status,e.reply]),[
+      [f.request.id,'completed','Built the schema'],
+      [undefined,'completed','Found two tables.'],
+    ]);
+    assert.deepEqual(session.codex.entries,entries);
+    assert.equal(session.workflow.state.count,1);
+    assert.equal(session.workflow.state.stage,'paused');
+    assert.ok(!session.workflow.authorised);
+    assert.equal(session.workflow.runUntilComplete,false);
+    assert.equal(session.workflow.git,undefined);
+    assert.equal(session.calls.length,0);
+    assert.ok(!session.chat.entries.some(e => e.reviewTask));
+  }
+  assert.deepEqual(methods,['thread/resume','turn/start']);
+  assert.deepEqual(restarted.methods,[]);
+});
+
 test('a checkpoint cannot overwrite a replacement Work exchange', async () => {
   const f = proposal();
   const {snapshots} = traceCompletion(f);

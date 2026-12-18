@@ -7,7 +7,7 @@ please turn the review into a plan with ordered milestones
 ## Milestones
 
 - [x] **M1 — Establish behavioural baseline.** Add characterisation tests for task completion, recovery, automation, consent and milestone commits. All existing and new baseline tests pass.
-- [ ] **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+- [x] **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
 - [ ] **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
 - [ ] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 - [ ] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
@@ -23,7 +23,7 @@ please turn the review into a plan with ordered milestones
 
 ## Next action
 
-**M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+**M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
 
 ## Activity
 
@@ -77,3 +77,31 @@ HEAD at recording · 29f3b58712ec17a4451460ffc37a91833b594669
 - Documentation · README.md:125, docs/architecture.md under Task completion and CHANGELOG.md:3–5 document recovery. Clarify how recovery behaves while the affected Work conversation is active once corrected. No AGENTS.md or skill changes are required.
 
 Proposed task · M2 correction only — prevent checkpoint recovery from finalising against stale active Work history. Defer recovery for an active affected conversation or safely reconcile its in-memory entries before finalisation. Add a regression test covering interrupted persistence, failed initial recovery, a new direct Work turn, concurrent refresh, turn completion and restart. Assert consistent terminal history, no lost replies, duplicate execution, automatic review or consent changes. Retain existing coverage. Run npm test, npm run typecheck and git diff --check. Update relevant documentation. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T01:49:43.203Z
+
+Milestone · **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+
+HEAD at recording · 9ba1969b865a276f623d9035e50db343caa2545a
+
+> Codex task · completed
+> Recorded changes · 6 files
+> Updated test/handover.test.cjs
+> Updated src/codex/codex-session.cjs
+> Updated src/workflow/tasks.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 8 succeeded, 1 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · propose · 2026-12-18T01:50:21.142Z
+
+- Verified · **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+- Evidence · Independent inspection: src/workflow/tasks.cjs:225–299, src/codex/codex-session.cjs:590–599 and test/handover.test.cjs:655–977 confirm checkpoint ordering, active-session reconciliation and recovery assertions. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. The earlier failed command is unidentified, but all required standalone checks subsequently passed.
+- Documentation · README.md:125, docs/architecture.md:73–82 and CHANGELOG.md:3–5 document checkpoint recovery, preservation of streaming replies and recovery safeguards. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M3 — Restrict milestone commit scope. Inspect src/workflow/milestone-git.cjs and workflow commit authorisation. Bind commits to an explicitly authorised change set, including the project plan. Prevent unrelated tracked edits, untracked files and changes introduced during Guide review from entering commits. Reject unexpected changes safely without discarding user work. Preserve existing Git, consent and restart safeguards. Replace the unsafe M1 characterisation with regression tests demonstrating authorised commits and exclusion or safe rejection of unrelated changes. Run npm test, npm run typecheck and git diff --check. Update README.md, docs/architecture.md and CHANGELOG.md. Report results and remaining risks. Exclude later milestones and guidance edits.

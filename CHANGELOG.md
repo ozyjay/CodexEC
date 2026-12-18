@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Conatus can recover a saved result without rerunning Work or starting a Guide review.
+- Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Refreshing a result during a later Work turn now preserves both replies across restarts. Recovery never reruns Work or starts a Guide review.
 
 - Added optional local Git commits for verified milestones, including the updated project plan.
 
