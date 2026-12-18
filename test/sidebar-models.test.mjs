@@ -1227,6 +1227,9 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.equal(commit.checked,false);
   commit.click();
   assert.match(element('flow-policy-info').textContent,/same model and effort/);
+  assert.equal(element('flow-work-adaptive').checked,false);
+  element('flow-work-adaptive').click();
+  assert.match(element('flow-policy-info').textContent,/Local rules/);
   assert.equal(element('task-guidance').checked,false);
   element('task-guidance').click();
   element('task-draft').value='Extract selection and run tests';
@@ -1240,6 +1243,7 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.ok(!element('task-run').disabled);
   element('task-run').click();
   assert.equal(messages.at(-1).automation.runUntilComplete,true);
+  assert.equal(messages.at(-1).automation.adaptiveWork,true);
   assert.equal(messages.at(-1).automation.commitMilestones,true);
   assert.equal(messages.at(-1).automation.goal,'Isolate and test selection logic.');
   assert.equal(messages.at(-1).automation.planTitle,'Selection cleanup');

@@ -10,6 +10,8 @@ class WorkflowCoordinator {
   /** @type {((request:{id:string, reviewId:string, taskId:string}) => void) | undefined} */
   onContinuation;
   runUntilComplete = false;
+  /** @type {string|undefined} */
+  workFallback;
   version = 1;
   constructor({store,plans,warn,handover,history,reviewer,publish,verify}) {
     this.plans = plans;
@@ -165,6 +167,7 @@ class WorkflowCoordinator {
     this.authorised = false;
     this.git = undefined;
     this.runUntilComplete = false;
+    this.workFallback = undefined;
     this.controller?.abort();
     if (stopReview) this.chat.stop();
     if (transition) this.set(transition.stage,transition.reason);
@@ -229,6 +232,8 @@ class WorkflowCoordinator {
       ...prepared};
     this.git = git;
     this.runUntilComplete = config.runUntilComplete === true;
+    if (!config.adaptiveWork) this.workFallback = undefined;
+    else if (old?.stage !== 'continuing') this.workFallback = record.effort;
     this.authorised = true;
     this.set('working');
   }
@@ -389,6 +394,7 @@ class WorkflowCoordinator {
     if (outcome.stage === 'paused') return this.pause(outcome.reason);
     if (outcome.stage === 'continuing') return void this.advance(w,review,record,signal);
     this.runUntilComplete = false;
+    this.workFallback = undefined;
     this.git = undefined;
     if (outcome.stage === 'complete') this.authorised = false;
     this.set(outcome.stage,outcome.reason);

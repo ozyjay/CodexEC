@@ -9,6 +9,8 @@ function validateAutomation(config, previous, {share,version,model,hasPlans}) {
   validatePlan(config.plan,previous?.plan);
   if (config.commitMilestones !== undefined && (config.commitMilestones !== true || !config.plan || !hasPlans))
     throw Error('Milestone commits require a saved project plan.');
+  if (config.adaptiveWork !== undefined && (config.adaptiveWork !== true || config.runUntilComplete !== true))
+    throw Error('Adaptive Work effort requires Run until complete.');
   if (config.runUntilComplete !== undefined && (config.runUntilComplete !== true || !config.plan))
     throw Error('Run until complete requires a milestone plan.');
   if (!share || config.version !== version || typeof config.goal !== 'string' ||

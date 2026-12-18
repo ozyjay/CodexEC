@@ -109,6 +109,7 @@
       <h3>Milestones</h3>
       <p>Enter up to 30 outcomes in order. Work and task checks use the first outstanding milestone with your instructions. Guide checks the evidence before advancing. Completed steps keep their evidence in docs/plans.</p>
       <p>Work can read the file. Guide receives the plan and recent activity. Automatic review checks use the goal, milestone, instructions, result and recent conversation excerpts.</p>
+      <p>Adaptive Work uses local rules for later milestones. Simple wording changes can use Low, bounded implementation Medium and high-risk changes High. The first effort is the fallback for unclear or unsupported choices. Your composer stays unchanged.</p>
       <h3>Approvals and commits</h3>
       <p>Review each task asks before every run. Run until complete continues in the same thread after each verified milestone. Corrections require review. Pause or reload clears automatic approvals.</p>
       <p>Start with a clean Git repository for local commits. Only verified Work patches and the plan are eligible. Other edits stop the commit. Conatus never pushes.</p>
@@ -427,6 +428,7 @@
             <option value="complete">Run until complete</option>
           </select>
         </label>
+        <label id="flow-work-field" hidden><input type="checkbox" id="flow-work-adaptive"> Adapt later Work effort (Low to High)</label>
         <p id="flow-policy-info"></p>
         <label id="flow-commit-field" hidden><input type="checkbox" id="flow-commit"> Commit each verified milestone locally, including the plan
           <small>Requires a clean repository. No push.</small>

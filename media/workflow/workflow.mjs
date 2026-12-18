@@ -60,6 +60,7 @@ function nextAction(w, task, review) {
 export function workflowControls(post, assessment, preferences, update, invalidateTask) {
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
+  const workAdaptive = el('flow-work-adaptive');
   const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing, imported;
@@ -106,6 +107,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     ...(!editing?.project && title.value.trim() && {planTitle:title.value.trim()}),
     ...(commit.checked && {commitMilestones:true}),
     ...(policy.value === 'complete' && {runUntilComplete:true}),
+    ...(policy.value === 'complete' && workAdaptive.checked && {adaptiveWork:true}),
     ...(editing?.plan && {planTask:editing.task}),
     ...(remaining().length && {plan:{pending:remaining(),notes:editing?.project ? editing.plan.notes : notes.value.trim()}})});
   const valid = () => version === state?.version && !!state?.env.model && !!goal.value.trim() && !planError();
@@ -126,10 +128,13 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('flow-commit-field').hidden = !canContinue;
     if (!canContinue) commit.checked = false;
     if (!canContinue) policy.value = 'review';
+    el('flow-work-field').hidden = policy.value !== 'complete';
+    if (policy.value !== 'complete') workAdaptive.checked = false;
     const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
     renderMilestone(el('project-step'), editing?.project ? editing.project.name + ' · ' : '', editing?.project ? steps : '');
     el('flow-policy-info').textContent = policy.value === 'complete'
-      ? 'Verified steps continue with the same model and effort. Review corrections.'
+      ? workAdaptive.checked ? 'Local rules choose effort after this run. Review corrections.'
+        : 'Verified steps continue with the same model and effort. Review corrections.'
       : 'You approve each run.';
     el('project-notice').hidden = !remaining().length;
     el('plan-warning').textContent = planError();
@@ -207,7 +212,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     commit.checked = policy.value === 'complete';
     refresh();
   };
-  toggle.onchange = adaptive.onchange = goal.oninput = title.oninput = pending.oninput = notes.oninput = refresh;
+  workAdaptive.onchange = toggle.onchange = adaptive.onchange = goal.oninput = title.oninput = pending.oninput = notes.oninput = refresh;
   function renderPlan(w) {
     const plan = w?.plan;
     if (panel.dataset.workflow !== w?.id) panel.open = false;

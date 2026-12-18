@@ -186,6 +186,8 @@ interface SidebarElements {
   'flow-access': HTMLElementTagNameMap['p'];
   'flow-policy-field': HTMLElementTagNameMap['label'];
   'flow-policy': HTMLElementTagNameMap['select'];
+  'flow-work-field': HTMLElementTagNameMap['label'];
+  'flow-work-adaptive': HTMLElementTagNameMap['input'];
   'flow-policy-info': HTMLElementTagNameMap['p'];
   'flow-commit-field': HTMLElementTagNameMap['label'];
   'flow-commit': HTMLElementTagNameMap['input'];

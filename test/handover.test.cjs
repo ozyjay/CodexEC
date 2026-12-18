@@ -2400,3 +2400,16 @@ test('Open plan reconnects a renamed and retitled plan only after confirmation a
   }
   assert.equal(f.calls.length,calls);
 });
+
+test('opted-in continuation uses the checklist and retains the first Work effort as fallback', async t=>{
+  const f = projectFixture(t);
+  f.codex.model.efforts.push('medium','high');
+  const plan = {notes:'',pending:['Edit label','Fix intermittent race','Check spelling in README','Unspecified']};
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
+    ...(f.calls.length === 4 ? {decision:'complete',instructions:''} : {decision:'propose',instructions:'Always use high.'})});
+  await f.application.run({...f.request,effort:'medium',automation:{...f.config,plan,adaptiveWork:true,runUntilComplete:true}});
+  await finish();
+  assert.deepEqual(f.tasks.tasks.map(r=>r.effort),['medium','high','low','medium']);
+  assert.equal(f.workflow.workFallback,undefined);
+  assert.equal(f.workflow.state.stage,'complete');
+});

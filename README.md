@@ -169,7 +169,7 @@ Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milest
 
 Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
 
-To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model and effort. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
+To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model. Effort stays fixed by default. **Adapt later Work effort** lets local rules select Low, Medium or High from the approved checklist for subsequent runs. The original effort is the fallback when the title is unclear or the model lacks the chosen level. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
 
 Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With commits enabled, Conatus waits for a successful commit before starting the next milestone. With **Review each task**, select the checkbox for each task you want committed.
 

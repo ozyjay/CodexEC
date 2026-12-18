@@ -19,4 +19,15 @@ function reviewEffort({adaptive,effort}, model, advice) {
     applied:status === 'recommendation', effort:recommendation ?? effort};
 }
 
-module.exports = {supported, assessmentPrompt, reviewEffort};
+// Deliberately narrow. Only the approved checklist determines later Work effort.
+const risk = /\b(?:auth\w*|permission\w*|access control|security|concurren\w*|race|intermittent|flaky|deadlock|timing|synchroni[sz]\w*|recovery|recover\w*|persist\w*|migration\w*|delet\w*|rollback|commit\w*|credential\w*|encrypt\w*|privacy|payment\w*|protocol|deployment|sandbox|approval\w*|refactor\w*|architectur\w*)\b/i;
+const routine = /\b(?:typos?|spelling|punctuation|wording|copy|labels?|README|docs?|documentation|comments?)\b/i;
+
+function workEffort(title, model, fallback) {
+  const level = risk.test(title) ? 'high' :
+    routine.test(title) && title.length <= 160 ? 'low' :
+    /\b(?:add|implement|build|update|fix|test|verify|extract|introduce|replace)\b/i.test(title) ? 'medium' : fallback;
+  return supported(model,level) ? level : fallback;
+}
+
+module.exports = {supported, assessmentPrompt, reviewEffort, workEffort};

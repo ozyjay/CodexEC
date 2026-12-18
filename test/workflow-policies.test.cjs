@@ -139,3 +139,10 @@ test('routine review bounds checklist context while recovery keeps every title a
   assert.match(recovery,/Later test/);
   assert.ok(prompt.length < recovery.length/2);
 });
+
+test('automatic Work effort never requests unsupported levels',()=>{
+  const {workEffort} = require('../src/workflow/workflow-effort.cjs');
+  assert.equal(workEffort('Fix intermittent failure',{efforts:['low','medium']},'medium'),'medium');
+  assert.equal(workEffort('Add a view',{efforts:['low','medium']},'low'),'medium');
+  assert.equal(workEffort('Fix README typo',{efforts:[]},''),'');
+});
