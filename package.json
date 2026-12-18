@@ -55,6 +55,11 @@
     },
     "commands": [
       {
+        "command": "conatus.planBenchmark",
+        "title": "Export Plan Benchmark",
+        "category": "Conatus"
+      },
+      {
         "command": "conatus.benchmark",
         "title": "Benchmark Effort Check",
         "category": "Conatus"
@@ -106,6 +111,7 @@
     "bundle": "node scripts/bundle-extension.cjs && esbuild media/view.mjs --bundle --format=esm --splitting --minify --chunk-names=[name] --outdir=media/generated",
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
+    "benchmark:goal": "node scripts/goal-benchmark.cjs",
     "benchmark": "node scripts/benchmark.mjs",
     "package": "npm run check && node scripts/package.cjs",
     "package:next": "npm test && npm version patch --no-git-tag-version && npm run package",

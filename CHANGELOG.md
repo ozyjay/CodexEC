@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added account-wide weekly usage changes by plan and milestone in Usage → Workflows.
+- Reduced repeated Guide context in milestone reviews and added shorter workspace excerpts with follow-up reads.
+- Added a completed plan export and a portable benchmark for comparing equivalent standalone Codex goals.
+
 - Clarified how to check Git history when a verified plan finishes with a commit error.
 
 - Fixed Resume repeating newly recorded Work summaries in project plans after an interrupted workspace save.

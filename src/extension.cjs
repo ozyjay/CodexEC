@@ -13,6 +13,7 @@ const { listLocalModels, assessWithOllama } = require('./providers/ollama-assess
 const apple = require('./providers/apple-assessment.cjs');
 const {localChatModel, replyLocal} = require('./providers/ollama-chat.cjs');
 const { ChatSession } = require('./conversations/chat-session.cjs');
+const {planBenchmark} = require('./usage/plan-benchmark.cjs');
 const { Metrics } = require('./usage/metrics.cjs');
 const { ProjectPlans } = require('./workflow/project-plans.cjs');
 const { WorkflowApplication } = require('./workflow/application.cjs');
@@ -152,6 +153,7 @@ function activate(context) {
       const commit = git.exports.getAPI(1).getRepository(vscode.Uri.file(root))?.state.HEAD?.commit;
       return /^[a-f0-9]{40,64}$/.test(commit) ? commit : '';
     });
+  metrics.readRevision = () => plans.revision();
   const application = new WorkflowApplication(tasks,{
     storage:context.workspaceState, plans,
     dirtyWorkspace:() => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
@@ -318,7 +320,13 @@ function activate(context) {
     },
   };
 
-  registerCommands(context, {connection, getChecker:() => localChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory});
+  function benchmarkPlan(file) {
+    const doc = plans.read(require('node:path').basename(file));
+    if (doc.file !== file) throw Error('Choose a saved plan in this workspace.');
+    metrics.prune();
+    return planBenchmark(doc,metrics.rows);
+  }
+  registerCommands(context, {benchmarkPlan,connection, getChecker:() => localChecker, assessment, session, resolver, log, signInCodex, signOut, clearHistory});
   context.subscriptions.push(
     auth.onSignOut(disconnect),
     log,

@@ -52,6 +52,15 @@ Measurements last for the extension host session by default. **Usage settings** 
 
 Live speed uses roughly four characters per token. Accuracy varies with the model, language and code. Input, hidden reasoning and command output are excluded. These estimates stay in the sidebar and are separate from provider usage reports.
 
+### Compare a plan with a standalone Codex goal
+
+1. Use a clean Git checkout and a fresh Work thread. Keep the plan requirements stable. Enable local usage history if the run spans sessions. After Guide verifies the plan, run **Conatus: Export Plan Benchmark** from the Command Palette and select its completed Markdown file.
+2. Save the JSON tab as `plan.json` outside the repository. The separate plain text tab contains the goal, acceptance criteria and decisions. Review this text before sharing it. In a fresh standalone Codex thread on a clean checkout of the same starting commit, set that exact text as the goal. Use the same Work model, tools and environment. Wait for completion.
+3. On the standalone machine, use Node.js and [the portable benchmark script](scripts/goal-benchmark.cjs). Copy just the script if needed. Run `node goal-benchmark.cjs goal /path/to/rollout.jsonl > goal.json` from its directory. Choose the dedicated thread under `~/.codex/sessions`. Transfer only `goal.json` back.
+4. From the Conatus source repository, run `npm run benchmark:goal -- compare /path/to/plan.json /path/to/goal.json`. If the Git revision or a Work count is missing after reload, append the path of the dedicated Conatus Work rollout. The tool checks the turn times, models and existing counts before filling gaps.
+
+The comparison checks the objective digest, starting revision and Work model. It rejects missing measurements or a mixed standalone thread. Negative differences mean Conatus used less. Compare uncached input, cached input, output, active time and elapsed time separately. Active time counts overlapping requests once. Elapsed time includes pauses. The plan side includes Work, automatic Guide reviews and linked ChatGPT checks. Local checks are counted separately. Initial planning, unrelated sessions and account balances are excluded. Run the same acceptance tests on both results before drawing conclusions about efficiency.
+
 ## Preview and diagnostic builds
 
 Use the **preview** for everyday testing. Choose a **diagnostic build** when investigating a specific issue.

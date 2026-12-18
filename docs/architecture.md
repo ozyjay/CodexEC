@@ -4,6 +4,12 @@ Conatus is a desktop VS Code extension with a shared chat view for general conve
 
 Work mode uses a direct JSON-RPC connection from the Node extension host to the local Codex App Server over stdio. Guide uses the Responses API. See the [integration decision and refactor plan](app-server-refactor.md) for the rationale and proposed changes to runtime packaging and Guide access.
 
+## Plan usage and comparisons
+
+ChatGPT-backed milestone runs request `account/rateLimits/read` before dispatch and after Guide finishes. Only the weekly Codex window contributes to the display. Sample failure or timeout leaves the workflow running. Metrics attach the readings to individual requests and record completion after the plan save. The Workflows report uses the first Work reading and last Guide reading in each visible group. Shared allowance deltas cannot isolate concurrent devices.
+
+The benchmark export matches saved Work and Guide timestamps against retained metadata and checks coverage before omitting the record identifiers. The portable script reads one local rollout at a time and differences cumulative counters between turns. The comparison requires matching starting revisions, objective hashes and Work models. It never dispatches a task or executes a plan.
+
 ## Source layout
 
 The extension builds from `src/extension.cjs` and the sidebar from `media/view.mjs`. The sidebar markup, styles and typed element lookup stay at the top of `media/`.

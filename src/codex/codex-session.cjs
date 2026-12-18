@@ -74,7 +74,7 @@ class CodexSession {
   onConnected;
   /** @type {((result:{loginId?:string, success?:boolean, error?:string}) => void) | undefined} */
   loginComplete;
-  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'> | undefined} */
+  /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'|'readRevision'> | undefined} */
   metrics;
   /** @type {Pick<AppServer, 'request'> & Partial<Pick<AppServer, 'close' | 'closed'>> | undefined} */
   server;
@@ -366,7 +366,10 @@ class CodexSession {
         this.finish(active, 'interrupted');
         return;
       }
-      if (active.task?.step) active.allowance = this.allowance();
+      if (active.task?.step) {
+        active.allowance = this.allowance();
+        try { active.revision = this.metrics?.readRevision?.(); } catch { /* Git is optional. */ }
+      }
       active.baseline = this.tokenTotal;
       this.tokenTotal = undefined;
       active.dispatched = true;
@@ -549,7 +552,7 @@ class CodexSession {
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
-      step:active.task?.step, allowance:active.allowance, workflow:active.task?.workflow, correction:active.task?.correction,
+      revision:active.revision, step:active.task?.step, allowance:active.allowance, workflow:active.task?.workflow, correction:active.task?.correction,
       start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,

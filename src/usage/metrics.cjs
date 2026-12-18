@@ -26,6 +26,8 @@ function difference(before, after) {
 class Metrics {
   /** @type {(() => Promise<unknown>) | undefined} */
   readAllowance;
+  /** @type {(() => string) | undefined} */
+  readRevision;
 
   constructor(storage, notify, warn) {
     this.storage = storage;
@@ -115,10 +117,10 @@ class Metrics {
    * @param {{start?:number, checkId?:number|string, model?:string, provider?:string, effort?:string,
    *   recommendation?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
-   *   step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
+   *   revision?:string, step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
    */
   record(kind, {start, checkId, model, provider, effort, recommendation, status, usage = [], origin, turn, task,
-      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance}) {
+      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance, revision}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
@@ -142,6 +144,8 @@ class Metrics {
       }
     }
     if (workflow && count(step) && step > 0 && step <= 30) row.step = step;
+    if (row.step && kind === 'codex' && revision && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision))
+      row.revision = revision;
     this.rows.push(row);
     if (row.step && kind === 'codex' && allowance) void this.sample(row,allowance);
     if (row.step && kind === 'chat' && automatic) void this.sample(row,this.readAllowance?.());
