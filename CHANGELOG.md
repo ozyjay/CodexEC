@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added a fresh Work conversation option that keeps a saved plan, its progress and recent evidence.
+- Added focused Guide reviews for narrow changes and optional Apple or Ollama verification for routine documentation.
+- Added optional adaptive Work effort for later milestones under Run until complete.
+- Added Guide response details and benchmark checks for compaction, approval reviews and plans spanning multiple Work threads.
+
 - Added account-wide weekly usage changes by plan and milestone in Usage → Workflows.
 - Reduced repeated Guide context in milestone reviews and added shorter workspace excerpts with follow-up reads.
 - Added a completed plan export and a portable benchmark for comparing equivalent standalone Codex goals.

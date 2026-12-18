@@ -24,9 +24,25 @@ class WorkflowApplication {
     this.workflow.onContinuation = request => this.continuePlan(request);
   }
 
+  checkpoint(entry) {
+    const workflow = this.workflow;
+    const w = workflow.state;
+    if (!w?.project || w.unavailable || !w.plan?.pending.length || !workflow.matches(w) ||
+        !['paused','approval'].includes(w.stage) || !entry?.proposal || entry.dismissed ||
+        entry !== workflow.lastReview(w) || workflow.followUps(w).length ||
+        this.tasks.handover.link('chat')?.codex !== w.codex) return;
+    const {plan} = w;
+    const finding = item => item && ({title:item.title,evidence:item.evidence.slice(0,600),
+      documentation:item.documentation.slice(0,600)});
+    const text = JSON.stringify({file:w.project.name,goal:w.goal,decisions:plan.notes,
+      completed:plan.completed.length,latest:finding(plan.completed.at(-1)),
+      outstanding:finding(plan.last),current:plan.pending[0]});
+    return {workflow:w.id,task:w.task,hash:w.project.hash,text};
+  }
+
   review(index) {
     const entry = this.tasks.chat.entries[index];
-    this.tasks.review(index,this.workflow.projectFor(entry));
+    this.tasks.review(index,this.workflow.projectFor(entry),this.checkpoint(entry));
   }
 
   async run(message) {
@@ -34,7 +50,16 @@ class WorkflowApplication {
     const {preview,request} = proposal;
     const {automation} = message;
     const source = automation && this.workflow.projectFor(this.tasks.chat.entries[preview.index]);
-    const validate = () => this.workflow.validate(automation,request.share,preview.attachment.destinationId,source);
+    const validate = () => {
+      const {checkpoint,attachment} = preview;
+      if (!checkpoint) return this.workflow.validate(automation,request.share,attachment.destinationId,source);
+      const current = this.checkpoint(this.tasks.chat.entries[preview.index]);
+      if (!automation || source || !current || current.workflow !== checkpoint.workflow ||
+          current.task !== checkpoint.task || current.hash !== checkpoint.hash || current.text !== checkpoint.text ||
+          this.tasks.handover.stores.codex.records.has(attachment.destinationId))
+        throw Error('Review the saved plan again before starting a new conversation.');
+      return this.workflow.validate(automation,request.share,this.workflow.state.codex);
+    };
     let previous = validate();
     let git;
     if (automation?.commitMilestones) {

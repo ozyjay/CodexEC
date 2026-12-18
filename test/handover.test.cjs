@@ -1647,6 +1647,58 @@ function projectFixture(t) {
   return {...f,plans,fs};
 }
 
+test('a restart can carry a reviewed checkpoint into a fresh Work thread with renewed consent',async t => {
+  const f = projectFixture(t);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show saved items.'});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await finish();
+  const old = f.workflow.state;
+  assert.equal(old.stage,'approval');
+  const application = new WorkflowApplication(f.tasks,{storage:f.tasks.storage,plans:f.plans,
+    checker:()=>null,publish:()=>{},warn:assert.fail});
+  const {workflow} = application;
+  workflow.sync();
+  assert.equal(workflow.state.stage,'paused');
+  application.review(3);
+  const {token,options} = f.messages.at(-1);
+  assert.equal(options[0].value,'current');
+  assert.equal(options.find(o=>o.value === 'checkpoint').replace,true);
+  const selection = {token,destination:'checkpoint',indices:[3],format:'original'};
+  assert.throws(()=>f.tasks.prepare(selection),/Confirm/);
+  f.tasks.prepare({...selection,replace:true});
+  const {attachment,id} = f.messages.at(-1);
+  assert.match(attachment.text,/Migration test passed/);
+  assert.match(attachment.text,/SQLite only/);
+  assert.doesNotMatch(attachment.text,/Built the schema|private|Use a ledger/);
+  const request = {id,draft:'Show saved items.',effort:'low'};
+  await assert.rejects(application.run(request),/saved plan/);
+  const automation = {...f.config,version:workflow.version,planTask:old.task,
+    plan:{notes:old.plan.notes,pending:old.plan.pending}};
+  await assert.rejects(application.run({...request,automation:{...automation,planTask:'other'}}),/plan changed/);
+  const saved = workflow.state.project;
+  workflow.state.project = {...saved,hash:'changed'};
+  await assert.rejects(application.run({...request,automation}),/saved plan/);
+  workflow.state.project = saved;
+  assert.equal(f.calls.length,1);
+  assert.ok(f.codex.server);
+  const server = f.codex.server.request;
+  f.codex.server.request = async (method,params) => method === 'thread/start' ?
+    {thread:{id:'fresh'}} : server(method,params);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'complete',review:'Done.',instructions:''});
+  await application.run({...request,automation});
+  await finish();
+  assert.equal(f.calls[1].threadId,'fresh');
+  assert.match(f.calls[1].input[0].text,/Migration test passed/);
+  assert.equal(f.stores.codex.records.get(old.codex).threadId,'thread');
+  assert.notEqual(workflow.state.codex,old.codex);
+  assert.equal(f.service.link('chat').codex,workflow.state.codex);
+  assert.equal(workflow.state.id,old.id);
+  assert.equal(workflow.state.count,2);
+  assert.equal(workflow.state.stage,'complete');
+  assert.equal(workflow.state.plan.completed.length,2);
+  assert.equal(workflow.runUntilComplete,false);
+});
+
 test('Resume after a plan write and interrupted workspace save records Work once', async t => {
   const f = projectFixture(t);
   const plan = trackerPlan();

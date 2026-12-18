@@ -60,6 +60,26 @@ test('portable benchmark compares equivalent work, counts cumulative usage once 
   assert.equal(result.localChecks,1);
 });
 
+test('a plan can span distinct Work rollouts with independent counters and milestone commits',t=>{
+  const {dir,report,file,events,write} = fixture(t);
+  const second = path.join(dir,'fresh.jsonl');
+  const plan = path.join(dir,'plan.json');
+  const first = events.slice(0,7);
+  write(first);
+  const later = first.map(e=>({...e,timestamp:new Date(Date.parse(e.timestamp)+8000).toISOString()}));
+  later[0].payload = {git:{commit_hash:'b'.repeat(40)}};
+  fs.writeFileSync(second,later.map(e=>JSON.stringify(e)).join('\n'));
+  report.turns.push({...report.turns[0],start:base+8000,end:base+11000});
+  fs.writeFileSync(plan,JSON.stringify(report));
+  const run = (...files)=>execFileSync(process.execPath,['scripts/goal-benchmark.cjs','work',plan,...files],
+    {encoding:'utf8',stdio:'pipe'});
+  const result = JSON.parse(run(file,second));
+  assert.equal(result.revision,revision);
+  assert.deepEqual(result.turns.map(r=>r.total),[110,110,110]);
+  assert.throws(()=>run(second,file),/chronological/);
+  assert.throws(()=>run(file,file),/chronological/);
+});
+
 test('comparison rejects unmatched work, incomplete coverage and unfinished goals',async t=>{
   const {report,file,events,write} = fixture(t);
   const goal = await rollout(file);

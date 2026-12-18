@@ -101,31 +101,36 @@ class TaskCoordinator {
     return this.save();
   }
 
-  /** @param {object} [project] */
-  review(index, project) {
+  /** @param {object} [project]
+   * @param {{workflow:string,task:string,hash:string,text:string}} [checkpoint] */
+  review(index, project, checkpoint) {
     const entry = this.chat.entries[index];
     if (!Number.isSafeInteger(index) || !entry?.proposal ||
         entry.status !== 'completed' || this.tasks.some(t => t.chat === this.handover.stores.chat.activeId && t.index === index))
       throw Error('Choose an available Guide reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
     if (this.handover.pending) throw Error('Remove the attached context first.');
-    this.handover.review('chat', 'act', index, undefined, undefined, project);
+    this.handover.review('chat', 'act', index, undefined, undefined, project, checkpoint);
   }
 
   prepare(message) {
     const h = this.handover;
-    const {option, sourceId, items, text, index, inline} = h.selection(message);
+    const selection = h.selection(message);
+    const {option, sourceId, items, text, index, inline} = selection;
+    const checkpoint = option.value === 'checkpoint' ? selection.checkpoint : undefined;
+    if (checkpoint && message.replace !== true) throw Error('Confirm the new conversation first.');
     if (!inline || (option.replace && !message.replace)) throw Error('Review this proposal again.');
     const brief = message.format === 'brief';
     if (brief && (typeof message.brief !== 'string' || !message.brief.trim())) throw Error('Enter a brief.');
     const attachment = {id:randomUUID(), source:'chat', sourceId, destinationId:option.id,
       format:brief ? 'brief' : 'original', text:brief ? message.brief : text,
       indices:items.map(e => e.index), position:items.at(-1).index+1};
+    if (checkpoint) attachment.text += '\n\nSaved plan background (reference only)\n' + checkpoint.text;
     const {model, cwd} = this.codex;
     if (!this.chat.entries[index]?.proposal || this.tasks.some(t => t.chat === sourceId && t.index === index))
       throw Error('This proposal is no longer available.');
     if (!model || !this.codex.canUseWorkspace(cwd)) throw Error('Codex is unavailable.');
-    this.preview = {id:randomUUID(), token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
+    this.preview = {id:randomUUID(), checkpoint, token:message.token, index, revision:h.revision(), attachment, model, cwd, destination:option.label, threadId:h.stores.codex.records.get(option.id)?.threadId, access:this.chat.access};
     h.post({type:'taskPreview', id:this.preview.id, attachment, model, cwd, destination:option.label, threadId:this.preview.threadId,
       token:message.token, selectionId:message.selectionId, draft:this.chat.entries[index].instructions ?? this.chat.entries[index].reply});
   }

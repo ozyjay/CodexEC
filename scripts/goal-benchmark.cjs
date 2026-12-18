@@ -52,6 +52,7 @@ async function rollout(file, work = false) {
   const seen = new Map();
   let turnId, compacted = false;
   const responses = [], guardians = [];
+  let primary = sumUsage([]);
   for await (const line of lines) {
     let event;
     try { event = JSON.parse(line); } catch { throw Error('Invalid rollout JSON.'); }
@@ -81,7 +82,8 @@ async function rollout(file, work = false) {
       seen.set(p.response_id,signature);
       const list = guardian ? guardians : responses;
       list.push(usage);
-      if (!guardian && p.turn_token_usage && !same(sumUsage(responses),usageOf(p.turn_token_usage)))
+      if (!guardian) primary = sumUsage([primary,usage]);
+      if (!guardian && p.turn_token_usage && !same(primary,usageOf(p.turn_token_usage)))
         throw Error('Incomplete response ledger.');
     }
     if (type !== 'event_msg') continue;
@@ -97,6 +99,7 @@ async function rollout(file, work = false) {
       turnId = p.turn_id;
       compacted = false;
       responses.length = guardians.length = 0;
+      primary = sumUsage([]);
     }
     if (p.type === 'token_count' && p.info?.total_token_usage && start !== undefined) {
       const u = p.info.total_token_usage;
@@ -107,7 +110,7 @@ async function rollout(file, work = false) {
       if (!current || !Number.isFinite(start)) throw Error('Missing usage for a Codex turn.');
       const counters = {input:current.input-previous.input,cached:current.cached-previous.cached,
         output:current.output-previous.output,total:current.total-previous.total};
-      const usage = responses.length ? sumUsage(responses) : counters;
+      const usage = responses.length ? primary : counters;
       if (!valid(counters) || !valid(usage) || !usage.total) throw Error('Missing or reset Codex counters.');
       // Compaction can repeat the previous counter. Accept only a difference
       // explained by a recorded response or by mirrored approval usage.
@@ -188,17 +191,34 @@ function compare(plan,goal) {
     scope:'Reported tokens and timing only. Check both outputs against the same acceptance tests before interpreting differences.'};
 }
 
+// Each fresh Work thread has independent counters and can start after a
+// milestone commit. Only the first thread supplies the starting revision.
+async function workRollouts(files) {
+  const turns = [];
+  let revision;
+  for (const file of files) {
+    const part = await rollout(file,true);
+    const start = part.turns[0].start;
+    const previous = turns.at(-1);
+    if (start === undefined || previous && start < previous.end)
+      throw Error('Supply each Work rollout once in chronological order.');
+    revision ??= part.revision;
+    turns.push(...part.turns);
+  }
+  return {revision,turns};
+}
+
 async function main(args) {
   const [action,a,b,c] = args;
   const read = file=>JSON.parse(fs.readFileSync(file,'utf8'));
   if (action === 'audit' && a) return audit(read(a));
-  if (action === 'work' && a && b) return reconcile(read(a),await rollout(b,true));
+  if (action === 'work' && a && b) return reconcile(read(a),await workRollouts(args.slice(2)));
   if (action === 'goal' && a) return rollout(a);
   if (action === 'compare' && a && b) {
     const plan = read(a);
-    return compare(c ? reconcile(plan,await rollout(c,true)) : plan, read(b));
+    return compare(c ? reconcile(plan,await workRollouts(args.slice(3))) : plan, read(b));
   }
-  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl>, goal <rollout.jsonl> or compare <plan.json> <goal.json> [work-rollout.jsonl].');
+  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl> [...], goal <rollout.jsonl> or compare <plan.json> <goal.json> [work-rollout.jsonl ...].');
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{

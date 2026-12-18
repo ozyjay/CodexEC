@@ -213,7 +213,7 @@ class WorkflowCoordinator {
     const prepared = preparePlan(this.plans,config,previous);
     const old = this.state;
     const same = old && old.project?.name === prepared.project?.name && old.chat === chat &&
-      old.codex === codex && old.stage !== 'complete';
+      (old.codex === codex || (old === previous && old.project)) && old.stage !== 'complete';
     return {id:same ? old.id : randomUUID(),prepared,config,git};
   }
 

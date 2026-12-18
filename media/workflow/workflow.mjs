@@ -64,7 +64,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const workAdaptive = el('flow-work-adaptive');
   const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
-  let state, version, editing, imported;
+  let state, version, editing, imported, keepPlan;
   let newRequest = '', newProposal = '';
   let guide, mode;
   function showResult(chat, currentMode) {
@@ -256,6 +256,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   return {
     showResult,
     begin(request, proposal, project) {
+      keepPlan = false;
       imported = project;
       newRequest = request;
       newProposal = proposal;
@@ -266,7 +267,14 @@ export function workflowControls(post, assessment, preferences, update, invalida
     },
     destination(value) {
       if (imported) return;
-      if (value !== 'current' && state?.active && editing) {
+      const previous = keepPlan;
+      keepPlan = value === 'checkpoint';
+      if (keepPlan || previous) {
+        const enabled = el('task-share').checked && !!state?.env.model;
+        toggle.disabled = keepPlan || !enabled;
+        toggle.checked = enabled && (keepPlan || (value === 'current' && state.workflow.stage === 'approval'));
+        setup(keepPlan || value === 'current' ? state.workflow : undefined,newRequest,newProposal);
+      } else if (value !== 'current' && state?.active && editing) {
         toggle.checked = false;
         setup(undefined,newRequest,newProposal);
       } else if (value === 'current' && !editing && state?.active && state.workflow.stage !== 'complete') {
@@ -274,12 +282,13 @@ export function workflowControls(post, assessment, preferences, update, invalida
       }
     },
     share(enabled) {
-      toggle.disabled = !enabled || !state?.env.model;
+      toggle.disabled = keepPlan || !enabled || !state?.env.model;
+      if (keepPlan) toggle.checked = enabled && !!state?.env.model;
       if (!enabled) toggle.checked = false;
       refresh();
     },
     current,
-    valid:() => !toggle.checked || valid(),
+    valid:() => toggle.checked ? valid() : !keepPlan,
     fields:() => toggle.checked ? {automation:config()} : {},
     receive(data) {
       state = data;

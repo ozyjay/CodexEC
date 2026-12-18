@@ -1505,6 +1505,38 @@ test('Resume previews optional direct Work summaries and resets consent on reope
   assert.equal(messages.at(-1).config.followUps,undefined);
 });
 
+test('keeping a saved plan in a new thread requires link approval and result sharing', async t => {
+  const {receive,messages,element,sol,astra} = await openSidebar(t);
+  receive({type:'codexState',model:sol,entries:[],busy:false});
+  receive({type:'chatState',entries:[],busy:false,access:{web:false,files:false}});
+  receive({type:'workflowState',version:1,active:true,env:{model:astra.id},
+    workflow:{id:'w',task:'t',stage:'paused',count:1,goal:'Improve storage',project:{name:'storage.md'},
+      plan:{completed:[{title:'Save'}],pending:['Restore','Export'],notes:'Keep SQLite'}}});
+  receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions:'Restore',
+    source:'chat',dest:'codex',items:[{index:0,text:'User\nContinue plan'}],options:[
+      {label:'Current',value:'current',position:0},{label:'Keep plan',value:'checkpoint',position:0,replace:true}]});
+  assert.equal(element('automate').checked,false);
+  element('destination').value = 'checkpoint';
+  element('destination').dispatchEvent(new window.Event('change'));
+  assert.equal(element('task-run').disabled,true);
+  const replace = element('replace-link').querySelector('input');
+  assert.ok(replace);
+  replace.click();
+  assert.equal(messages.at(-1).destination,'checkpoint');
+  receive({type:'taskPreview',token:'p',selectionId:messages.at(-1).selectionId,id:'p',draft:'Restore',
+    attachment:{id:'a',text:'Saved plan background'},model:sol,cwd:'/repo',destination:'Keep plan'});
+  assert.match(element('project-step').textContent,/storage.md · Restore/);
+  assert.equal(element('flow-policy').value,'review');
+  assert.equal(element('automate').checked,true);
+  assert.equal(element('automate').disabled,true);
+  element('task-share').click();
+  assert.equal(element('task-run').disabled,true);
+  element('task-share').click();
+  element('task-run').click();
+  assert.equal(messages.at(-1).automation.planTask,'t');
+  assert.equal(messages.at(-1).automation.runUntilComplete,undefined);
+});
+
 test('project plans keep the checklist in Markdown and confirm only the next task', async t => {
   const {receive,messages,element,sol,astra,edit} = await openSidebar(t);
   edit('Keep this draft');
