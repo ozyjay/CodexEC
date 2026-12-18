@@ -157,6 +157,30 @@ test('accepting a send restores preferred effort without clearing the next draft
   assert.equal(messages.at(-1).type, 'assessmentCancel');
 });
 
+test('on-demand local rules explain an unrated draft until it changes', async t => {
+  const { messages, receive, element, edit, state } = await openSidebar(t, { localTrigger: 'manual' });
+  receive({ ...state, enabled: false });
+  const chip = element('effort-check');
+  const status = element('effort-check-status');
+  edit('Go ahead');
+  chip.focus();
+  chip.click();
+  await Promise.resolve();
+  assert.equal(messages.at(-1).outcome, 'no-suggestion');
+  assert.equal(status.classList.contains('visually-hidden'), false);
+  assert.match(status.textContent, /Local rules.*current effort/);
+  assert.equal(chip.hidden, true);
+  assert.equal(document.activeElement, element('draft'));
+  assert.equal(element('send').disabled, false);
+  edit('Compare the options.');
+  assert.equal(status.textContent, '');
+  assert.equal(chip.hidden, false);
+  assert.equal(chip.textContent, 'Check draft');
+  chip.click();
+  await Promise.resolve();
+  assert.equal(messages.at(-1).outcome, 'recommendation');
+});
+
 test('oversized ChatGPT checks explain the limit and leave Send available', async t => {
   const { messages, element, edit } = await openSidebar(t);
   const chip = element('effort-check');

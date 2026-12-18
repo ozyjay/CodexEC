@@ -65,6 +65,8 @@ If a missing decision materially changes the work, the disclosure asks one focus
 
 After **Clarify goal**, edit the draft to discard the previous question. In on-demand mode, select **Check draft** again. Failed checks show a reason and offer **Check again** in either timing mode.
 
+When an on-demand local rules check finds no supported suggestion, a visible message replaces the button. Editing the draft brings back **Check draft**. Send remains available with the selected effort.
+
 **Choose Ollama model…** opens a picker for installed local models. Ollama checks use the same draft, history and attachment as ChatGPT checks. They start on demand and remember their timing separately. Switching providers or models clears pending advice. Each new window starts with rules.
 
 On supported Macs, **Use Apple Foundation Models** checks system availability before enabling on-device assessment. It starts on demand and remembers its own timing. The helper uses the same context as other model checks, with local rules as a classification hint.

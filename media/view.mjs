@@ -330,8 +330,9 @@ function renderAdvice() {
   const checking = composer.assessmentState === 'checking';
   const checked = composer.assessmentState === 'noAdvice';
   const failure = checked ? assessmentMessages[checks.error] : '';
+  const unratedLocal = checked && manual && !sessions.assessment.enabled && !checks.error;
   const chipHadFocus = document.activeElement === chip;
-  chip.hidden = (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
+  chip.hidden = unratedLocal || (checked && checks.error === 'too-long') || (!advice && !manual && !failure && !checking);
   chip.disabled = composer.mode === 'chat' && sessions.changingChatModel;
   if (openAdvice && openAdvice !== advice) closeAdvice(false);
   let text = 'Check draft';
@@ -343,6 +344,8 @@ function renderAdvice() {
   } else if (checking) {
     text = 'Checking…';
     announcement = 'Checking draft.';
+  } else if (unratedLocal) {
+    announcement = 'Local rules found no suggestion. Edit the draft or send with the current effort.';
   } else if (checked && (manual || failure)) {
     text = 'Check again';
     announcement = failure || 'No effort suggestion for this draft.';
@@ -360,7 +363,7 @@ function renderAdvice() {
   }
   if (openAdvice) apply.hidden = !openAdvice.effort || openAdvice.effort === composer.effort;
   if (chip.hidden && chipHadFocus) draftField.focus();
-  checkStatus.classList.toggle('visually-hidden', !failure);
+  checkStatus.classList.toggle('visually-hidden', !failure && !unratedLocal);
   const statusText = manual || failure || checking ? announcement : '';
   if (checkStatus.textContent !== statusText) checkStatus.textContent = statusText;
 }
