@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Made workflow status requests read-only. Refreshing the sidebar no longer starts waiting reviews, switches plans or changes automation consent.
+
 - Guide suggests an editable title and goal for new milestone plans with ChatGPT or local Ollama. Plan filenames use the title when available and add a number for duplicates.
 
 - Choosing **Run until complete** now selects local milestone commits by default. Progress summaries render inline Markdown.

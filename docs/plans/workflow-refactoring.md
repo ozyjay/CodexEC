@@ -192,3 +192,33 @@ HEAD at recording · 9ef32bba479372d2e4cddf44015caed35ddc3ecf
 - Documentation · README.md:161–165, docs/architecture.md:150–154 and CHANGELOG.md:13–14 describe plan-mode protection, rejection behaviour and verified commit scope. Documentation is consistent with the implementation. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M4 — Separate synchronisation from execution. Inspect WorkflowCoordinator.sync(), its callers and sidebar message handlers. Introduce read-only workflow snapshots and separate lifecycle reconciliation from execution. Ensure snapshot requests cannot initiate model requests, revoke consent, mutate workflow selection or advance automation. Preserve explicit recovery, pause, resume and existing consent safeguards. Add regression tests for repeated snapshot requests across workflow states. Run npm test, npm run typecheck and git diff --check. Update relevant documentation and changelog. Report results and limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:29:18.861Z
+
+Milestone · **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+
+HEAD at recording · e45939c1a54c520b2993442d8d9139cce11d4eae
+
+> Codex task · completed
+> Recorded changes · 8 files
+> Updated src/workflow/workflow.cjs
+> Updated src/extension.cjs
+> Updated src/messages/conversation-handlers.cjs
+> Updated test/extension-messages.test.cjs
+> Updated test/handover.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 15 succeeded, 1 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Earlier failed checks passed on rerun.
+
+### Guide · correct · 2026-12-18T07:30:17.891Z
+
+- Outstanding · **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+- Evidence · Independent static inspection: src/workflow/workflow.cjs:159–208 separates snapshots, reconciliation and execution. test/handover.test.cjs:1032–1112 covers repeated reads, consent and deferred reviews. test/extension-messages.test.cjs:43–56 covers sidebar synchronisation but not shared-context requests. Work reports npm test, npm run typecheck and git diff --check exited 0 after reruns. Checks were not independently executed.
+- Documentation · README.md:139–141, docs/architecture.md:134–140 and CHANGELOG.md:5 describe read-only synchronisation. The architecture notes' broader handover-state guarantee needs the remaining correction. Confirm documentation against the corrected behaviour. No AGENTS.md or skill changes are required.
+
+Proposed task · M4 correction only — prevent read-only handover actions, including 'shared', from scheduling workflow execution. Inspect src/messages/conversation-handlers.cjs and src/handover/handover.cjs. Preserve notifications for genuine lifecycle changes. Add regression tests proving repeated shared-context requests cannot initiate reviews or model checks, revoke consent, change workflow selection or advance automation. Retain existing snapshot and lifecycle coverage. Check README, architecture notes and changelog for accuracy. Run npm test, npm run typecheck and git diff --check. Report results and limitations. Exclude later milestones and guidance edits.

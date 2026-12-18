@@ -138,7 +138,7 @@ In task review, keep summary sharing on, tick **Automate** and set a goal with a
 
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Review each task** is the default. You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. A restart restores progress paused. Resume only after checking the settings. If the review failed, use **Retry review**.
 
-Watch the automation status in either mode. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
+Watch the automation status in either mode. Refreshing the status only reads progress. It cannot start a review, change automation permissions or advance the plan. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
 
 For workflows without a project file, **Latest Work** in Guide shows the most recent automated task’s status and shared summary. For project plans, **Open plan** shows the accumulated evidence.
 

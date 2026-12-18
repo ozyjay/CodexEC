@@ -28,7 +28,7 @@ function fixture(overrides = {}) {
     assessment: {}, checks: { cancelAssessment }, log: { warn: assert.fail },
     publish: () => post('work state'), publishAssessment: () => post('assessment state'),
     chatStore: {}, codexStore: {}, handover: {}, workflow: {}, tasks: {}, plans: {},
-    syncWorkflow: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
+    workflowChanged: assert.fail, signInCodex: assert.fail, accessKey: assert.fail, openFile: assert.fail,
     vscode: {}, window: {}, apple: {}, isCurrent: () => true, isSigningOut: () => false,
     connectChatGPT: assert.fail, manageUsage: assert.fail, listLocalModels: assert.fail,
     localChatModel: assert.fail, assessWithOllama: assert.fail, metrics: {}, setShowingMetrics: assert.fail,
@@ -39,6 +39,21 @@ function fixture(overrides = {}) {
   });
   return { receive, posted, cancelled, sent, ...deps };
 }
+
+test('sidebar state requests publish snapshots without signalling a workflow change', async () => {
+  const f = fixture({
+    workflow:{snapshot:() => ({type:'workflowState'})},
+    sessions:{chat:{snapshot:() => ({type:'chatState'})},codex:{}},
+    handover:{async handle(message) { assert.equal(message.action,'sync'); }},
+  });
+  for (let i = 0; i < 2; i++) {
+    await f.receive({type:'handover',action:'sync'});
+    f.receive({type:'assessmentSync'});
+    f.receive({type:'codexSync'});
+    f.receive({type:'chatSync'});
+    assert.deepEqual(f.posted.splice(0),['assessment state','work state',{type:'workflowState'},{type:'chatState'}]);
+  }
+});
 
 test('only known messages dispatch and valid Guide and Work requests receive matching decisions', () => {
   const { receive, posted, sent } = fixture();

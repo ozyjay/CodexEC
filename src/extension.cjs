@@ -36,17 +36,14 @@ function activate(context) {
   let currentView;
   /** @type {WorkflowCoordinator | undefined} */
   let workflow;
-  const syncWorkflow = () => queueMicrotask(() => workflow?.sync());
-  const publish = () => {
-    syncWorkflow();
-    return currentView?.webview.postMessage(session.snapshot());
-  };
+  const workflowChanged = () => queueMicrotask(() => workflow?.onChange());
+  const publish = () => currentView?.webview.postMessage(session.snapshot());
   const session = new CodexSession({
     locate: probe => locateCodex(resolver, probe),
     modelPreference: context.globalState.get(codexModelKey, ''),
     canUseWorkspace: cwd => vscode.workspace.isTrusted && localWorkspace() === cwd,
     version: context.extension.packageJSON.version,
-    onChange: publish,
+    onChange() { workflowChanged(); publish(); },
     onSave: record => handover.save('codex', record),
     approve: (...args) => promptRequest(vscode, ...args),
   });
@@ -101,7 +98,6 @@ function activate(context) {
   });
   let localChecker;
   function publishAssessment() {
-    syncWorkflow();
     const state = assessment.snapshot();
     if (local) {
       Object.assign(state, {chatModel:local, ollama:local.tag, modelOptions:[], enabled:false,
@@ -116,7 +112,7 @@ function activate(context) {
     }
     void currentView?.webview.postMessage(state);
   }
-  const assessment = new ChatGptConnection(auth, publishAssessment, {
+  const assessment = new ChatGptConnection(auth, () => { workflowChanged(); publishAssessment(); }, {
     assessmentModelPreference: context.globalState.get(assessmentModelKey, ''),
     chatModelPreference: context.globalState.get(chatModelKey, ''),
     responseLength: context.globalState.get(preferencePrefix + 'responseLength', 'balanced'),
@@ -130,7 +126,7 @@ function activate(context) {
       return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength);
     },
   };
-  const chat = new ChatSession(connection, () => { syncWorkflow(); currentView?.webview.postMessage(chat.snapshot()); },
+  const chat = new ChatSession(connection, () => { workflowChanged(); currentView?.webview.postMessage(chat.snapshot()); },
     (record, continuationRevision) => handover.save('chat', record, continuationRevision),
     (reason, attempt, details) => log.warn('Chat reply failed', { attempt, reason, ...details }),
     (event, details) => log.info(event, details));
@@ -259,7 +255,7 @@ function activate(context) {
     get local() { return local; },
     set local(model) { local = model; },
     get checker() { return localChecker; },
-    set checker(checker) { localChecker = checker; },
+    set checker(checker) { localChecker = checker; workflowChanged(); },
   };
 
   const provider = {
@@ -278,7 +274,7 @@ function activate(context) {
       const { globalState, workspaceState } = context;
       const conversations = createConversationHandlers({
         sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
-        post, publish, syncWorkflow, signInCodex, cancelAssessment, workspaceState, accessKey,
+        post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });
       const providerHandlers = createProviderHandlers({
@@ -302,7 +298,10 @@ function activate(context) {
           showingMetrics = false;
           cancelCurrentCheck = undefined;
           tasks.preview = undefined;
-          if (!chat.active) chat.resetAccess('sidebar disposed');
+          if (!chat.active) {
+            chat.resetAccess('sidebar disposed');
+            workflow?.reconcile();
+          }
           handover.clear();
           handover.post = undefined;
           currentView = undefined;

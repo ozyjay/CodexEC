@@ -52,7 +52,7 @@ function parseReview(entry, plan, recovering = false) {
 class WorkflowCoordinator {
   /** @type {Promise<any>} */ tail = Promise.resolve();
   runUntilComplete = false;
-  version = 0;
+  version = 1;
   check = Number.MAX_SAFE_INTEGER;
   constructor(options) {
     const {storage, tasks, checker, publish, warn, plans} = options;
@@ -64,6 +64,7 @@ class WorkflowCoordinator {
     this.chat = tasks.chat;
     this.work = tasks.codex;
     this.checker = checker;
+    this.signature = JSON.stringify(this.environment());
     this.publish = publish;
     this.warn = warn;
     const {otherPlans = [], ...current} = structuredClone(storage.get(key) ?? {});
@@ -151,7 +152,24 @@ class WorkflowCoordinator {
       web:access.web, files:access.files, skills:!!access.skills, checker:checker?.provider ?? 'rules', checkModel:checker?.model};
   }
 
+  matches(w) {
+    return w.chat === this.h.stores.chat.activeId && w.codex === this.h.stores.codex.activeId;
+  }
+
+  // Reads must not reconcile permissions, select a saved plan or run a review.
+  snapshot(env = this.environment()) {
+    const w = this.state;
+    const active = !!w && this.matches(w);
+    return structuredClone({type:'workflowState', commitMilestones:!!this.git,
+      runUntilComplete:this.runUntilComplete, version:this.version, env,
+      followUps:active ? this.followUps(w).map(summary) : [], workflow:active ? w : undefined, active});
+  }
+
   sync() {
+    this.publish(this.snapshot());
+  }
+
+  reconcile() {
     const env = this.environment();
     const signature = JSON.stringify(env);
     if (signature !== this.signature) {
@@ -159,26 +177,28 @@ class WorkflowCoordinator {
       this.version++;
       if (this.authorised) return this.pause('Provider, effort checker or permissions changed.');
     }
-    const matches = w => w.chat === this.h.stores.chat.activeId && w.codex === this.h.stores.codex.activeId;
-    const index = this.authorised ? -1 : this.otherPlans.findIndex(matches);
+    const index = this.authorised ? -1 : this.otherPlans.findIndex(w => this.matches(w));
     if (index >= 0) {
       if (this.state) this.otherPlans.push(this.state);
       this.state = this.otherPlans.splice(index,1)[0];
     }
     const w = this.state;
-    const active = w && matches(w);
-    if (this.authorised && (!active || (w.link && w.link !== this.h.link('chat')?.id)))
+    if (this.authorised && (!w || !this.matches(w) || (w.link && w.link !== this.h.link('chat')?.id)))
       return this.pause('The linked conversation changed.');
-    const followUps = active ? this.followUps(w).map(summary) : [];
-    const snapshot = {type:'workflowState', commitMilestones:!!this.git, runUntilComplete:this.runUntilComplete, followUps, version:this.version, env, workflow:active ? w : undefined, active:!!active};
+    if (this.authorised && ['checking','reviewing'].includes(w.stage) &&
+        (this.revision !== this.h.revision() || this.work.active))
+      return this.pause('Conversation changed during review.');
+    const snapshot = this.snapshot(env);
     const serial = JSON.stringify(snapshot);
     if (serial !== this.last) {
       this.last = serial;
       this.publish(snapshot);
     }
-    if (this.authorised && ['checking','reviewing'].includes(w.stage) &&
-        (this.revision !== this.h.revision() || this.work.active))
-      return this.pause('Conversation changed during review.');
+  }
+
+  onChange() {
+    this.reconcile();
+    const w = this.state;
     if (this.authorised && w.stage === 'waiting' && !this.work.active && !this.chat.active && !this.h.pending && !this.h.preview) {
       const controller = this.controller = new AbortController();
       void this.review(controller.signal).catch(() => {
@@ -203,7 +223,8 @@ class WorkflowCoordinator {
   set(stage, reason = '') {
     Object.assign(this.state,{stage,reason});
     const write = this.save();
-    this.sync();
+    if (stage === 'waiting') this.onChange();
+    else this.reconcile();
     return write;
   }
 
@@ -221,7 +242,7 @@ class WorkflowCoordinator {
     if (all) this.otherPlans = [];
     this.pause();
     this.state = undefined;
-    this.sync();
+    this.reconcile();
     return this.save();
   }
 
@@ -233,7 +254,7 @@ class WorkflowCoordinator {
 
   validate(config, share, destination = this.h.stores.codex.activeId, source = /** @type {any} */ (undefined)) {
     if (!config) return;
-    this.sync();
+    this.reconcile();
     const w = this.state;
     if (!source && this.otherPlans.some(plan => plan.chat === this.h.stores.chat.activeId && plan.codex === destination))
       throw Error('Open the linked conversation to resume its plan.');
@@ -311,7 +332,7 @@ class WorkflowCoordinator {
       w.count++;
       w.counted = true;
       this.save();
-      this.sync();
+      this.reconcile();
     }
     if (recovered || w.stage !== 'working' || !this.authorised) return;
     if (record.state !== 'completed' || !record.share || !record.summary)
@@ -332,7 +353,9 @@ class WorkflowCoordinator {
   }
 
   handle(message) {
-    this.sync();
+    if (message.action === 'sync') return this.sync();
+    if (!['pause','end','resume'].includes(message.action)) return;
+    this.reconcile();
     const w = this.state;
     if (!w || w.id !== message.id) return;
     if (message.action === 'pause') return this.pause();
@@ -395,7 +418,7 @@ class WorkflowCoordinator {
     const revision = this.h.revision();
     try {
       await Promise.all([this.set('continuing'), this.h.stores.chat.flush()]);
-      this.sync();
+      this.reconcile();
       if (signal.aborted || this.state !== w || !this.runUntilComplete || w.stage !== 'continuing') return;
       if (revision !== this.h.revision()) return this.pause('Conversation changed before the next task.');
       this.tasks.continuePlan(w,review,record);
@@ -429,15 +452,15 @@ class WorkflowCoordinator {
     const revision = this.h.revision();
     this.revision = revision;
     await Promise.all([this.set('checking'), this.h.stores.codex.flush(), this.tasks.save()]);
-    this.sync();
+    this.reconcile();
     if (signal.aborted || this.state !== w) return;
     const check = w.adaptive ? await this.assess(w,entry.draft,record.summary,signal) : {checkId:undefined,recommendation:undefined,question:undefined};
-    this.sync();
+    this.reconcile();
     if (signal.aborted || this.state !== w) return;
     if (check.question) return this.pause(check.question);
     w.review = randomUUID();
     await this.set('reviewing');
-    this.sync();
+    this.reconcile();
     if (signal.aborted || this.state !== w) return;
     if (revision !== this.h.revision() || this.chat.active || this.work.active || this.h.pending || this.h.preview)
       return this.pause('Conversation changed. Review before retrying.');
@@ -460,7 +483,7 @@ class WorkflowCoordinator {
           const git = this.git;
           const reviewedRevision = this.h.revision();
           const guard = () => {
-            this.sync();
+            this.reconcile();
             if (signal.aborted || this.state !== w || this.git !== git || w.stage !== 'committing' ||
                 this.plans.root() !== git.root || this.work.active || this.chat.active || this.h.revision() !== reviewedRevision)
               throw Error('The session changed during commit.');

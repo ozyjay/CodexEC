@@ -1029,8 +1029,51 @@ test('failed and interrupted Work turns remain terminal without linking or start
   }
 });
 
-test('sync starts a waiting review once after Guide becomes idle', async () => {
-  const f = automated();
+test('repeated workflow reads return detached state without reconciling or running automation', async () => {
+  let checks = 0;
+  const f = automated(async () => { checks++; return {}; });
+  const {workflow} = f;
+  await f.run();
+  workflow.pause();
+  await finish();
+  const snapshots = [];
+  workflow.publish = snapshot => snapshots.push(snapshot);
+  const saved = structuredClone(f.values);
+  const version = workflow.version;
+  const controller = workflow.controller = new AbortController();
+  const {MilestoneGit} = require('../src/workflow/milestone-git.cjs');
+  const git = workflow.git = new MilestoneGit('test',assert.fail);
+  workflow.runUntilComplete = true;
+  f.chat.access = {...f.chat.access,web:false};
+  for (const stage of ['working','waiting','checking','reviewing','committing','continuing','approval','paused','complete']) {
+    workflow.authorised = !['paused','complete'].includes(stage);
+    Object.assign(workflow.state,{stage,plan:{pending:['Original'],completed:[],notes:''}});
+    const before = structuredClone(workflow.state);
+    const authorised = workflow.authorised;
+    workflow.sync();
+    workflow.handle({action:'sync'});
+    const [one,two] = snapshots.splice(0);
+    assert.deepEqual(one,two);
+    assert.equal(one.workflow.stage,stage);
+    one.workflow.plan.pending[0] = 'Edited copy';
+    assert.equal(two.workflow.plan.pending[0],'Original');
+    assert.deepEqual(workflow.state,before);
+    assert.equal(workflow.authorised,authorised);
+    assert.equal(workflow.runUntilComplete,true);
+    assert.equal(workflow.git,git);
+    assert.equal(workflow.version,version);
+    assert.equal(controller.signal.aborted,false);
+  }
+  await finish();
+  assert.deepEqual(f.values,saved);
+  assert.equal(checks,0);
+  assert.equal(f.reviews.length,0);
+  assert.equal(f.calls.length,1);
+});
+
+test('snapshot requests leave an idle review waiting until a session change triggers it once', async () => {
+  let checks = 0;
+  const f = automated(async () => { checks++; return {advice:{effort:'low'}}; });
   const review = f.chat.connection.reply;
   /** @type {((reply:string)=>void) | undefined} */
   let release;
@@ -1050,6 +1093,15 @@ test('sync starts a waiting review once after Guide becomes idle', async () => {
   f.workflow.sync();
   f.workflow.sync();
   await finish();
+  assert.equal(checks,0);
+  assert.equal(f.reviews.length,0);
+  assert.equal(f.workflow.state.stage,'waiting');
+  f.workflow.reconcile();
+  assert.equal(f.workflow.state.stage,'waiting');
+  f.workflow.onChange();
+  f.workflow.onChange();
+  await finish();
+  assert.equal(checks,1);
   assert.equal(f.reviews.length,1);
   assert.equal(f.chat.entries.at(-1).reviewTask,f.request.id);
   assert.equal(f.workflow.state.stage,'approval');
@@ -1096,7 +1148,13 @@ test('review falls back to the confirmed effort, stale permission and private ta
   assert.equal(f.reviews[0].effort,'low');
   assert.equal(f.chat.entries.at(-1).fallback,true);
   f.chat.access = {...f.chat.access, web:false};
+  const version = f.workflow.version;
   f.workflow.sync();
+  f.workflow.sync();
+  assert.equal(f.workflow.version,version);
+  assert.equal(f.workflow.state.stage,'approval');
+  assert.ok(f.workflow.authorised);
+  f.workflow.onChange();
   assert.equal(f.workflow.state.stage,'paused');
   assert.throws(() => f.workflow.validate(f.config,true));
 });
@@ -1290,7 +1348,7 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   const first = f.workflow.state;
   chat.activeId = 'second-guide';
   codex.activeId = 'second-work';
-  f.workflow.sync();
+  f.workflow.onChange();
   f.workflow.accepted({chat:chat.activeId,codex:codex.activeId,id:'second-task'},
     {...f.config,plan:{pending:['Add a filter'],notes:''}});
   await f.workflow.tail;
@@ -1301,6 +1359,9 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   chat.activeId = first.chat;
   codex.activeId = first.codex;
   restored.sync();
+  assert.equal(restored.state.plan.pending[0],'Add a filter');
+  assert.equal(restored.otherPlans[0].id,first.id);
+  restored.onChange();
   assert.equal(restored.state.id,first.id);
   assert.equal(restored.state.plan.completed[0].evidence,trackerEvidence.evidence);
   assert.equal(restored.state.stage,'paused');
@@ -1309,7 +1370,7 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   await restored.tail;
   chat.activeId = 'second-guide';
   codex.activeId = 'second-work';
-  restored.sync();
+  restored.onChange();
   assert.equal(restored.state.plan.pending[0],'Add a filter');
   await restored.clear();
   assert.equal(f.tasks.storage.get('guide.workflow'),undefined);
@@ -2117,7 +2178,7 @@ test('Open plan reconnects a renamed and retitled plan only after confirmation a
   const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
     sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
     connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.tasks,
-    assessment:null,post:null,publish:null,syncWorkflow:null,signInCodex:null,cancelAssessment:null,
+    assessment:null,post:null,publish:null,workflowChanged:null,signInCodex:null,cancelAssessment:null,
     workspaceState:f.tasks.storage,accessKey:null,openFile:null,
     vscode:{Uri:{file:x=>x},workspace:{openTextDocument:x=>x},window:{
       showQuickPick:choices=>{assert.deepEqual(choices,['renamed.md']);return choices[0];},

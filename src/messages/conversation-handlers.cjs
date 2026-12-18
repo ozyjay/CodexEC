@@ -5,7 +5,7 @@ const { submit } = require('../conversations/submission.cjs');
 
 function createConversationHandlers({
   sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
-  post, publish, syncWorkflow, signInCodex, cancelAssessment, workspaceState, accessKey,
+  post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
   isCurrent, vscode, openFile,
 }) {
   const { chat, codex: session } = sessions;
@@ -107,7 +107,7 @@ function createConversationHandlers({
         undefined, () => vscode.window.showWarningMessage('Could not save Guide permissions. Check them when reopening this workspace.'));
     },
     chatSync() {
-      if (workflow) { workflow.last = undefined; workflow.sync(); }
+      if (workflow) post(workflow.snapshot());
       if (workspaceState.get('clearedLegacyHistory')) post({ type: 'clearLegacyHistory' });
       post(chat.snapshot());
     },
@@ -121,7 +121,9 @@ function createConversationHandlers({
     },
     task: message => tasks.handle(message),
     handover(message) {
-      if (!connection.local || message.provider !== 'chatgpt') return handover.handle(message, assessment).then(syncWorkflow);
+      if (connection.local && message.provider === 'chatgpt') return;
+      const handled = handover.handle(message, assessment);
+      return message.action === 'sync' ? handled : handled.then(workflowChanged);
     },
     openReference({ index, file, line }) {
       if (chat.workspace?.() && Number.isSafeInteger(index) && typeof file === 'string' &&
