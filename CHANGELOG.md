@@ -4,7 +4,7 @@
 
 - Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Refreshing a result during a later Work turn now preserves both replies across restarts. Recovery never reruns Work or starts a Guide review.
 
-- Restricted optional milestone commits to the current task’s completed Work patches and the updated project plan. Unexpected files, changed patch contents and hooks that alter the proposed tree stop the commit.
+- Restricted optional milestone commits to verified Work patches and the updated project plan. Conatus now checks each file against the starting commit and successive patches, rejecting unrelated same-file edits and incomplete patch evidence before staging.
 
 - Fixed milestone reviews missing `npm run bundle` results and flagging earlier failures after a successful rerun.
 

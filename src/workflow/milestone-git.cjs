@@ -5,9 +5,20 @@ const {mkdtemp,rm,writeFile} = require('node:fs/promises');
 const {tmpdir} = require('node:os');
 const {createHash} = require('node:crypto');
 const path = require('node:path');
+const {previousText} = require('./patch-content.cjs');
 
 const run = promisify(execFile);
 const unexpected = 'Changes outside the verified Work patches and plan. Review the working tree.';
+
+function checkPrevious(actual, expected) {
+  if (expected === null) {
+    if (actual != null) throw Error(unexpected);
+    return;
+  }
+  const [mode,hash] = (actual ?? '').split(' ');
+  if (!['100644','100755'].includes(mode) || hash !== expected.hash || (expected.mode && mode !== expected.mode))
+    throw Error(unexpected);
+}
 
 // One live authorisation covers a single branch and a chain of verified commits.
 class MilestoneGit {
@@ -59,29 +70,69 @@ class MilestoneGit {
   // File names come from structured patch items, never from display lines,
   // command text, Guide output or a list of everything Git happens to see.
   beginTask(id, name) {
-    const files = new Map();
     const seen = new Set();
-    const scope = this.scope = {id,name,files,invalid:false};
+    const scope = this.scope = {id,name,files:new Map(),baseline:new Map(),invalid:false};
     return item => {
       if (this.scope !== scope || item.status !== 'completed' || seen.has(item.id)) return;
       // The terminal turn can repeat a streamed item. Never recapture its
       // contents after subsequent workspace edits.
       seen.add(item.id);
       try {
-        for (const {path:file,kind} of item.changes) {
-          if (!['add','update','delete'].includes(kind.type)) throw Error(unexpected);
-          const source = this.relative(file);
-          if (kind.move_path) {
-            files.set(source,null);
-            const target = this.relative(kind.move_path);
-            files.set(target,this.blob(target));
-          } else files.set(source,kind.type === 'delete' ? null : this.blob(source));
-        }
+        for (const change of item.changes) this.recordChange(scope,change);
       } catch {
         // An unsupported patch must not interrupt Work or widen permission.
         scope.invalid = true;
       }
     };
+  }
+
+  recordChange({files,baseline}, {path:file,kind,diff}) {
+    if (typeof diff !== 'string' || diff.includes('\0') || Buffer.from(diff).toString() !== diff)
+      throw Error(unexpected);
+    const source = this.relative(file);
+    const target = kind.move_path == null ? source : this.relative(kind.move_path);
+    // Check successive changes immediately. Batch the first pre-images into
+    // one read of the authorised HEAD before staging, retaining only hashes.
+    const expect = (name,prior) => {
+      if (files.has(name)) checkPrevious(files.get(name),prior);
+      else baseline.set(name,prior);
+    };
+    if (kind.type === 'delete') {
+      if (target !== source) throw Error(unexpected);
+      expect(source,{hash:this.hash(Buffer.from(diff))});
+      files.set(source,null);
+      return;
+    }
+    const {mode,bytes} = this.readFile(target);
+    if (kind.type === 'add') {
+      if (source !== target || mode !== '100644' || !bytes.equals(Buffer.from(diff))) throw Error(unexpected);
+      expect(source,null);
+    } else if (kind.type === 'update') {
+      if (kind.move_path != null) {
+        const suffix = '\n\nMoved to: ' + kind.move_path;
+        if (target === source || !diff.endsWith(suffix)) throw Error(unexpected);
+        diff = diff.slice(0,-suffix.length);
+        expect(target,null);
+      }
+      const result = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+      const prior = target !== source && !diff ? result : previousText(result,diff);
+      expect(source,{mode,hash:this.hash(Buffer.from(prior))});
+      if (target !== source) files.set(source,null);
+    } else throw Error(unexpected);
+    files.set(target,mode + ' ' + this.hash(bytes));
+  }
+
+  async verifyBaseline(baseline) {
+    if (!baseline.size) return;
+    const tree = await this.git('--literal-pathspecs','ls-tree','-z',this.head,'--',...baseline.keys());
+    const entries = new Map();
+    for (const row of tree.split('\0').filter(Boolean)) {
+      const tab = row.indexOf('\t');
+      const [mode,type,hash] = row.slice(0,tab).split(' ');
+      if (type !== 'blob') throw Error(unexpected);
+      entries.set(row.slice(tab+1),mode + ' ' + hash);
+    }
+    for (const [file,expected] of baseline) checkPrevious(entries.get(file),expected);
   }
 
   relative(file) {
@@ -96,21 +147,29 @@ class MilestoneGit {
     return relative.split(path.sep).join('/');
   }
 
-  blob(file, planHash = '') {
+  readFile(file) {
     const target = path.join(realpathSync(this.root),file);
     const stat = lstatSync(target);
     if (!stat.isFile() || realpathSync(target) !== target) throw Error(unexpected);
-    const bytes = readFileSync(target);
-    if (planHash && createHash('sha256').update(bytes).digest('hex') !== planHash) throw Error(unexpected);
-    const hash = createHash(this.head.length === 64 ? 'sha256' : 'sha1')
+    return {mode:stat.mode & 0o100 ? '100755' : '100644',bytes:readFileSync(target)};
+  }
+
+  hash(bytes) {
+    return createHash(this.head.length === 64 ? 'sha256' : 'sha1')
       .update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
-    return (stat.mode & 0o100 ? '100755' : '100644') + ' ' + hash;
+  }
+
+  blob(file, planHash = '') {
+    const {mode,bytes} = this.readFile(file);
+    if (planHash && createHash('sha256').update(bytes).digest('hex') !== planHash) throw Error(unexpected);
+    return mode + ' ' + this.hash(bytes);
   }
 
   async commit(title, task, project, guard) {
     const scope = this.scope;
     this.scope = undefined;
     if (!scope || scope.invalid || scope.id !== task || scope.name !== project.name) throw Error(unexpected);
+    await this.verifyBaseline(scope.baseline);
     const active = 'docs/plans/' + scope.name;
     const file = project.archived ? 'docs/plans/completed/' + scope.name : active;
     const {status} = await this.inspect();

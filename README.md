@@ -158,9 +158,9 @@ Select **Commit each verified milestone locally, including the plan** in task re
 
 Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use Git with `git hook run` support. Conatus uses your Git identity, signing settings and commit hooks and never pushes.
 
-**Each commit covers only the current task’s completed Work patches and the updated plan.** Conatus records the file contents when Work reports each successful patch. Avoid editing the same files while Work runs. Conatus cannot distinguish edits already mixed into a file when the patch is reported.
+**Each commit covers only the current task’s verified Work patches and the updated plan.** Conatus checks the first patch to each file against the commit at the start of the milestone. Each later patch must follow from the preceding verified contents. An unrelated edit in the same file, even outside the lines Work changed, stops the automatic commit.
 
-An unexpected tracked edit, a new non-ignored file outside the patches, a shell-only change or an edit during Guide review stops the commit. Git filters that change the recorded contents and hooks that change the proposed tree also stop it. Check the saved plan, Git history, working tree and index before continuing. Conatus leaves your edits in place and some files may already be staged. Pause or restart clears commit permission. A Git command already in progress may finish.
+Missing or unsupported patch evidence, an unexpected tracked edit, a new non-ignored file outside the patches, a shell-only change or an edit during Guide review stops the commit. Git filters that change the recorded contents and hooks that change the proposed tree also stop it. Check the saved plan, Git history, working tree and index before continuing. Conatus leaves your edits in place and some files may already be staged. Pause or restart clears commit permission. A Git command already in progress may finish.
 
 Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
 

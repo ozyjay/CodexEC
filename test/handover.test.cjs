@@ -1767,7 +1767,7 @@ for (const when of ['Work','Guide review']) {
       workPatch(f,() => {
         f.fs.writeFileSync(f.root + '/schema.txt','done');
         if (when === 'Work') f.fs.writeFileSync(other,'outside the task');
-        return [{path:'schema.txt',kind:{type:'add'}}];
+        return [{path:'schema.txt',kind:{type:'add'},diff:'done'}];
       });
       f.chat.connection.reply = async () => {
         if (when === 'Guide review') f.fs.writeFileSync(other,'outside the task');
@@ -1793,7 +1793,7 @@ test('changes to an authorised file during Guide review cannot enter the final c
   const file = require('node:path').join(f.root,'schema.txt');
   workPatch(f,() => {
     f.fs.writeFileSync(file,'Work version');
-    return [{path:file,kind:{type:'add'}}];
+    return [{path:file,kind:{type:'add'},diff:'Work version'}];
   });
   f.chat.connection.reply = async () => {
     f.fs.writeFileSync(file,'user version');
@@ -1811,7 +1811,7 @@ test('changes to an authorised file during Guide review cannot enter the final c
 test('repeating a streamed patch in the terminal turn cannot authorise later edits', async t => {
   const f = gitFixture(t);
   const file = f.root + '/schema.txt';
-  const changes = [{path:file,kind:{type:'add'}}];
+  const changes = [{path:file,kind:{type:'add'},diff:'created by Work'}];
   workPatch(f,() => {
     f.codex.notify('turn/started',{threadId:'thread',turn:{id:'turn',status:'inProgress'}});
     f.fs.writeFileSync(file,'created by Work');
@@ -1829,6 +1829,52 @@ test('repeating a streamed patch in the terminal turn cannot authorise later edi
   assert.equal(f.fs.readFileSync(file,'utf8'),'created by Work and edited separately');
 });
 
+for (const timing of ['before the first patch','between distinct patches','missing patch evidence','authorised patches only']) {
+  test('same-file milestone edits · ' + timing, async t => {
+    const authorised = timing === 'authorised patches only';
+    const f = gitFixture(t,authorised ? {pending:['Update schema'],notes:''} : trackerPlan());
+    const file = f.root + '/schema.txt';
+    f.fs.writeFileSync(file,'original\nunchanged\n');
+    f.git('add','--','schema.txt');
+    f.git('commit','-qm','Base schema');
+    const head = f.git('rev-parse','HEAD');
+    const change = (from,to) => ({path:file,kind:{type:'update',move_path:null},
+      diff:'@@ -1,2 +1,2 @@\n-' + from + '\n+' + to + '\n unchanged\n'});
+    const edit = (from,to) => f.fs.writeFileSync(file,f.fs.readFileSync(file,'utf8').replace(from,to));
+    workPatch(f,() => {
+      f.codex.notify('turn/started',{threadId:'thread',turn:{id:'turn',status:'inProgress'}});
+      if (timing === 'before the first patch') f.fs.appendFileSync(file,'user edit\n');
+      edit('original','first');
+      f.codex.notify('item/completed',{threadId:'thread',turnId:'turn',
+        item:{type:'fileChange',id:'first',status:'completed',changes:[change('original','first')]}});
+      if (timing === 'between distinct patches') f.fs.appendFileSync(file,'user edit\n');
+      edit('first','second');
+      if (timing === 'missing patch evidence') return [{path:file,kind:{type:'update'}}];
+      return [change('first','second')];
+    });
+    f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
+      ...(authorised ? {decision:'complete',instructions:''} : {decision:'propose',instructions:'Continue.'})});
+    await f.run();
+    await f.wait();
+    assert.equal(f.calls.length,1);
+    assert.equal(f.workflow.git,undefined);
+    assert.equal(f.workflow.runUntilComplete,false);
+    assert.equal(f.workflow.authorised,false);
+    if (authorised) {
+      assert.equal(f.git('rev-parse','HEAD^'),head);
+      assert.equal(f.git('show','HEAD:schema.txt'),'second\nunchanged');
+      assert.equal(f.git('status','--porcelain'),'');
+    } else {
+      assert.equal(f.workflow.state.stage,'paused');
+      assert.equal(f.git('rev-parse','HEAD'),head);
+      assert.equal(f.git('diff','--cached','--name-only'),'');
+      const extra = timing === 'missing patch evidence' ? '' : 'user edit\n';
+      assert.equal(f.fs.readFileSync(file,'utf8'),'second\nunchanged\n' + extra);
+      assert.match(f.workflow.state.reason,/outside the verified Work patches/);
+    }
+  });
+}
+
 test('verified updates, deletions and moves use literal paths and include the archived plan', async t => {
   const f = gitFixture(t,{pending:['Revise schema'],notes:''});
   for (const name of ['schema.txt','old.txt','remove.txt']) f.fs.writeFileSync(f.root + '/' + name,'old');
@@ -1840,9 +1886,9 @@ test('verified updates, deletions and moves use literal paths and include the ar
     f.fs.renameSync(f.root + '/old.txt',f.root + '/' + moved);
     f.fs.unlinkSync(f.root + '/remove.txt');
     return [
-      {path:'schema.txt',kind:{type:'update'}},
-      {path:'old.txt',kind:{type:'update',move_path:moved}},
-      {path:'remove.txt',kind:{type:'delete'}},
+      {path:'schema.txt',kind:{type:'update'},diff:'@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n'},
+      {path:'old.txt',kind:{type:'update',move_path:moved},diff:'\n\nMoved to: ' + moved},
+      {path:'remove.txt',kind:{type:'delete'},diff:'old'},
     ];
   });
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'complete',review:'Verified.',instructions:''});
@@ -1880,7 +1926,7 @@ test('opt-in Git commits include each verified milestone and its plan before the
   workPatch(f,number => {
     const file = path.join(f.root,number === 1 ? 'schema.txt' : 'list.txt');
     f.fs.writeFileSync(file,'done');
-    return [{path:file,kind:{type:'add'}}];
+    return [{path:file,kind:{type:'add'},diff:'done'}];
   });
   f.chat.connection.reply = async () => {
     const first = f.calls.length === 1;
@@ -1955,7 +2001,7 @@ test('a Git filter cannot substitute different contents for an authorised patch'
   const head = f.git('rev-parse','HEAD');
   workPatch(f,() => {
     f.fs.writeFileSync(f.root + '/schema.txt','work');
-    return [{path:'schema.txt',kind:{type:'add'}}];
+    return [{path:'schema.txt',kind:{type:'add'},diff:'work'}];
   });
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',decision:'propose',instructions:'Continue.'});
   await f.run();

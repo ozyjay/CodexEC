@@ -136,3 +136,32 @@ HEAD at recording · ce3f394937318cc259e617c138bdb83d063ca9bd
 - Documentation · README.md:155–161 and docs/architecture.md:142–146 describe commit safeguards and acknowledge the same-file attribution limitation. CHANGELOG.md:7 describes restricted commits. Update all three after correcting the remaining gap so the documented guarantees match implementation. No AGENTS.md or skill changes are required.
 
 Proposed task · M3 correction only — prevent unrelated same-file edits from entering milestone commits. Verify Work patch contents against an authorised baseline and successive verified patches, or refuse automatic commits when attribution cannot be established. Add regression tests for unrelated edits before the first patch completion and between distinct patches to the same file. Assert no unauthorised commit, preserved user edits and revoked automation permission on rejection. Retain successful authorised commits, plan handling and existing Git safeguards. Update README, architecture notes and changelog. Run npm test, npm run typecheck and git diff --check. Report results and remaining limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T03:34:53.356Z
+
+Milestone · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+
+HEAD at recording · 850ba921c445a2eaa44b96a93df0a13d4eb690aa
+
+> Codex task · completed
+> Recorded changes · 7 files
+> Updated test/handover.test.cjs
+> Added src/workflow/patch-content.cjs
+> Updated src/workflow/milestone-git.cjs
+> Added test/patch-content.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 12 succeeded, 1 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · correct · 2026-12-18T03:35:48.475Z
+
+- Outstanding · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+- Evidence · Independent static inspection confirms reverse patch verification and successive baseline checks in src/workflow/patch-content.cjs:1–42 and milestone-git.cjs:73–135. test/handover.test.cjs:1834–1880 covers both requested same-file scenarios, preserved edits, revoked permission and authorised commits. No plan-mode regression test was found. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. The earlier failed command is unidentified.
+- Documentation · README.md:159–161, docs/architecture.md:142–150 and CHANGELOG.md:7 describe the corrected patch verification. Clarify plan file-mode protection following the remaining correction. No AGENTS.md or skill changes are required.
+
+Proposed task · M3 correction only — prevent unrelated executable-bit changes to project plans from entering automatic commits. Validate plan modes against the authorised baseline, including new and archived plans. Add regression tests with Git file-mode tracking enabled, asserting rejection without committing, preservation of user changes and revoked automation permission. Retain existing patch verification and successful commit coverage. Update README, architecture notes and changelog. Run npm test, npm run typecheck and git diff --check. Report results and limitations. Exclude later milestones and guidance edits.
