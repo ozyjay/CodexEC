@@ -57,7 +57,9 @@ class WorkflowApplication {
     if (workflow.workFallback !== undefined) {
       proposal.request.effort = workEffort(w.plan.pending[0],proposal.preview.model,workflow.workFallback);
     }
-    const automation = {...(workflow.workFallback !== undefined && {adaptiveWork:true}),goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
+    const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
+      ...(workflow.localReview && {localReview:true}),
+      ...(workflow.workFallback !== undefined && {adaptiveWork:true}),
       planTask:w.task,version:workflow.version,runUntilComplete:true,commitMilestones:workflow.git ? true : undefined};
     workflow.validate(automation,true,w.codex);
     this.dispatch(proposal,automation,w,workflow.git);

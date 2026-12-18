@@ -31,6 +31,8 @@ Conatus runs in desktop VS Code. It has no publisher-operated backend or analyti
 
 For milestone workflows with a ChatGPT Codex account, Conatus requests account limits before Work and after Guide review. Metrics keep only the weekly percentage used, reset time, milestone number, starting Git revision when available and completion flag alongside the usual records. Other devices can affect the percentage. Credit balances and account details are excluded.
 
+With **Verify routine docs locally**, the selected Apple or Ollama model receives the goal, current criterion, task instructions, decisions, result summary and one permitted documentation file of up to 5,000 characters. The verified passage and reason enter Guide history and the plan. They can appear in later Guide requests. If local verification cannot confirm the change, the configured Guide reviews it under its usual permissions.
+
 **Export Plan Benchmark** opens the selected plan’s requirements and a separate JSON report locally. The report contains a requirements digest, Git revision, run metadata, counts and timings. The standalone goal benchmark reads only the rollout files you select. It excludes prompts, retrieved content, account information, tool output and file paths from the JSON export. Review any files before sharing them.
 
 Metrics stay in memory by default. Enabling workspace retention includes the current session. Up to 2,000 records are kept for 30 days, with expiry checked at activation, hourly while running and when accessing metrics. Disabling retention removes saved measurements. **Clear metrics** clears both current and saved records. Clearing workspace history also clears metrics.

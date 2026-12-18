@@ -60,6 +60,7 @@ function nextAction(w, task, review) {
 export function workflowControls(post, assessment, preferences, update, invalidateTask) {
   const fields = el('flow-fields'), goal = el('flow-goal'), adaptive = el('flow-adaptive');
   const effort = el('flow-effort'), toggle = el('automate'), dialog = el('flow-dialog');
+  const localReview = el('flow-local');
   const workAdaptive = el('flow-work-adaptive');
   const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
@@ -105,6 +106,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const action = (action, config) => post({type:'workflow',action,id:state.workflow.id,config});
   const config = () => ({version, goal:editing?.project ? editing.goal : goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
     ...(!editing?.project && title.value.trim() && {planTitle:title.value.trim()}),
+    ...(localReview.checked && {localReview:true}),
     ...(commit.checked && {commitMilestones:true}),
     ...(policy.value === 'complete' && {runUntilComplete:true}),
     ...(policy.value === 'complete' && workAdaptive.checked && {adaptiveWork:true}),
@@ -140,6 +142,11 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('plan-warning').textContent = planError();
     el('plan-count').textContent = remaining().length ? '· ' + remaining().length + ' remaining' : '· Optional';
     const env = state?.env;
+    const canVerify = !dialog.open && toggle.checked && remaining().length > 1 &&
+      env?.files && ['apple','ollama'].includes(env.checker);
+    el('flow-local-field').hidden = !canVerify;
+    if (!canVerify) localReview.checked = false;
+    el('flow-verifier').textContent = canVerify ? env.checkModel : '';
     if (env) {
       el('flow-access').textContent = [env.local ? 'Ollama' : 'ChatGPT · Uses your plan',env.model,
         env.web && 'Web search',env.files && 'Workspace reads',env.skills && 'Repository skills'].filter(Boolean).join(' · ');
@@ -153,7 +160,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
 
   function setup(w, initial, proposal = '') {
     policy.value = 'review';
-    commit.checked = false;
+    commit.checked = localReview.checked = false;
     editing = w;
     el('goal-field').hidden = el('plan-editor').hidden = !!w?.project;
     el('project-step').hidden = !w?.project;

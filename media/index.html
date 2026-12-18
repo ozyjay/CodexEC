@@ -110,6 +110,7 @@
       <p>Enter up to 30 outcomes in order. Work and task checks use the first outstanding milestone with your instructions. Guide checks the evidence before advancing. Completed steps keep their evidence in docs/plans.</p>
       <p>Work can read the file. Guide receives the plan and recent activity. Automatic review checks use the goal, milestone, instructions, result and recent conversation excerpts.</p>
       <p>Adaptive Work uses local rules for later milestones. Simple wording changes can use Low, bounded implementation Medium and high-risk changes High. The first effort is the fallback for unclear or unsupported choices. Your composer stays unchanged.</p>
+      <p>Enable workspace files and choose Apple or Ollama in Effort Check to offer local verification. Only a short, single documentation file with successful checks qualifies. Uncertain results go to Guide with its usual permissions. Corrections, recovery and final sign-off use full review.</p>
       <h3>Approvals and commits</h3>
       <p>Review each task asks before every run. Run until complete continues in the same thread after each verified milestone. Corrections require review. Pause or reload clears automatic approvals.</p>
       <p>Start with a clean Git repository for local commits. Only verified Work patches and the plan are eligible. Other edits stop the commit. Conatus never pushes.</p>
@@ -419,6 +420,7 @@
           <p id="plan-warning" role="alert"></p>
         </details>
         <p id="project-notice" hidden>Saved in docs/plans. Guide receives the plan and recent activity.</p>
+        <label id="flow-local-field" hidden><input type="checkbox" id="flow-local"> Verify routine docs locally with <span id="flow-verifier"></span>. Guide handles uncertain results.</label>
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>

@@ -151,6 +151,10 @@ Work uses Codex’s project guidance and checks whether the change affects user 
 
 In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
 
+**Guide review depth** depends on the evidence. A single routine documentation or test update with successful observed checks can receive a focused review. Risky changes, corrections, incomplete evidence, recovery and final sign-off receive full review. Inspect the route under **Usage → Requests**.
+
+For optional local verification, enable workspace files and select Apple Foundation Models or a local Ollama checker under Effort Check. In task review, tick **Verify routine docs locally**. The checker must cite an exact passage in the changed document. Uncertain, invalid or unavailable results go to Guide with its usual permissions. Only the approved checklist supplies the next step. This choice expires when automation stops.
+
 For milestone reviews, Guide uses the goal, task instructions, shared evidence, decisions, recent plan activity and current and next steps. It can read targeted excerpts under your existing permissions. Resume includes the full checklist. Put lasting constraints in **Decisions and dependencies** because these reviews omit the earlier conversation.
 
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Review each task** is the default. You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. After a restart, Conatus reloads saved project checklists and keeps unfinished workflows paused. Resume only after checking the settings. If the review failed, use **Retry review**.

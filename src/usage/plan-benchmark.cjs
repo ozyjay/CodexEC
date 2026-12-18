@@ -26,13 +26,14 @@ function planBenchmark(doc, rows) {
   if (linked.length !== matched.length) throw Error('The retained workflow includes runs outside the plan. Use a dedicated workflow.');
   const checks = rows.filter(r => r.kind === 'check' && flows.has(r.workflow));
   const remote = checks.filter(r => r.provider === 'chatgpt');
-  const turns = [...matched,...remote].map(({kind,start,end,model,effort,total,input,cached,output,reasoning,status}) =>
+  const localReviews = matched.filter(r=>r.localReview).length;
+  const turns = [...matched.filter(r=>!r.localReview),...remote].map(({kind,start,end,model,effort,total,input,cached,output,reasoning,status}) =>
     ({kind,start,end,model,effort,total,input,cached,output,reasoning,status}));
   const brief = objective(doc).trim().replace(/\r\n/g,'\n');
   return {brief,report:{kind:'conatus',revision:matched[0].revision,
     objectiveHash:createHash('sha256').update(brief).digest('hex'),
     milestones:doc.plan.completed.length, corrections:events.filter(e=>e[1]==='Guide · correct').length,
-    localChecks:checks.length-remote.length,turns}};
+    localReviews, localChecks:checks.length-remote.length,turns}};
 }
 
 module.exports = {planBenchmark};

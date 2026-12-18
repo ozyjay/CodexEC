@@ -30,4 +30,24 @@ function workEffort(title, model, fallback) {
   return supported(model,level) ? level : fallback;
 }
 
-module.exports = {supported, assessmentPrompt, reviewEffort, workEffort};
+// An uncertain result, a correction, recovery or final sign-off always needs
+// the full review. Shell-only edits do not establish a bounded change set.
+function reviewScope(w, entry, verification, recovery) {
+  const plan = w.plan;
+  if (!plan || recovery || plan.last || plan.pending.length < 2 || entry.status !== 'completed' ||
+      verification.outcome !== 'observed' || verification.otherFailure || verification.counts.failures ||
+      verification.unconfirmed || verification.checks.some(c=>c.outcome !== 'observed')) return;
+  if (entry.activities?.some(a=>a.kind === 'tool' || a.kind === 'command' &&
+      /(?:[;|>&]|\b(?:rm|mv|cp|tee|touch|chmod|patch|apply_patch|sed -i)\b)/.test(a.lines?.[0] ?? ''))) return;
+  const files = (entry.activities ?? []).filter(a=>a.kind === 'files');
+  if (files.length !== 1 || files[0].status !== 'completed' || files[0].lines?.length !== 1 ||
+      !['Added','Updated'].includes(files[0].operations?.[0])) return;
+  const file = files[0].lines[0];
+  if (risk.test([plan.pending[0],entry.draft,file].join(' ')) || /(?:^|\/)(?:AGENTS|SKILL)\.md$/i.test(file)) return;
+  if (routine.test(plan.pending[0]) && /^(?:README|CHANGELOG|docs\/[\w/-]+)\.md$/i.test(file) &&
+      !/^docs\/plans\//i.test(file)) return {file,local:true};
+  if (/(?:^|\/)(?:tests?|spec)\//.test(file) && verification.checks.some(c=>/test/.test(c.command)))
+    return {file,local:false};
+}
+
+module.exports = {reviewScope,supported, assessmentPrompt, reviewEffort, workEffort};

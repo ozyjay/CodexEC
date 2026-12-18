@@ -180,6 +180,9 @@ interface SidebarElements {
   'plan-notes': HTMLElementTagNameMap['textarea'];
   'plan-warning': HTMLElementTagNameMap['p'];
   'project-notice': HTMLElementTagNameMap['p'];
+  'flow-local-field': HTMLElementTagNameMap['label'];
+  'flow-local': HTMLElementTagNameMap['input'];
+  'flow-verifier': HTMLElementTagNameMap['span'];
   'flow-adaptive': HTMLElementTagNameMap['input'];
   'flow-effort-label': HTMLElementTagNameMap['span'];
   'flow-effort': HTMLElementTagNameMap['select'];

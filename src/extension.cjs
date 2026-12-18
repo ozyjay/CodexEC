@@ -9,7 +9,7 @@ const { promptRequest } = require('./codex/requests.cjs');
 const { CodexSession } = require('./codex/codex-session.cjs');
 const { ChatGptAuth } = require('./providers/chatgpt-auth.cjs');
 const { ChatGptConnection } = require('./providers/chatgpt-assessment.cjs');
-const { listLocalModels, assessWithOllama } = require('./providers/ollama-assessment.cjs');
+const { listLocalModels, assessWithOllama, briefWithOllama } = require('./providers/ollama-assessment.cjs');
 const apple = require('./providers/apple-assessment.cjs');
 const {localChatModel, replyLocal} = require('./providers/ollama-chat.cjs');
 const { ChatSession } = require('./conversations/chat-session.cjs');
@@ -157,8 +157,13 @@ function activate(context) {
   const application = new WorkflowApplication(tasks,{
     storage:context.workspaceState, plans,
     dirtyWorkspace:() => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
-    checker:() => localChecker ?? (!local && assessment.assessmentEnabled ?
-      {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined),
+    checker:() => {
+      const selected = localChecker;
+      if (selected) return {...selected,verify:selected.provider === 'apple' ? apple.brief :
+        (prompt,text,signal)=>briefWithOllama(selected.model,prompt,text,'',signal)};
+      return !local && assessment.assessmentEnabled ?
+        {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined;
+    },
     publish:data => currentView?.webview.postMessage(data),
     warn:message => void vscode.window.showWarningMessage(message),
   });

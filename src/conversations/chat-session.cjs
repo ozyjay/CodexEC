@@ -196,7 +196,7 @@ class ChatSession {
     const attempt = this.attempt;
     const started = Date.now();
     const usage = [];
-    let toolCalls = 0;
+    let toolCalls = 0, localReview = false;
     try {
       const access = this.access;
       const root = this.workspace?.();
@@ -215,7 +215,15 @@ class ChatSession {
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
         tools:research ? ['local_time', ...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
-      const reply = await this.connection.reply(model, history, entry.effort, signal, delta => {
+      let verified;
+      if (options.localReview && research) {
+        try { verified = await options.localReview(research,signal); }
+        catch { /* Unavailable or invalid local evidence requires independent Guide review. */ }
+        signal.throwIfAborted();
+        research.check(signal);
+        localReview = !!verified;
+      }
+      const reply = verified || await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
         this.#scheduleStreamUpdate();
@@ -246,7 +254,9 @@ class ChatSession {
       }
     } finally {
       this.#cancelStreamUpdate();
-      this.metrics?.record('chat', {...options, start:started, model:model.id, effort:entry.effort,
+      this.metrics?.record('chat', {...options, start:started,
+        model:localReview ? options.localModel : model.id, effort:localReview ? undefined : entry.effort,
+        provider:localReview ? options.localProvider : undefined, localReview,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
       this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});

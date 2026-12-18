@@ -10,6 +10,7 @@ class WorkflowCoordinator {
   /** @type {((request:{id:string, reviewId:string, taskId:string}) => void) | undefined} */
   onContinuation;
   runUntilComplete = false;
+  localReview = false;
   /** @type {string|undefined} */
   workFallback;
   version = 1;
@@ -168,6 +169,7 @@ class WorkflowCoordinator {
     this.git = undefined;
     this.runUntilComplete = false;
     this.workFallback = undefined;
+    this.localReview = false;
     this.controller?.abort();
     if (stopReview) this.chat.stop();
     if (transition) this.set(transition.stage,transition.reason);
@@ -199,6 +201,9 @@ class WorkflowCoordinator {
     const previous = source || (same ? w : undefined);
     if (previous?.unavailable) throw Error('Reopen the project plan first.');
     if (previous?.project) this.plans.check(previous.project);
+    if (config.localReview !== undefined && (config.localReview !== true || !config.plan ||
+        !this.chat.access.files || !['apple','ollama'].includes(this.reviewer.settings().checker)))
+      throw Error('Local verification requires a local checker, workspace reads and a plan.');
     validateAutomation(config,previous,{share,version:this.version,model:this.chat.connection.chatModel,hasPlans:!!this.plans});
     return previous;
   }
@@ -232,6 +237,7 @@ class WorkflowCoordinator {
       ...prepared};
     this.git = git;
     this.runUntilComplete = config.runUntilComplete === true;
+    this.localReview = config.localReview === true;
     if (!config.adaptiveWork) this.workFallback = undefined;
     else if (old?.stage !== 'continuing') this.workFallback = record.effort;
     this.authorised = true;
@@ -359,7 +365,7 @@ class WorkflowCoordinator {
     if (!this.current(w,signal)) return;
     if (revision !== this.h.revision() || this.chat.active || this.work.active || this.h.pending || this.h.preview)
       return this.pause('Conversation changed. Review before retrying.');
-    const context = {entry,summary:record.summary,activity,recovery,check};
+    const context = {entry,summary:record.summary,activity,recovery,check,localReview:this.localReview};
     if (!this.reviewer.start(w,context,review => this.reviewed(w,review,record,signal)))
       this.pause('Guide is unavailable.');
   }
@@ -395,6 +401,7 @@ class WorkflowCoordinator {
     if (outcome.stage === 'continuing') return void this.advance(w,review,record,signal);
     this.runUntilComplete = false;
     this.workFallback = undefined;
+    this.localReview = false;
     this.git = undefined;
     if (outcome.stage === 'complete') this.authorised = false;
     this.set(outcome.stage,outcome.reason);

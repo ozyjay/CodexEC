@@ -64,6 +64,17 @@ class Research {
     return target;
   }
 
+  async reviewFile(file, signal) {
+    if (!this.access.files || !this.plannedReview) return;
+    this.check(signal);
+    const lines = await this.text(file,signal);
+    this.check(signal);
+    const text = lines.join('\n');
+    if (text.length > 5000) return;
+    this.report({file,line:1,end:lines.length});
+    return text;
+  }
+
   async text(relative, signal) {
     const skill = this.access.skills && typeof relative === 'string' &&
       /^\.agents\/skills\/[^/.][^/]*\/SKILL\.md$/.test(relative);

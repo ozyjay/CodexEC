@@ -1194,7 +1194,7 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   receive({type:'chatState',entries:[],busy:false,root:'/repo',workspaceAvailable:true,access:{web:true,files:true}});
   element('access-skills').click();
   assert.deepEqual(messages.at(-1),{type:'chatAccess',web:true,root:'/repo',skills:true});
-  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'rules',files:true,skills:true}});
+  receive({type:'workflowState',version:2,env:{model:astra.id,checker:'apple',checkModel:'Apple',files:true,skills:true}});
   const steps = '- [ ] Extract selection and run tests\n- [ ] Check README';
   const instructions = 'Plan title: Selection refactoring\nGoal: Isolate selection logic.\n\n' + steps;
   receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions,
@@ -1205,6 +1205,10 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('automate').click();
   assert.equal(element('plan-editor').open,true);
   assert.equal(element('plan-pending').value,steps);
+  assert.equal(element('flow-local-field').hidden,false);
+  assert.equal(element('flow-local').checked,false);
+  assert.equal(element('flow-verifier').textContent,'Apple');
+  element('flow-local').click();
   assert.equal(element('plan-title').value,'Selection refactoring');
   assert.equal(element('flow-goal').value,'Isolate selection logic.');
   element('flow-goal').value='Isolate and test selection logic.';
@@ -1240,10 +1244,13 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.ok(element('task-run').disabled);
   element('plan-pending').value=steps;
   element('plan-pending').dispatchEvent(new window.Event('input'));
+  assert.equal(element('flow-local').checked,false);
+  element('flow-local').click();
   assert.ok(!element('task-run').disabled);
   element('task-run').click();
   assert.equal(messages.at(-1).automation.runUntilComplete,true);
   assert.equal(messages.at(-1).automation.adaptiveWork,true);
+  assert.equal(messages.at(-1).automation.localReview,true);
   assert.equal(messages.at(-1).automation.commitMilestones,true);
   assert.equal(messages.at(-1).automation.goal,'Isolate and test selection logic.');
   assert.equal(messages.at(-1).automation.planTitle,'Selection cleanup');

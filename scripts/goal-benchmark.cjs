@@ -184,7 +184,7 @@ function compare(plan,goal) {
   const approvalUsage = rows => sumUsage(rows.filter(t=>t.kind==='guardian'));
   return {conatus,standalone,conatusMinusStandalone:delta,work,guide,primary,
     approvals:{conatus:approvalUsage(plan.turns),standalone:approvalUsage(goal.turns)},
-    milestones:plan.milestones,corrections:plan.corrections,localChecks:plan.localChecks,
+    milestones:plan.milestones,corrections:plan.corrections,localChecks:plan.localChecks,localReviews:plan.localReviews,
     scope:'Reported tokens and timing only. Check both outputs against the same acceptance tests before interpreting differences.'};
 }
 
