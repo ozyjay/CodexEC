@@ -652,6 +652,91 @@ function automated(check = async () => ({advice:{effort:'high'}})) {
   return {...f, workflow, reviews, config, run:() => f.tasks.run({...f.request,automation:config})};
 }
 
+test('the completed task, Work exchange and link are saved when Guide starts reviewing', async () => {
+  const f = automated();
+  const snapshots = [];
+  f.chat.connection.reply = async () => {
+    snapshots.push(structuredClone(f.values));
+    return JSON.stringify({decision:'complete',review:'Verified.',instructions:''});
+  };
+  await f.run();
+  await finish();
+
+  assert.equal(snapshots.length,1);
+  const [saved] = snapshots;
+  const [task] = saved.get('codex.taskJournal');
+  const [work] = saved.get('conversations.codex').records;
+  const [link] = saved.get('conversationLinks');
+  const workflow = saved.get('guide.workflow');
+  assert.equal(task.id,f.request.id);
+  assert.equal(task.state,'completed');
+  assert.equal(task.turnId,'turn');
+  assert.equal(task.summary,f.tasks.visible()[0].summary);
+  assert.equal(work.id,task.codex);
+  assert.equal(work.threadId,task.threadId);
+  assert.equal(work.entries.length,1);
+  assert.equal(work.entries[0].taskId,task.id);
+  assert.equal(work.entries[0].status,'completed');
+  assert.equal(work.entries[0].reply,'Built the schema');
+  assert.equal(link.chat,task.chat);
+  assert.equal(link.codex,task.codex);
+  assert.equal(link.chatPosition,task.index+1);
+  assert.equal(workflow.link,link.id);
+  assert.equal(workflow.task,task.id);
+  assert.equal(workflow.count,1);
+  assert.equal(workflow.stage,'reviewing');
+});
+
+test('failed and interrupted Work turns remain terminal without linking or starting Guide', async () => {
+  for (const status of ['failed','interrupted']) {
+    const f = automated();
+    const methods = [];
+    assert.ok(f.codex.server);
+    f.codex.server.request = async method => {
+      methods.push(method);
+      if (method === 'thread/start') return {thread:{id:'thread'}};
+      return {turn:{id:'turn',status,items:[]}};
+    };
+    await f.run();
+    await finish();
+    await f.tasks.handle({action:'refresh',id:f.request.id});
+    assert.deepEqual(methods,['thread/start','turn/start']);
+    assert.equal(f.values.get('codex.taskJournal')[0].state,status);
+    assert.equal(f.stores.codex.current().entries[0].status,status);
+    assert.equal(f.service.link('chat'),undefined);
+    assert.equal(f.workflow.state.count,0);
+    assert.equal(f.workflow.state.stage,'paused');
+    assert.equal(f.reviews.length,0);
+  }
+});
+
+test('sync starts a waiting review once after Guide becomes idle', async () => {
+  const f = automated();
+  const review = f.chat.connection.reply;
+  /** @type {((reply:string)=>void) | undefined} */
+  let release;
+  f.chat.connection.reply = () => new Promise(resolve => { release = resolve; });
+  await f.run();
+  assert.ok(f.chat.send('What is a ledger?', 'low'));
+  await finish();
+  f.workflow.sync();
+  assert.equal(f.workflow.state.stage,'waiting');
+  assert.ok(!f.chat.entries.some(entry => entry.reviewTask === f.request.id));
+
+  assert.ok(release);
+  f.chat.connection.reply = review;
+  release('A record of transactions.');
+  await finish();
+  assert.equal(f.reviews.length,0);
+  f.workflow.sync();
+  f.workflow.sync();
+  await finish();
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.chat.entries.at(-1).reviewTask,f.request.id);
+  assert.equal(f.workflow.state.stage,'approval');
+  assert.equal(f.calls.length,1);
+});
+
 test('automated Guide review assesses the result once and waits for the next approved Work task',async () => {
   const f = automated();
   assert.equal(f.tasks.preview?.attachment.text,'User\nChoose storage');
@@ -1034,6 +1119,46 @@ function projectFixture(t) {
   return {...f,plans,fs};
 }
 
+test('concurrent refreshes recover a unique Work result once and leave automation paused', async t => {
+  const f = projectFixture(t);
+  const methods = [];
+  const items = [{id:'u',type:'userMessage',clientId:f.request.id},
+    {id:'a',type:'agentMessage',text:'Tests passed.'}];
+  const turns = ['first','second'].map(id => ({id,status:'completed',items}));
+  assert.ok(f.codex.server);
+  f.codex.server.request = async method => {
+    methods.push(method);
+    if (method === 'thread/start') return {thread:{id:'thread'}};
+    if (method === 'thread/read') return {thread:{id:'thread',turns}};
+    throw Error('Lost connection');
+  };
+  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  await finish();
+  const refresh = () => f.tasks.handle({action:'refresh',id:f.request.id});
+  await refresh();
+  assert.equal(f.tasks.visible()[0].state,'unknown');
+  assert.equal(f.service.link('chat'),undefined);
+  assert.equal(f.workflow.state.count,0);
+
+  turns.pop();
+  await Promise.all([refresh(),refresh()]);
+  await refresh();
+  await finish();
+  assert.deepEqual(methods,['thread/start','turn/start','thread/read','thread/read']);
+  const [task] = f.values.get('codex.taskJournal');
+  assert.equal(task.state,'completed');
+  assert.equal(task.turnId,'first');
+  assert.equal(f.stores.codex.current().entries[0].reply,'Tests passed.');
+  assert.equal(f.service.link('chat').codex,task.codex);
+  const saved = f.values.get('guide.workflow');
+  assert.equal(saved.count,1);
+  assert.equal(saved.stage,'paused');
+  const doc = f.plans.read(saved.project.name);
+  assert.equal(doc.activity.match(/^### Work ·/gm)?.length,1);
+  assert.deepEqual(doc.plan.pending,trackerPlan().pending);
+  assert.equal(f.reviews.length,0);
+});
+
 test('project plan survives history clearing and continues via a new, explicitly approved proposal', async t => {
   const f = projectFixture(t);
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
@@ -1245,7 +1370,7 @@ test('a failed bundle still pauses automation despite other successes or compoun
   assert.doesNotMatch(f.tasks.tasks.at(-1).summary,/bundle · exit 0|true/);
 });
 
-function gitFixture(t) {
+function gitFixture(t, plan = trackerPlan()) {
   const f = projectFixture(t);
   const root = f.plans.root();
   const git = (...args) => require('node:child_process').execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
@@ -1257,7 +1382,7 @@ function gitFixture(t) {
   git('commit','--allow-empty','-qm','Initial');
   assert.ok(f.tasks.preview);
   f.codex.cwd = f.tasks.preview.cwd = root;
-  const automation = {...f.config,plan:trackerPlan(),runUntilComplete:true,commitMilestones:true};
+  const automation = {...f.config,plan,runUntilComplete:true,commitMilestones:true};
   const run = () => f.tasks.run({...f.request,automation});
   const wait = async () => {
     for (let i=0;i<500;i++) {
@@ -1268,6 +1393,67 @@ function gitFixture(t) {
   };
   return {...f,root,git,run,wait};
 }
+
+test('Resume after a pause permits review without restoring automatic Work or Git consent', async t => {
+  const plan = trackerPlan();
+  const f = gitFixture(t,plan);
+  await f.run();
+  const {id,task} = f.workflow.state;
+  assert.ok(f.workflow.git);
+  assert.equal(f.workflow.runUntilComplete,true);
+  f.workflow.handle({action:'pause',id});
+  await finish();
+  assert.equal(f.tasks.visible()[0].state,'completed');
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.workflow.git,undefined);
+  assert.equal(f.workflow.runUntilComplete,false);
+  assert.equal(f.reviews.length,0);
+
+  f.chat.connection.reply = async () => JSON.stringify({
+    decision:'propose',review:'Verified.',instructions:'Show items.',nextTitle:plan.pending[1],
+    milestones:[{title:plan.pending[0],...trackerEvidence}],
+  });
+  f.workflow.handle({action:'resume',id,config:{...f.config,plan,planTask:task}});
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'approval');
+  assert.deepEqual(f.plans.read(f.workflow.state.project.name).plan.pending,plan.pending.slice(1));
+  assert.equal(f.calls.length,1);
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.git('diff','--cached','--name-only'),'');
+});
+
+// Characterise the current wide commit scope so a deliberate change is visible.
+test('a milestone commit currently includes unrelated untracked files created during review', async t => {
+  const f = gitFixture(t,{pending:['Create schema'],notes:''});
+  f.chat.connection.reply = async () => {
+    f.fs.writeFileSync(require('node:path').join(f.root,'unrelated.txt'),'outside the task');
+    return JSON.stringify({...trackerEvidence,decision:'complete',review:'Verified.',instructions:''});
+  };
+  await f.run();
+  await f.wait();
+  const w = f.workflow.state;
+  assert.equal(w.stage,'complete',w.reason);
+  assert.equal(f.git('log','-1','--format=%s'),'Milestone: Create schema');
+  assert.equal(f.git('show','HEAD:unrelated.txt'),'outside the task');
+  assert.match(f.git('show','HEAD:docs/plans/completed/' + w.project.name),/Plan complete/);
+});
+
+test('a file staged during review stops the milestone commit and stays staged alone', async t => {
+  const f = gitFixture(t);
+  f.chat.connection.reply = async () => {
+    f.fs.writeFileSync(require('node:path').join(f.root,'unrelated.txt'),'outside the task');
+    f.git('add','--','unrelated.txt');
+    return JSON.stringify({...trackerEvidence,decision:'propose',review:'Verified.',instructions:'Show items.'});
+  };
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.match(f.workflow.state.reason,/staged files/);
+  assert.equal(f.git('diff','--cached','--name-only'),'unrelated.txt');
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.calls.length,1);
+  assert.equal(f.workflow.git,undefined);
+});
 
 test('opt-in Git commits include each verified milestone and its plan before the next run', async t => {
   const f = gitFixture(t);
