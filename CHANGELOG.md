@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clarified how to check Git history when a verified plan finishes with a commit error. Documented a recovery limitation where Resume can repeat a Work summary in the plan if a workspace save was interrupted.
+
 - Extended dependency checks to reject prohibited cross-feature imports and direct dependencies between the task and workflow coordinators, even when no cycle exists.
 
 - Simplified workflow coordination by separating Guide review execution, plan preparation and Git checks. Completion now saves the Work evidence marker and task count together.

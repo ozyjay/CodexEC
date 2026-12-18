@@ -17,13 +17,13 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 - [x] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
 - [x] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
-- [ ] **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
+- [x] **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
 
 ## Decisions and dependencies
 
 ## Next action
 
-**M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
+Plan complete
 
 ## Activity
 
@@ -448,3 +448,25 @@ HEAD at recording · b537693717b9ae03b48af88396d174c999fd1515
 - Documentation · docs/architecture.md:24–34 documents dependency boundaries, enforcement and limitations. CHANGELOG.md:5 records the new checks. README.md's Development section already links to the architecture notes and describes the test suite. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M12 — Complete regression and documentation review. Run npm test, npm run typecheck, node --test test/dependencies.test.cjs and git diff --check. Reassess the original design smells against the implemented architecture, focusing on task recovery, milestone commit authorisation, automated reviews, consent, persistence and coordinator independence. Verify M1–M11 safeguards and identify remaining risks or coverage gaps. Update README.md, docs/architecture.md and CHANGELOG.md where necessary. Report check results, evidence against the goal and unresolved limitations. Avoid unrelated refactoring and exclude agent instruction or skill edits.
+
+### Work · 2026-12-18T08:10:20.152Z
+
+Milestone · **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
+
+HEAD at recording · 7f435a714a618c07e34ae838c618f390b2113fa7
+
+> Codex task · completed
+> Recorded changes · 3 files
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 13 succeeded, 0 failed, 0 unconfirmed.
+> Observed · npm test · exit 0
+> Observed · npm run typecheck · exit 0
+> Observed · git diff --check · exit 0
+
+### Guide · complete · 2026-12-18T08:10:59.081Z
+
+- Verified · **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
+- Evidence · Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. Inspection confirms npm test invokes node --test (package.json:108), which includes the architectural checks in test/dependencies.test.cjs:95–185. A separate focused run was not reported. Recovery, commit authorisation and review safeguards are supported by test/handover.test.cjs:782–1023, src/workflow/milestone-git.cjs:178–259 and test/workflow-coordinator.test.cjs:66–112.
+- Documentation · README.md:159–183 explains commit verification and the recovery limitation. docs/architecture.md:36–56 reassesses the original design smells, maps safeguards to regression coverage and records residual risks. CHANGELOG.md:5 records the documentation changes. No outstanding documentation, AGENTS.md or skill changes identified.

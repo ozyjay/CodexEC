@@ -154,7 +154,9 @@ Edit the first task’s instructions before running. Add any decisions and depen
 
 To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model and effort. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
 
-Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With **Run until complete**, Conatus commits before starting the next milestone and includes the final plan in the last commit. With **Review each task**, select the checkbox for each task you want committed.
+Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With commits enabled, Conatus waits for a successful commit before starting the next milestone. With **Review each task**, select the checkbox for each task you want committed.
+
+Guide saves its findings before Conatus attempts the commit. If the final commit fails, the checklist can still show **All milestones complete**. Check the automation message, Git status and history to confirm whether the final changes and plan were committed.
 
 Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use Git with `git hook run` support. Conatus uses your Git identity, signing settings and commit hooks and never pushes.
 
@@ -179,6 +181,8 @@ If you renamed a plan and the paused workflow cannot find it, choose **Open plan
 To continue in a fresh conversation or after clearing history, choose **Plans**, select the file and choose **Continue in Guide**. Review the proposed milestone, keep **Automate** selected and choose **Run in Codex**. **Plans** lists only plans with unchecked milestones. When Guide verifies the last milestone, Conatus moves the file to `docs/plans/completed/`. Opening **Plans** also moves previously completed plans and plans you finished by hand. If the move fails or a file with the same name already exists, the completed plan stays in place and remains hidden from the list. Conatus never runs a task just because you opened a file.
 
 If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Choose the approval mode again when reviewing the next task.
+
+If Conatus closes just after writing a Work result to the plan, **Resume** can repeat that summary under **Activity**. Use **Open in Work** to check the actual turns before retrying a task. A repeated summary alone does not mean Work ran twice.
 
 While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
 
@@ -221,7 +225,7 @@ Unsent context is temporary. A pending attachment stays with its destination whe
 
 ## Development
 
-See the [source layout](docs/architecture.md#source-layout) for the host and sidebar entry points and feature directories.
+See the [source layout](docs/architecture.md#source-layout) and [workflow safeguards and coverage](docs/architecture.md#workflow-safeguards-and-coverage). Run `node --test test/dependencies.test.cjs` to check import boundaries and cycles separately from the full suite.
 
 Use Node.js 24 and run `npm ci`, then `npm run check` to typecheck and run the tests. Press **F5** to open the Extension Development Host. Run `npm run package` to build and verify the portable preview and, on Apple silicon, the native preview. Use `npm run package -- --portable` to build only the portable preview without Xcode.
 

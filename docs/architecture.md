@@ -33,6 +33,26 @@ Within `src/workflow/`, the `workflowImports` map restricts individual modules. 
 
 The tests use in-memory source files to exercise permitted wiring and deliberate violations independently of the repository scan. Computed import paths and runtime object references are outside this static check.
 
+## Workflow safeguards and coverage
+
+Conatus remains a modular monolith. The application coordinates Work and Guide in one extension host. The following checks cover the original design concerns and the limits of each safeguard.
+
+| Concern | Safeguard and regression coverage | Remaining exposure |
+| --- | --- | --- |
+| Temporal coupling | [Task completion](#task-completion) uses a journal checkpoint. `test/handover.test.cjs` interrupts each write and refreshes during a later Work turn. `test/workflow-store.test.cjs` covers queued saves, rejected writes and legacy records. | The Markdown activity log and workflow metadata can diverge across a restart. |
+| Excessive Git authority | `MilestoneGit` verifies successive patches, plan modes and the staged tree. `test/handover.test.cjs` exercises unrelated edits, hooks and filters in temporary repositories. | Plan verification, staging and branch updates are separate operations. A Git error can leave staged changes or a completed commit. |
+| Hidden side effects | `test/extension-messages.test.cjs` and `test/handover.test.cjs` distinguish repeated status and shared-context reads from lifecycle notifications that can release a waiting review. | New message handlers must preserve that distinction. |
+| Concentrated responsibilities | WorkflowCoordinator sequences saves, cancellation and reviews. `test/workflow-transitions.test.cjs`, `test/workflow-policies.test.cjs` and `test/workflow-coordinator.test.cjs` check decisions and execution order separately. | Changes to asynchronous operations still need tests for consent withdrawal while awaiting a result. |
+| Decisions based on display text | `test/verification.test.cjs` changes summary wording and filenames while holding structured evidence fixed. | Only recognised commands and reports supply evidence. Model-based reviewers still interpret bounded text. |
+| Circular runtime dependencies | `WorkflowApplication` routes detached task outcomes and continuation requests by ID. `test/handover.test.cjs` exercises each coordinator without the other, then tests cancellation and continuation together. | Shared sessions and task history still require identity and revision checks across awaits. |
+| Architectural erosion | [Dependency checks](#dependency-boundaries) reject prohibited one-way imports as well as cycles. | Static imports alone cannot establish runtime independence. |
+
+### Recovery gap between plan and workspace writes
+
+`WorkflowCoordinator.logWork()` calls `ProjectPlans.recordWork()` before the next `WorkflowStore.save()` persists the `logged` task ID. If the host stops between those writes, the document already contains the result but the restored workflow lacks its marker. With no completed Guide review, explicit Resume can append the same result again. An in-memory restart simulation produced two Work activity entries for one counted task. The task completion checkpoint protects the Work exchange and journal separately.
+
+A regression test for this gap should retain the updated Markdown, restore the preceding workspace record, then resume and assert one activity entry, one counted task and no new Work submission. A stable task identifier in the activity entry would allow deduplication without treating identical summaries from distinct tasks as duplicates.
+
 ## Sidebar responsibilities
 
 `media/view.mjs` binds controls, renders state and coordinates webview messages, persistence and focus. Two controllers run independently of the DOM.
@@ -88,7 +108,9 @@ TaskCoordinator reports `finished`, `unresolved` and `recovered` outcomes with d
 
 After a verified review, WorkflowCoordinator can request continuation by workflow, task and review ID. The application checks live approval and the current task before combining the next checklist title with the linked Work session. TaskCoordinator checks the latest Guide entry, thread, model and workspace. Approved continuations use the same dispatch path as manually approved tasks and never inherit guidance approval.
 
-**Task completion.** CodexSession delegates terminal results for journalled tasks to TaskCoordinator. Live results and results reconstructed from a thread follow the same write order.
+### Task completion
+
+CodexSession delegates terminal results for journalled tasks to TaskCoordinator. Live results and results reconstructed from a thread follow the same write order.
 
 1. Save a temporary `completion` checkpoint on the unresolved task. It contains the exchange and turn identifiers when available, status, reply, error and activities. The draft and reviewed attachment stay in the original conversation.
 2. Replace the matching Work exchange in `conversations.codex`. ConversationStore serialises writes and rejects a replacement if the saved conversation changed during the write. When a later turn is running in the same conversation, recovery also replaces the earlier entry in memory after checking its exchange and task IDs. This preserves the streaming reply and ensures the next full conversation save includes the repair. If the entries no longer match, the checkpoint stays pending.
@@ -186,6 +208,8 @@ The project plan module saves verified evidence before applying it to live progr
 MilestoneGit includes the old path’s deletion when archiving a tracked plan. It requires the complete set of Git changes to match, stages only literal paths, then compares the staged tree against the recorded paths, modes and blob IDs. Unexpected paths, staged edits, conflicts and content changes stop the commit.
 
 Git runs without a shell. The pre-commit and message hooks run via `git hook run` with a private index built from the verified tree. A hook that changes that tree stops the commit. `git commit-tree` uses the verified tree, original parent, hook-reviewed message and configured signing preference. After rechecking the index, workspace and consent, `git update-ref` advances the authorised branch only if it still has the expected parent. The post-commit hook runs before the final clean-tree check. An interruption can leave staged changes or a commit to inspect. Conatus never resets user edits. The next Work run waits for success and a clean working tree. Pause and restart revoke permission. Resume never grants it.
+
+If a commit fails with milestones outstanding, `afterReview()` pauses the workflow. If Guide has already verified the final milestone, the workflow keeps the complete stage and displays the Git error as its reason. The checklist records verified progress independently of Git history.
 
 `src/usage/verification.cjs` derives structured evidence from saved Work activities and recognised lines in completed replies. Existing journals need no migration. The latest standalone result for each recognised command stays separate from reported test counts. An unresolved failure from either source takes precedence. Only a successful rerun of the same command clears an observed failure. Unrelated command failures remain in the audit totals.
 
