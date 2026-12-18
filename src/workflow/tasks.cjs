@@ -172,6 +172,7 @@ class TaskCoordinator {
     this.tasks.push(record);
     const task = {
       id, guidance, commitMilestones:!!git, planFile:prepared?.project?.name, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
+      recordPatch:git?.beginTask(id,prepared?.project.name),
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;

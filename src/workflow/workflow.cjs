@@ -454,8 +454,7 @@ class WorkflowCoordinator {
             await this.set('committing');
             guard();
             const item = w.plan.completed.at(-1);
-            const name = (w.project.archived ? 'completed/' : '') + w.project.name;
-            w.lastCommit = await git.commit(item.title,name,guard);
+            w.lastCommit = await git.commit(item.title,record.id,w.project,guard);
             guard();
           } catch (error) {
             if (signal.aborted || this.state !== w) return;

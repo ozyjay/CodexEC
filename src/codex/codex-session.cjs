@@ -290,7 +290,7 @@ class CodexSession {
     const reference = task?.planFile
       ? 'Use docs/plans/' + task.planFile + ' as background only. Conatus maintains this record. Leave it unchanged.'
       : '';
-    const git = task?.commitMilestones ? 'Conatus will commit this verified milestone. Leave Git staging, commits and branch management to Conatus.' : '';
+    const git = task?.commitMilestones ? 'Conatus will commit this verified milestone. Use the patch tool for file edits so Conatus can identify your changes. Leave Git staging, commits and branch management to Conatus.' : '';
     const prompt = task ? [turnText(entry),boundary,reference,git,permission].filter(Boolean).join('\n\n') : turnText(entry);
     void this.runTurn(active, prompt, effort);
     return true;
@@ -453,6 +453,7 @@ class CodexSession {
   }
 
   recordActivity(active, item, starting = false) {
+    if (!starting && item.type === 'fileChange') active.task?.recordPatch?.(item);
     const command = item.type === 'commandExecution';
     const directories = this.activityDirectories;
     const tool = item.type === 'webSearch' || item.type === 'mcpToolCall';

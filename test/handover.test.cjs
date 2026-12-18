@@ -1741,20 +1741,120 @@ test('Resume after a pause permits review without restoring automatic Work or Gi
   assert.equal(f.git('diff','--cached','--name-only'),'');
 });
 
-// Characterise the current wide commit scope so a deliberate change is visible.
-test('a milestone commit currently includes unrelated untracked files created during review', async t => {
+function workPatch(f, edit) {
+  const request = f.codex.server.request;
+  f.codex.server.request = async (method,params) => {
+    const response = await request(method,params);
+    if (method === 'turn/start') {
+      const changes = edit(f.calls.length);
+      response.turn.items.push({type:'fileChange',id:'patch',status:'completed',changes});
+    }
+    return response;
+  };
+}
+
+for (const when of ['Work','Guide review']) {
+  for (const tracked of [true,false]) {
+    test('unrelated ' + (tracked ? 'tracked' : 'untracked') + ' edits during ' + when + ' stop the commit before staging', async t => {
+      const f = gitFixture(t);
+      const other = require('node:path').join(f.root,'unrelated.txt');
+      if (tracked) {
+        f.fs.writeFileSync(other,'original');
+        f.git('add','--','unrelated.txt');
+        f.git('commit','-qm','Existing file');
+      }
+      const head = f.git('rev-parse','HEAD');
+      workPatch(f,() => {
+        f.fs.writeFileSync(f.root + '/schema.txt','done');
+        if (when === 'Work') f.fs.writeFileSync(other,'outside the task');
+        return [{path:'schema.txt',kind:{type:'add'}}];
+      });
+      f.chat.connection.reply = async () => {
+        if (when === 'Guide review') f.fs.writeFileSync(other,'outside the task');
+        return JSON.stringify({...trackerEvidence,decision:'propose',review:'Verified.',instructions:'Show items.'});
+      };
+      await f.run();
+      await f.wait();
+      assert.equal(f.workflow.state.stage,'paused');
+      assert.match(f.workflow.state.reason,/outside the verified Work patches/);
+      assert.equal(f.git('rev-parse','HEAD'),head);
+      assert.equal(f.git('diff','--cached','--name-only'),'');
+      assert.equal(f.fs.readFileSync(other,'utf8'),'outside the task');
+      assert.equal(f.fs.readFileSync(f.root + '/schema.txt','utf8'),'done');
+      assert.equal(f.calls.length,1);
+      assert.equal(f.workflow.git,undefined);
+      assert.equal(f.workflow.runUntilComplete,false);
+    });
+  }
+}
+
+test('changes to an authorised file during Guide review cannot enter the final commit', async t => {
   const f = gitFixture(t,{pending:['Create schema'],notes:''});
+  const file = require('node:path').join(f.root,'schema.txt');
+  workPatch(f,() => {
+    f.fs.writeFileSync(file,'Work version');
+    return [{path:file,kind:{type:'add'}}];
+  });
   f.chat.connection.reply = async () => {
-    f.fs.writeFileSync(require('node:path').join(f.root,'unrelated.txt'),'outside the task');
+    f.fs.writeFileSync(file,'user version');
     return JSON.stringify({...trackerEvidence,decision:'complete',review:'Verified.',instructions:''});
   };
   await f.run();
   await f.wait();
+  assert.match(f.workflow.state.reason,/outside the verified Work patches/);
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.git('diff','--cached','--name-only'),'');
+  assert.equal(f.fs.readFileSync(file,'utf8'),'user version');
+  assert.equal(f.workflow.git,undefined);
+});
+
+test('repeating a streamed patch in the terminal turn cannot authorise later edits', async t => {
+  const f = gitFixture(t);
+  const file = f.root + '/schema.txt';
+  const changes = [{path:file,kind:{type:'add'}}];
+  workPatch(f,() => {
+    f.codex.notify('turn/started',{threadId:'thread',turn:{id:'turn',status:'inProgress'}});
+    f.fs.writeFileSync(file,'created by Work');
+    f.codex.notify('item/completed',{threadId:'thread',turnId:'turn',
+      item:{type:'fileChange',id:'patch',status:'completed',changes}});
+    f.fs.appendFileSync(file,' and edited separately');
+    return changes;
+  });
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Verified.',instructions:'Continue.'});
+  await f.run();
+  await f.wait();
+  assert.match(f.workflow.state.reason,/outside the verified Work patches/);
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.git('diff','--cached','--name-only'),'');
+  assert.equal(f.fs.readFileSync(file,'utf8'),'created by Work and edited separately');
+});
+
+test('verified updates, deletions and moves use literal paths and include the archived plan', async t => {
+  const f = gitFixture(t,{pending:['Revise schema'],notes:''});
+  for (const name of ['schema.txt','old.txt','remove.txt']) f.fs.writeFileSync(f.root + '/' + name,'old');
+  f.git('add','--','schema.txt','old.txt','remove.txt');
+  f.git('commit','-qm','Base schema');
+  const moved = 'new [1] → name.txt';
+  workPatch(f,() => {
+    f.fs.writeFileSync(f.root + '/schema.txt','new');
+    f.fs.renameSync(f.root + '/old.txt',f.root + '/' + moved);
+    f.fs.unlinkSync(f.root + '/remove.txt');
+    return [
+      {path:'schema.txt',kind:{type:'update'}},
+      {path:'old.txt',kind:{type:'update',move_path:moved}},
+      {path:'remove.txt',kind:{type:'delete'}},
+    ];
+  });
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'complete',review:'Verified.',instructions:''});
+  await f.run();
+  await f.wait();
   const w = f.workflow.state;
-  assert.equal(w.stage,'complete',w.reason);
-  assert.equal(f.git('log','-1','--format=%s'),'Milestone: Create schema');
-  assert.equal(f.git('show','HEAD:unrelated.txt'),'outside the task');
-  assert.match(f.git('show','HEAD:docs/plans/completed/' + w.project.name),/Plan complete/);
+  assert.equal(w.lastCommit,f.git('rev-parse','--short=8','HEAD'),w.reason);
+  assert.deepEqual(f.git('ls-tree','-rz','--name-only','HEAD').split('\0'),
+    ['docs/plans/completed/' + w.project.name,moved,'schema.txt','']);
+  assert.equal(f.git('show','HEAD:schema.txt'),'new');
+  assert.equal(f.git('show','HEAD:' + moved),'old');
+  assert.equal(f.git('status','--porcelain'),'');
 });
 
 test('a file staged during review stops the milestone commit and stays staged alone', async t => {
@@ -1777,9 +1877,13 @@ test('a file staged during review stops the milestone commit and stays staged al
 test('opt-in Git commits include each verified milestone and its plan before the next run', async t => {
   const f = gitFixture(t);
   const path = require('node:path');
+  workPatch(f,number => {
+    const file = path.join(f.root,number === 1 ? 'schema.txt' : 'list.txt');
+    f.fs.writeFileSync(file,'done');
+    return [{path:file,kind:{type:'add'}}];
+  });
   f.chat.connection.reply = async () => {
     const first = f.calls.length === 1;
-    f.fs.writeFileSync(path.join(f.root,first ? 'schema.txt' : 'list.txt'),'done');
     return JSON.stringify({...trackerEvidence,review:'Verified.',
       ...(first ? {decision:'propose',instructions:'Show items.'} : {decision:'complete',instructions:''})});
   };
@@ -1794,6 +1898,8 @@ test('opt-in Git commits include each verified milestone and its plan before the
   assert.match(f.git('show','HEAD^:' + plan),/- \[ \] Show saved items/);
   assert.match(f.git('show','HEAD:docs/plans/completed/' + w.project.name),/Plan complete/);
   assert.deepEqual(f.git('ls-tree','-r','--name-only','HEAD^').split('\n'),[plan,'schema.txt']);
+  assert.deepEqual(f.git('ls-tree','-r','--name-only','HEAD').split('\n'),
+    ['docs/plans/completed/' + w.project.name,'list.txt','schema.txt']);
   assert.equal(f.git('status','--porcelain'),'');
   assert.equal(w.lastCommit,f.git('rev-parse','HEAD').slice(0,8));
   assert.equal(f.workflow.git,undefined);
@@ -1821,6 +1927,44 @@ test('a rejected Git commit preserves the verified plan and stops the next miles
   assert.equal(f.calls.length,1);
   assert.equal(f.plans.read(f.workflow.state.project.name).plan.completed.length,1);
   assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.workflow.git,undefined);
+});
+
+test('a pre-commit hook cannot add an unrelated file to the verified tree', async t => {
+  const f = gitFixture(t);
+  const hooks = require('node:path').join(f.root,'.git','test-hooks');
+  f.fs.mkdirSync(hooks);
+  f.fs.writeFileSync(hooks + '/pre-commit','#!/bin/sh\necho unrelated > extra.txt\ngit add -- extra.txt\n',{mode:0o755});
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',decision:'propose',instructions:'Continue.'});
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.git('rev-list','--count','HEAD'),'1');
+  assert.equal(f.fs.readFileSync(f.root + '/extra.txt','utf8'),'unrelated\n');
+  assert.doesNotMatch(f.git('diff','--cached','--name-only'),/extra\.txt/);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.workflow.git,undefined);
+});
+
+test('a Git filter cannot substitute different contents for an authorised patch', async t => {
+  const f = gitFixture(t);
+  f.fs.writeFileSync(f.root + '/.gitattributes','schema.txt filter=upper\n');
+  f.git('config','filter.upper.clean','tr a-z A-Z');
+  f.git('add','--','.gitattributes');
+  f.git('commit','-qm','Configure filter');
+  const head = f.git('rev-parse','HEAD');
+  workPatch(f,() => {
+    f.fs.writeFileSync(f.root + '/schema.txt','work');
+    return [{path:'schema.txt',kind:{type:'add'}}];
+  });
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',decision:'propose',instructions:'Continue.'});
+  await f.run();
+  await f.wait();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.git('rev-parse','HEAD'),head);
+  assert.equal(f.git('show',':schema.txt'),'WORK');
+  assert.equal(f.fs.readFileSync(f.root + '/schema.txt','utf8'),'work');
+  assert.equal(f.calls.length,1);
   assert.equal(f.workflow.git,undefined);
 });
 

@@ -105,3 +105,34 @@ HEAD at recording · 9ba1969b865a276f623d9035e50db343caa2545a
 - Documentation · README.md:125, docs/architecture.md:73–82 and CHANGELOG.md:3–5 document checkpoint recovery, preservation of streaming replies and recovery safeguards. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M3 — Restrict milestone commit scope. Inspect src/workflow/milestone-git.cjs and workflow commit authorisation. Bind commits to an explicitly authorised change set, including the project plan. Prevent unrelated tracked edits, untracked files and changes introduced during Guide review from entering commits. Reject unexpected changes safely without discarding user work. Preserve existing Git, consent and restart safeguards. Replace the unsafe M1 characterisation with regression tests demonstrating authorised commits and exclusion or safe rejection of unrelated changes. Run npm test, npm run typecheck and git diff --check. Update README.md, docs/architecture.md and CHANGELOG.md. Report results and remaining risks. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T01:59:13.436Z
+
+Milestone · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+
+HEAD at recording · ce3f394937318cc259e617c138bdb83d063ca9bd
+
+> Codex task · completed
+> Recorded changes · 9 files
+> Updated media/index.html
+> Updated src/codex/codex-session.cjs
+> Updated src/workflow/tasks.cjs
+> Updated src/workflow/workflow.cjs
+> Updated src/workflow/milestone-git.cjs
+> Updated test/handover.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 16 succeeded, 4 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · correct · 2026-12-18T02:00:01.890Z
+
+- Outstanding · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+- Evidence · Independent static inspection confirms task-bound change sets, literal staging, immutable tree verification and hook safeguards in src/workflow/milestone-git.cjs:61–179. test/handover.test.cjs:1750–1989 covers tracked and untracked edits, Guide review, repeated events, authorised commits, hooks and filters. Same-file edits before patch capture remain untested. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun.
+- Documentation · README.md:155–161 and docs/architecture.md:142–146 describe commit safeguards and acknowledge the same-file attribution limitation. CHANGELOG.md:7 describes restricted commits. Update all three after correcting the remaining gap so the documented guarantees match implementation. No AGENTS.md or skill changes are required.
+
+Proposed task · M3 correction only — prevent unrelated same-file edits from entering milestone commits. Verify Work patch contents against an authorised baseline and successive verified patches, or refuse automatic commits when attribution cannot be established. Add regression tests for unrelated edits before the first patch completion and between distinct patches to the same file. Assert no unauthorised commit, preserved user edits and revoked automation permission on rejection. Retain successful authorised commits, plan handling and existing Git safeguards. Update README, architecture notes and changelog. Run npm test, npm run typecheck and git diff --check. Report results and remaining limitations. Exclude later milestones and guidance edits.
