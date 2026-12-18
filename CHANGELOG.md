@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Made workflow status requests read-only. Refreshing the sidebar no longer starts waiting reviews, switches plans or changes automation consent.
+- Made workflow status requests read-only. Refreshing the sidebar or viewing shared context no longer starts waiting reviews or Effort Checks, switches plans or changes automation consent.
 
 - Guide suggests an editable title and goal for new milestone plans with ChatGPT or local Ollama. Plan filenames use the title when available and add a number for duplicates.
 

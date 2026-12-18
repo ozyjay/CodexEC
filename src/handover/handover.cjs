@@ -315,33 +315,49 @@ class Handover {
     return { attachment, origin, restore: () => { this.pending = attachment; } };
   }
 
+  // Only successful changes to links, conversations or reviewed context wake the workflow.
   async handle(message, connection) {
     const { mode, action } = message;
     if (!Object.hasOwn(opposite, mode)) return;
     try {
       if (action === 'sync') return this.sync();
-      if (action === 'cancel') return this.clear();
+      if (action === 'cancel') {
+        if (!this.preview && !this.pending) return;
+        this.clear();
+        return 'changed';
+      }
       if (action === 'cancelBrief') return this.generation?.abort();
       if (action === 'edit') {
         const a = this.attachment(mode, message.id);
         requireValid(a?.format === 'brief' && typeof message.brief === 'string' && message.brief.trim());
         this.pending = { ...a, id: randomUUID(), text: message.brief };
-        return this.post?.({ type: 'handoverAttached', mode, guided: this.pendingGuided, attachment: this.pending });
+        this.post?.({ type: 'handoverAttached', mode, guided: this.pendingGuided, attachment: this.pending });
+        return 'changed';
       }
       if (action === 'briefModels') return await this.listBriefModels(message);
       if (action === 'generate') return await this.generate(message, connection);
-      if (action === 'attach') return this.attach(message);
-      if (['continue', 'retry', 'bring'].includes(action)) return this.review(mode, action, message.index);
+      if (action === 'attach') {
+        this.attach(message);
+        return 'changed';
+      }
+      if (['continue', 'retry', 'bring'].includes(action)) {
+        this.review(mode, action, message.index);
+        return 'changed';
+      }
       this.idle();
       const link = this.link(mode);
       requireValid(link && link.id === message.linkId);
-      if (action === 'updates' || action === 'share') return this.review(mode, action);
+      if (action === 'updates' || action === 'share') {
+        this.review(mode, action);
+        return 'changed';
+      }
       if (action === 'unlink') {
         await this.beforeUnlink?.(link);
         this.idle();
         requireValid(this.link(mode) === link);
         this.write(this.links.filter(item => item !== link));
         this.changed();
+        return 'changed';
       } else if (action === 'open') {
         const dest = opposite[mode];
         const record = this.stores[dest].open(link[dest]);
@@ -349,6 +365,7 @@ class Handover {
         this.sessions[dest].restoreConversation(record);
         this.changed();
         this.post?.({ type: 'handoverOpen', mode: dest });
+        return 'changed';
       } else if (action === 'shared') {
         const shared = ['chat', 'codex'].flatMap(dest =>
           this.stores[dest].records.get(link[dest]).entries

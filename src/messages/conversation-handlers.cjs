@@ -120,10 +120,10 @@ function createConversationHandlers({
       return workflow?.handle(message);
     },
     task: message => tasks.handle(message),
-    handover(message) {
+    async handover(message) {
       if (connection.local && message.provider === 'chatgpt') return;
-      const handled = handover.handle(message, assessment);
-      return message.action === 'sync' ? handled : handled.then(workflowChanged);
+      const result = await handover.handle(message, assessment);
+      if (result === 'changed') workflowChanged();
     },
     openReference({ index, file, line }) {
       if (chat.workspace?.() && Number.isSafeInteger(index) && typeof file === 'string' &&

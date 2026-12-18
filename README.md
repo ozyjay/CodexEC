@@ -209,7 +209,7 @@ Switch between **Guide** and **Work** immediately. To transfer completed exchang
 3. Choose **Attach and continue**. The context appears above your draft. You can inspect it, edit a brief or remove the attachment. ChatGPT Effort Check includes attached context and may run automatically if you enabled automatic checks.
 4. Enter a request such as “Implement the agreed design” and select **Send**. The first successful reply links the conversations. Expand the context on a saved turn to see what was shared.
 
-Use the **Linked to** menu to review incoming updates, share changes, open the linked conversation, inspect shared context or unlink. Sharing updates always requires your action. Each conversation has one counterpart. Unlinking stops tracking updates and preserves previously sent messages and context.
+Use the **Linked to** menu to review incoming updates, share changes, open the linked conversation, inspect shared context or unlink. Viewing shared context cannot start a review or an Effort Check, change automation permissions or switch plans. Sharing updates always requires your action. Each conversation has one counterpart. Unlinking stops tracking updates and preserves previously sent messages and context.
 
 Unsent context is temporary. A pending attachment stays with its destination when switching modes. Changing the conversation can invalidate it. If a turn fails or stops, choose **Review and retry with context** on that turn.
 

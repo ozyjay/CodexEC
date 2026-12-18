@@ -9,7 +9,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M1 — Establish behavioural baseline.** Add characterisation tests for task completion, recovery, automation, consent and milestone commits. All existing and new baseline tests pass.
 - [x] **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
 - [x] **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
-- [ ] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+- [x] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 - [ ] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
 - [ ] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
 - [ ] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+**M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
 
 ## Activity
 
@@ -222,3 +222,30 @@ HEAD at recording · e45939c1a54c520b2993442d8d9139cce11d4eae
 - Documentation · README.md:139–141, docs/architecture.md:134–140 and CHANGELOG.md:5 describe read-only synchronisation. The architecture notes' broader handover-state guarantee needs the remaining correction. Confirm documentation against the corrected behaviour. No AGENTS.md or skill changes are required.
 
 Proposed task · M4 correction only — prevent read-only handover actions, including 'shared', from scheduling workflow execution. Inspect src/messages/conversation-handlers.cjs and src/handover/handover.cjs. Preserve notifications for genuine lifecycle changes. Add regression tests proving repeated shared-context requests cannot initiate reviews or model checks, revoke consent, change workflow selection or advance automation. Retain existing snapshot and lifecycle coverage. Check README, architecture notes and changelog for accuracy. Run npm test, npm run typecheck and git diff --check. Report results and limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:33:40.477Z
+
+Milestone · **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+
+HEAD at recording · ff4253ecfd781676164f199a26ff690a64c96672
+
+> Codex task · completed
+> Recorded changes · 6 files
+> Updated src/handover/handover.cjs
+> Updated src/messages/conversation-handlers.cjs
+> Updated test/handover.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 10 succeeded, 0 failed, 0 unconfirmed.
+> Observed · npm test · exit 0
+> Observed · npm run typecheck · exit 0
+> Observed · git diff --check · exit 0
+
+### Guide · propose · 2026-12-18T07:34:09.602Z
+
+- Verified · **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
+- Evidence · Independent static inspection: src/workflow/workflow.cjs:159–208, src/handover/handover.cjs:318–377 and test/handover.test.cjs:1032–1173,1424–1435 confirm detached snapshots, read-only shared context and preserved lifecycle notifications. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. No required evidence is missing.
+- Documentation · README.md:141 and the Linked to section, docs/architecture.md:134–142 and CHANGELOG.md:5 accurately describe read-only synchronisation, shared-context requests and lifecycle notifications. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M5 — Extract workflow transition logic from src/workflow/workflow.cjs into pure, independently testable functions. Separate lifecycle decisions from execution, persistence and publishing. Cover valid and invalid transitions, waiting, pause, resume, recovery and consent changes without external dependencies. Preserve existing behaviour and M1–M4 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes and other relevant documentation. Report results and limitations. Exclude later milestones and guidance edits.

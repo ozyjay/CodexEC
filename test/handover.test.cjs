@@ -1071,7 +1071,19 @@ test('repeated workflow reads return detached state without reconciling or runni
   assert.equal(f.calls.length,1);
 });
 
-test('snapshot requests leave an idle review waiting until a session change triggers it once', async () => {
+function handoverMessages(f, workflow = f.workflow) {
+  let changes = 0;
+  const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
+    sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
+    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.tasks,
+    assessment:null,post:null,publish:null,signInCodex:null,cancelAssessment:null,
+    workspaceState:f.tasks.storage,accessKey:null,openFile:null,vscode:null,
+    workflowChanged() { changes++; queueMicrotask(() => workflow.onChange()); },
+  });
+  return {send:handlers.handover, changes:() => changes};
+}
+
+async function waitingReview() {
   let checks = 0;
   const f = automated(async () => { checks++; return {advice:{effort:'low'}}; });
   const review = f.chat.connection.reply;
@@ -1090,10 +1102,60 @@ test('snapshot requests leave an idle review waiting until a session change trig
   release('A record of transactions.');
   await finish();
   assert.equal(f.reviews.length,0);
+  return {f,checks:() => checks};
+}
+
+test('shared context reads leave waiting automation and consent intact, even with changed permissions', async () => {
+  const {f,checks} = await waitingReview();
+  const {send,changes} = handoverMessages(f);
+  const linkId = f.service.link('chat').id;
+  const before = structuredClone(f.workflow.state);
+  const saved = structuredClone(f.values);
+  assert.equal(before.stage,'waiting');
+  for (const mode of ['chat','codex']) {
+    if (mode === 'codex') f.chat.access = {...f.chat.access,web:!f.chat.access.web};
+    for (let i = 0; i < 2; i++) {
+      await send({action:'shared',mode,linkId});
+      assert.equal(f.messages.at(-1).type,'handoverShared');
+    }
+    await send({action:'shared',mode,linkId:'stale'});
+    assert.equal(f.messages.at(-1).type,'handoverError');
+    await finish();
+    assert.equal(changes(),0);
+    assert.equal(checks(),0);
+    assert.equal(f.reviews.length,0);
+    assert.equal(f.calls.length,1);
+    assert.equal(f.workflow.authorised,true);
+    assert.deepEqual(f.workflow.state,before);
+    assert.deepEqual(f.values,saved);
+  }
+  await send({action:'share',mode:'chat',linkId});
+  assert.equal(changes(),1);
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.ok(!f.workflow.authorised);
+});
+
+test('cancelling a handover preview releases a waiting review exactly once', async () => {
+  const {f,checks} = await waitingReview();
+  const {send,changes} = handoverMessages(f);
+  await send({action:'share',mode:'chat',linkId:f.service.link('chat').id});
+  assert.equal(changes(),1);
+  assert.equal(f.workflow.state.stage,'waiting');
+  await send({action:'cancel',mode:'chat'});
+  await send({action:'cancel',mode:'chat'});
+  await finish();
+  assert.equal(changes(),2);
+  assert.equal(checks(),1);
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.workflow.state.stage,'approval');
+});
+
+test('snapshot requests leave an idle review waiting until a session change triggers it once', async () => {
+  const {f,checks} = await waitingReview();
   f.workflow.sync();
   f.workflow.sync();
   await finish();
-  assert.equal(checks,0);
+  assert.equal(checks(),0);
   assert.equal(f.reviews.length,0);
   assert.equal(f.workflow.state.stage,'waiting');
   f.workflow.reconcile();
@@ -1101,7 +1163,7 @@ test('snapshot requests leave an idle review waiting until a session change trig
   f.workflow.onChange();
   f.workflow.onChange();
   await finish();
-  assert.equal(checks,1);
+  assert.equal(checks(),1);
   assert.equal(f.reviews.length,1);
   assert.equal(f.chat.entries.at(-1).reviewTask,f.request.id);
   assert.equal(f.workflow.state.stage,'approval');
@@ -1359,6 +1421,12 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   chat.activeId = first.chat;
   codex.activeId = first.codex;
   restored.sync();
+  const {send,changes} = handoverMessages(f,restored);
+  for (const mode of ['chat','codex']) {
+    await send({action:'shared',mode,linkId:first.link});
+    assert.equal(f.messages.at(-1).type,'handoverShared');
+  }
+  assert.equal(changes(),0);
   assert.equal(restored.state.plan.pending[0],'Add a filter');
   assert.equal(restored.otherPlans[0].id,first.id);
   restored.onChange();
