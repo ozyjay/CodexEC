@@ -15,7 +15,7 @@ const {localChatModel, replyLocal} = require('./providers/ollama-chat.cjs');
 const { ChatSession } = require('./conversations/chat-session.cjs');
 const { Metrics } = require('./usage/metrics.cjs');
 const { ProjectPlans } = require('./workflow/project-plans.cjs');
-const { WorkflowCoordinator } = require('./workflow/workflow.cjs');
+const { WorkflowApplication } = require('./workflow/application.cjs');
 const { TaskCoordinator } = require('./workflow/tasks.cjs');
 const { Handover } = require('./handover/handover.cjs');
 const { ConversationStore } = require('./conversations/conversation-store.cjs');
@@ -34,7 +34,7 @@ function activate(context) {
     () => log.warn('Could not save Codex conversation history.'));
   let local = context.workspaceState.get(localKey);
   let currentView;
-  /** @type {WorkflowCoordinator | undefined} */
+  /** @type {WorkflowApplication['workflow'] | undefined} */
   let workflow;
   const workflowChanged = () => queueMicrotask(() => workflow?.onChange());
   const publish = () => currentView?.webview.postMessage(session.snapshot());
@@ -151,14 +151,15 @@ function activate(context) {
       const commit = git.exports.getAPI(1).getRepository(vscode.Uri.file(root))?.state.HEAD?.commit;
       return /^[a-f0-9]{40,64}$/.test(commit) ? commit : '';
     });
-  workflow = tasks.workflow = new WorkflowCoordinator({
-    storage:context.workspaceState, tasks, plans,
+  const application = new WorkflowApplication(tasks,{
+    storage:context.workspaceState, plans,
     dirtyWorkspace:() => vscode.workspace.textDocuments.some(d => d.isDirty && vscode.workspace.getWorkspaceFolder(d.uri)),
     checker:() => localChecker ?? (!local && assessment.assessmentEnabled ?
       {provider:'chatgpt',model:assessment.model?.id,assess:(input,signal) => assessment.assess(input,signal)} : undefined),
     publish:data => currentView?.webview.postMessage(data),
     warn:message => void vscode.window.showWarningMessage(message),
   });
+  workflow = application.workflow;
   const expiry = setInterval(() => metrics.prune(), 3600000);
   context.subscriptions.push({dispose:() => clearInterval(expiry)});
   // A provider change and conversation writes can finish separately during shutdown.
@@ -273,7 +274,7 @@ function activate(context) {
       const isCurrent = () => currentView === view;
       const { globalState, workspaceState } = context;
       const conversations = createConversationHandlers({
-        sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks,
+        sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks:application,
         post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
         isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
       });

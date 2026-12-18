@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separated task dispatch and recovery from workflow coordination. The application now routes task outcomes and checks approval before continuing a milestone plan.
+
 - Automation and local Effort Check now use structured verification evidence independently of summary wording. Conflicting reports favour failures, and incomplete retries cannot clear failed checks.
 
 - Centralised workflow saving and restoration. Added tests for interrupted and failed writes, legacy plans and renewed consent after restart.

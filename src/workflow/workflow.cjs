@@ -11,18 +11,20 @@ const {supported,assessmentPrompt,reviewEffort} = require('./workflow-effort.cjs
 
 // Live consent is never restored from workspace state.
 class WorkflowCoordinator {
+  /** @type {((request:{id:string, reviewId:string, taskId:string}) => void) | undefined} */
+  onContinuation;
   runUntilComplete = false;
   version = 1;
   check = Number.MAX_SAFE_INTEGER;
   constructor(options) {
-    const {storage, tasks, checker, publish, warn, plans} = options;
+    const {storage, handover, history, checker, publish, warn, plans} = options;
     this.plans = plans;
     this.dirtyWorkspace = options.dirtyWorkspace ?? (() => false);
     this.store = new WorkflowStore(storage,plans,warn);
-    this.tasks = tasks;
-    this.h = tasks.handover;
-    this.chat = tasks.chat;
-    this.work = tasks.codex;
+    this.history = history;
+    this.h = handover;
+    this.chat = handover.sessions.chat;
+    this.work = handover.sessions.codex;
     this.checker = checker;
     this.signature = JSON.stringify(this.environment());
     this.publish = publish;
@@ -234,7 +236,14 @@ class WorkflowCoordinator {
     return prepared;
   }
 
-  accepted(record, config, prepared = /** @type {any} */ (undefined), git = /** @type {MilestoneGit | undefined} */ (undefined)) {
+  nextId(chat, codex, prepared) {
+    const old = this.state;
+    return old && old.project?.name === prepared?.project?.name && old.chat === chat && old.codex === codex &&
+      old.stage !== 'complete' ? old.id : randomUUID();
+  }
+
+  accepted(record, config, prepared = /** @type {any} */ (undefined), git = /** @type {MilestoneGit | undefined} */ (undefined),
+      id = config && this.nextId(record.chat,record.codex,prepared)) {
     if (!config) {
       if (this.authorised) this.pause('Automation is off for this task.');
       return;
@@ -242,13 +251,13 @@ class WorkflowCoordinator {
     this.recovery = undefined;
     const {chat,codex,id:task} = record;
     const old = this.state;
-    const same = old && old.project?.name === prepared?.project?.name && old.chat === chat && old.codex === codex && old.stage !== 'complete';
+    const same = old && old.id === id;
     if (old?.plan && (old.chat !== chat || old.codex !== codex)) {
       this.otherPlans.push(old.stage === 'complete' ? old : {...old,stage:'paused',reason:'Review settings to resume this plan.'});
     }
     if (prepared) this.otherPlans = this.otherPlans.filter(item =>
       !(item.chat === chat && item.codex === codex) && item.project?.name !== prepared.project.name);
-    this.state = {id:same ? old.id : randomUUID(), chat, codex, task, goal:config.goal.trim(),
+    this.state = {id, chat, codex, task, goal:config.goal.trim(),
       adaptive:config.adaptive, effort:config.effort, count:same ? old.count : 0,
       plan:editPlan(config.plan,same ? old.plan : undefined),...prepared};
     this.git = git;
@@ -302,7 +311,7 @@ class WorkflowCoordinator {
     if (action === 'end') { void this.clear(false).catch(() => {}); return; }
     try { this.validate(message.config, true); }
     catch { return w.project ? this.planConflict() : this.pause('Review the updated Guide settings.'); }
-    const record = this.tasks.tasks.find(t => t.id === w.task);
+    const record = this.history.find(w.task);
     const link = this.h.link('chat');
     if (!transitions.canResume(w,record,this.matches(w),link?.codex))
       return this.pause('Open the original linked conversations to resume.');
@@ -356,8 +365,10 @@ class WorkflowCoordinator {
       await Promise.all([this.set('continuing'), this.h.stores.chat.flush()]);
       this.reconcile();
       if (signal.aborted || this.state !== w || !this.runUntilComplete || w.stage !== 'continuing') return;
-      if (revision !== this.h.revision()) return this.pause('Conversation changed before the next task.');
-      this.tasks.continuePlan(w,review,record);
+      if (revision !== this.h.revision() || this.chat.entries.at(-1) !== review)
+        return this.pause('Conversation changed before the next task.');
+      if (!this.onContinuation) throw Error('Work unavailable.');
+      this.onContinuation({id:w.id,reviewId:review.id,taskId:record.id});
     } catch {
       if (!signal.aborted && this.state === w) this.pause('Could not start the next milestone. Check the plan and linked Work session.');
     }
@@ -365,7 +376,7 @@ class WorkflowCoordinator {
 
   async review(signal) {
     const w = this.state;
-    const record = this.tasks.tasks.find(t => t.id === w.task);
+    const record = this.history.find(w.task);
     const recovery = this.recovery;
     this.recovery = undefined;
     const entry = this.work.entries.find(e => e.taskId === w.task);
@@ -386,7 +397,7 @@ class WorkflowCoordinator {
     }
     const revision = this.h.revision();
     this.revision = revision;
-    await Promise.all([this.set(next.stage), this.h.stores.codex.flush(), this.tasks.save()]);
+    await Promise.all([this.set(next.stage), this.h.stores.codex.flush(), this.history.save()]);
     this.reconcile();
     if (signal.aborted || this.state !== w) return;
     const check = w.adaptive ? await this.assess(w,entry,record.summary,signal)

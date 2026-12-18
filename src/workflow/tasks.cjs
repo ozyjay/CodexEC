@@ -6,9 +6,16 @@ const unresolved = new Set(['dispatching', 'running', 'unknown']);
 
 const {summary} = require('../usage/task-result.cjs');
 
+// Keep the raw completion checkpoint, link snapshot and session hooks inside Work.
+/** @param {{id:string,chat:string,codex:string,state:string,share?:boolean,summary?:string,
+ * threadId?:string,cwd?:string,model:string,effort:string}} record */
+function taskFacts({id,chat,codex,state,share,summary,threadId,cwd,model,effort}) {
+  return {id,chat,codex,state,share,summary,threadId,cwd,model,effort};
+}
+
 class TaskCoordinator {
-  /** @type {import('./workflow.cjs').WorkflowCoordinator | undefined} */
-  workflow;
+  /** @type {((outcome:{kind:'finished'|'recovered'|'unresolved',record:ReturnType<typeof taskFacts>}) => void) | undefined} */
+  onOutcome;
   constructor(storage, handover, warn) {
     this.storage = storage;
     this.handover = handover;
@@ -47,11 +54,20 @@ class TaskCoordinator {
         }
       }
     };
-    // Let activation restore both sessions and attach the workflow first.
+    // Let activation restore both sessions and connect the outcome handler first.
     if (this.tasks.some(t => t.completion)) {
       this.localRecovery = Promise.resolve().then(() => this.recover(true));
     }
   }
+
+  // Readers get detached task facts and a persistence barrier, never dispatch authority.
+  history = {
+    find: id => {
+      const record = this.tasks.find(t => t.id === id);
+      return record && taskFacts(record);
+    },
+    save: () => this.save(),
+  };
 
   visible() {
     const id = this.handover.stores.chat.activeId;
@@ -85,14 +101,15 @@ class TaskCoordinator {
     return this.save();
   }
 
-  review(index) {
+  /** @param {object} [project] */
+  review(index, project) {
     const entry = this.chat.entries[index];
     if (!Number.isSafeInteger(index) || !entry?.proposal ||
         entry.status !== 'completed' || this.tasks.some(t => t.chat === this.handover.stores.chat.activeId && t.index === index))
       throw Error('Choose an available Guide reply.');
     if (!this.codex.model || this.codex.needsLogin) throw Error('Connect to Codex and sign in first.');
     if (this.handover.pending) throw Error('Remove the attached context first.');
-    this.handover.review('chat', 'act', index, undefined, undefined, this.workflow?.projectFor(entry));
+    this.handover.review('chat', 'act', index, undefined, undefined, project);
   }
 
   prepare(message) {
@@ -119,60 +136,59 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, planTitle?:string, runUntilComplete?:boolean, commitMilestones?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
-  async run({id, draft, effort, automation, guidance = false, share = true, recommendation, applied, checkId}) {
+  /** @param {{id:string, draft:string, effort:string, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
+  proposal({id, draft, effort, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
     if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||
         !(p.model.efforts.length ? p.model.efforts.includes(effort) : effort === ''))
       throw Error('Proposal changed. Review the task again.');
-    const source = automation && this.workflow?.projectFor(this.chat.entries[p.index]);
-    const previous = this.workflow?.validate(automation,share,p.attachment.destinationId,source);
-    let git;
-    if (automation?.commitMilestones) {
-      git = await this.workflow?.startGit(p.cwd);
-      if (!git || !this.valid(p)) throw Error('Proposal changed. Review the task again.');
-      this.workflow?.validate(automation,share,p.attachment.destinationId,source);
-    }
-    this.preview = undefined;
-    this.handover.clear();
-    this.dispatch(p,{id,draft,effort,automation,guidance,share,recommendation,applied,checkId},previous,git);
+    return {preview:p,request:{id,draft,effort,guidance,share,recommendation,applied,checkId}};
   }
 
-  continuePlan(w, review, previous) {
+  consume(p) {
+    if (!this.valid(p)) throw Error('Proposal changed. Review the task again.');
+    this.preview = undefined;
+    this.handover.clear();
+  }
+
+  continuation({chat,codex,draft,reviewId}, previous) {
     const h = this.handover;
     h.idle();
-    const index = this.chat.entries.indexOf(review);
+    const index = this.chat.entries.length - 1;
+    const review = this.chat.entries[index];
     const {model, cwd, threadId} = this.codex;
-    if (index < 0 || index !== this.chat.entries.length - 1 || review.dismissed ||
+    if (!review || review.id !== reviewId || review.dismissed ||
         review.reviewTask !== previous.id || this.tasks.some(t => t.origin === review.id) ||
-        h.pending || h.preview || h.link('chat')?.codex !== w.codex ||
+        h.pending || h.preview || h.link('chat')?.codex !== codex ||
         !threadId || threadId !== previous.threadId || cwd !== previous.cwd ||
         !model || model.id !== previous.model || this.codex.needsLogin || !this.codex.canUseWorkspace(cwd))
       throw Error('Check the linked Work session.');
     // Only the approved checklist supplies the request. Guide's suggestion is background.
-    const attachment = {id:randomUUID(),source:'chat',sourceId:w.chat,destinationId:w.codex,
+    const attachment = {id:randomUUID(),source:'chat',sourceId:chat,destinationId:codex,
       format:'original',text:review.instructions,indices:[index],position:index+1};
-    const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
-      planTask:w.task,version:this.workflow?.version,runUntilComplete:true,commitMilestones:this.workflow?.git ? true : undefined};
-    this.workflow?.validate(automation,true,w.codex);
-    this.dispatch({index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
-      {id:randomUUID(),draft:w.plan.pending[0],effort:previous.effort,automation,guidance:false,share:true},w,this.workflow?.git);
+    return {preview:{index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
+      request:{id:randomUUID(),draft,effort:previous.effort,guidance:false,share:true}};
   }
 
-  dispatch(p, request, previous, git) {
-    const {id,draft,effort,automation,guidance,share,recommendation,applied,checkId} = request;
-    const {sourceId:chat, destinationId:codex} = p.attachment;
-    const record = {id, chat, codex, index:p.index, origin:this.chat.entries[p.index].id, state:'dispatching', cwd:p.cwd,
-      links:this.handover.linkSnapshot(chat,codex), share, guidance, model:p.model.id, effort, destination:p.destination};
-    const store = this.handover.stores.codex;
-    const target = store.records.get(codex);
+  destination(p) {
+    const target = this.handover.stores.codex.records.get(p.attachment.destinationId);
     if (target?.threadId !== p.threadId) throw Error('Destination changed. Review the task again.');
     if (target?.cwd && target.cwd !== p.cwd) throw Error('Open the original workspace first.');
-    const prepared = this.workflow?.prepare(automation,previous);
+    return target;
+  }
+
+  dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow}) {
+    const {id,draft,effort,guidance,share,recommendation,applied,checkId} = request;
+    const {sourceId:chat, destinationId:codex} = p.attachment;
+    const origin = this.chat.entries[p.index];
+    const record = {id, chat, codex, index:p.index, origin:origin.id, state:'dispatching', cwd:p.cwd,
+      links:this.handover.linkSnapshot(chat,codex), share, guidance, model:p.model.id, effort, destination:p.destination};
+    const store = this.handover.stores.codex;
+    const target = this.destination(p);
     this.tasks.push(record);
     const task = {
-      id, guidance, commitMilestones:!!git, planFile:prepared?.project?.name, milestone:this.workflow && automation?.plan?.pending[0], origin:record.origin, recommendation, applied, checkId,
-      recordPatch:git?.beginTask(id,prepared?.project.name),
+      id, guidance, commitMilestones:!!recordPatch, planFile, milestone, origin:record.origin, recommendation, applied, checkId,
+      recordPatch, workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;
@@ -209,10 +225,7 @@ class TaskCoordinator {
       this.tasks.pop();
       throw Error('Codex is busy. Review the task again.');
     }
-    this.workflow?.accepted(record,automation,prepared,git);
-    if (automation) Object.assign(task,{workflow:this.workflow?.state.id,
-      correction:this.chat.entries[p.index].decision === 'correct' ? this.chat.entries[p.index].reviewTask : undefined});
-    this.chat.onChange();
+    return {kind:'accepted',record:taskFacts(record)};
   }
 
   publish(record, recovered) {
@@ -220,7 +233,8 @@ class TaskCoordinator {
       if (record.summary && record.share !== false) this.chat.historyRevision++;
       this.chat.onChange();
     }
-    this.workflow?.finished(record,recovered);
+    const kind = recovered ? 'recovered' : unresolved.has(record.state) ? 'unresolved' : 'finished';
+    this.onOutcome?.({kind,record:taskFacts(record)});
   }
 
   async persistCompletion(record, recovered, entry, turnId) {
@@ -321,14 +335,8 @@ class TaskCoordinator {
         }
         return;
       }
-      if (message.action === 'review') return this.review(message.index);
       if (message.action === 'prepare') return this.prepare(message);
       if (message.action === 'cancel') { if (h.preview?.inline) h.clear(); this.preview = undefined; return; }
-      if (message.action === 'run') {
-        await this.run(message);
-        h.post?.({type:'taskAccepted'});
-        return;
-      }
       const record = this.tasks.find(t => t.id === message.id && t.chat === h.stores.chat.activeId);
       if (!record) return;
       if (message.action === 'stop' && this.codex.active?.task?.id === record.id) return this.codex.stop();

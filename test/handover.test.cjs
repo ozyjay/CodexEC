@@ -338,22 +338,60 @@ test('local briefs require an advertised model and recheck locality and thinking
 
 const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
 
-function proposal() {
+const {WorkflowApplication} = require('../src/workflow/application.cjs');
+
+test('task dispatch returns detached acceptance and completion outcomes without a workflow', async () => {
+  const f = fixture();
+  f.chat.entries[2].proposal = true;
+  const tasks = new TaskCoordinator(f.service.storage,f.service,assert.fail);
+  const outcomes = [];
+  tasks.onOutcome = outcome => outcomes.push(outcome);
+  tasks.review(2);
+  const {token,options} = f.messages.at(-1);
+  tasks.prepare({token,destination:options[0].value,indices:[2],format:'original'});
+  assert.ok(tasks.preview);
+  const proposal = tasks.proposal({id:tasks.preview.id,draft:'Implement storage',effort:'low'});
+  tasks.consume(proposal.preview);
+  const accepted = tasks.dispatch(proposal,{
+    workflow:undefined,planFile:undefined,milestone:undefined,recordPatch:undefined,
+  });
+  assert.equal(accepted.kind,'accepted');
+  assert.equal(accepted.record.state,'dispatching');
+  assert.equal(outcomes.length,0);
+  await finish();
+  assert.equal(outcomes.length,1);
+  assert.equal(outcomes[0].kind,'finished');
+  assert.equal(outcomes[0].record.state,'completed');
+  assert.equal('links' in outcomes[0].record,false);
+  assert.equal('completion' in outcomes[0].record,false);
+  assert.equal(accepted.record.state,'dispatching');
+  outcomes[0].record.state = 'edited';
+  assert.equal(tasks.history.find(accepted.record.id).state,'completed');
+  assert.equal(f.calls.length,1);
+});
+
+/** @param {Function} [check] */
+function proposal(check) {
   const f = fixture();
   f.chat.entries[2].proposal = true;
   const tasks = new TaskCoordinator({
     get: (key, fallback) => f.values.get(key) ?? fallback,
     update: async (key, value) => f.values.set(key, value),
   }, f.service, () => {});
-  tasks.review(2);
+  if (check) f.chat.connection.chatModel = {...f.chat.connection.chatModel,efforts:['low','high']};
+  const application = new WorkflowApplication(tasks,{
+    storage:tasks.storage,publish:() => {},warn:assert.fail,
+    checker:() => check ? {model:'reviewer',provider:'local',assess:check} : null,
+  });
+  application.review(2);
   const {token, options} = f.messages.at(-1);
   tasks.prepare({token, destination:options[0].value, indices:[2], format:'original'});
   assert.ok(tasks.preview);
-  return {...f, tasks, request:{id:tasks.preview.id, draft:'Use SQLite', effort:'low'}};
+  return {...f, tasks, application, request:{id:tasks.preview.id, draft:'Use SQLite', effort:'low'}};
 }
 
 test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Chat available', async () => {
-  const {chat, codex, tasks, request, values, service} = proposal();
+  const {chat, codex, tasks, application, request, values, service} = proposal();
   let turns = 0;
   /** @type {((response:object)=>void) | undefined} */
   let resolve;
@@ -365,8 +403,8 @@ test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Ch
     assert.equal(params.clientUserMessageId, request.id);
     return new Promise(done => {resolve=done;});
   };
-  await tasks.run(request);
-  await assert.rejects(tasks.run(request));
+  await application.run(request);
+  await assert.rejects(application.run(request));
   await finish();
   assert.equal(turns,1);
   assert.equal(chat.send('What else?', 'low'),true);
@@ -385,18 +423,18 @@ test('Chat dispatches a confirmed proposal once, with a durable ID, and keeps Ch
 test('Chat rejects stale proposals and does not start a turn on journal write failure', async () => {
   const f = proposal();
   f.chat.setAccess({web:false});
-  await assert.rejects(f.tasks.run(f.request));
+  await assert.rejects(f.application.run(f.request));
   assert.equal(f.calls.length,0);
   const second = proposal();
   second.tasks.storage.update = async () => { throw Error('storage failed'); };
-  await second.tasks.run(second.request);
+  await second.application.run(second.request);
   await finish();
   assert.equal(second.calls.length,0);
   assert.equal(second.tasks.visible()[0].state,'failed');
 });
 
 test('a lost response reconciles by client message ID without replaying the turn', async () => {
-  const {tasks, codex, request} = proposal();
+  const {tasks, application, codex, request} = proposal();
   const methods = [];
   assert.ok(codex.server);
   codex.server.request = async method => {
@@ -406,7 +444,7 @@ test('a lost response reconciles by client message ID without replaying the turn
       {id:'u',type:'userMessage',clientId:request.id}, {id:'a',type:'agentMessage',text:'Done.'}]}]}};
     throw Error('Lost connection');
   };
-  await tasks.run(request);
+  await application.run(request);
   await finish();
   assert.equal(tasks.visible()[0].state,'unknown');
   await tasks.reconcile();
@@ -417,7 +455,7 @@ test('a lost response reconciles by client message ID without replaying the turn
 test('task return policy survives reopening and excludes raw Codex messages', async () => {
   for (const share of [true,false]) {
     const f = proposal();
-    await f.tasks.run({...f.request,share});
+    await f.application.run({...f.request,share});
     await finish();
     const record = f.tasks.visible()[0];
     assert.equal(record.share,share);
@@ -450,7 +488,7 @@ test('a late task updates its originating conversation only, including after a h
   assert.ok(f.codex.server);
   f.codex.server.request = async method => method === 'thread/start' ? {thread:{id:'late'}} :
     new Promise(resolve => {done = resolve;});
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const store = f.service.stores.chat;
   const original = store.activeId;
@@ -512,7 +550,7 @@ async function lostTask(turn) {
     if (method === 'thread/read') return {thread:{id:'t',turns:[{id:'turn',status:'completed',...turn}]}};
     throw Error('Lost connection');
   };
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const record = f.tasks.tasks[0];
   record.turnId = 'turn';
@@ -567,7 +605,7 @@ test('recovery honours an explicit unlink after dispatch', async () => {
 
 test('Finish returns reviewed Codex work to Guided and waits for an explicit send', async () => {
   const f = proposal();
-  await f.tasks.run({...f.request, share:false});
+  await f.application.run({...f.request, share:false});
   await finish();
   const id = f.tasks.visible()[0].id;
   const original = f.stores.chat.activeId;
@@ -606,7 +644,7 @@ test('Finish returns reviewed Codex work to Guided and waits for an explicit sen
 
 test('restored task summaries distinguish shell writes and reported verification without copying commands', async () => {
   const f = proposal();
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const saved = f.stores.codex.current();
   const entry = saved.entries[0];
@@ -633,15 +671,34 @@ test('restored task summaries distinguish shell writes and reported verification
 
 const {WorkflowCoordinator} = require('../src/workflow/workflow.cjs');
 
+test('workflow handles recovery and requests continuation by ID without a task coordinator', async () => {
+  const f = fixture();
+  const requests = [];
+  const workflow = new WorkflowCoordinator({
+    storage:f.service.storage,handover:f.service,history:{find:assert.fail,save:assert.fail},
+    checker:()=>null,publish:()=>{},warn:assert.fail,
+  });
+  workflow.onContinuation = request => requests.push(request);
+  const record = {chat:f.stores.chat.activeId,codex:f.stores.codex.activeId,id:'task',
+    state:'completed',share:true,summary:'Done'};
+  workflow.accepted(record,{goal:'Tracker',plan:trackerPlan(),adaptive:false,effort:'low',runUntilComplete:true});
+  workflow.finished(record,true);
+  workflow.finished(record,true);
+  assert.equal(workflow.state.count,1);
+  assert.equal(workflow.state.stage,'working');
+  assert.deepEqual(requests,[]);
+  const review = {id:'review',reviewTask:record.id,decision:'propose'};
+  f.chat.entries.push(review);
+  Object.assign(workflow.state,{stage:'reviewing',review:review.id});
+  await workflow.advance(workflow.state,review,record,new AbortController().signal);
+  assert.deepEqual(requests,[{id:workflow.state.id,reviewId:'review',taskId:'task'}]);
+  assert.equal(f.calls.length,0);
+});
+
 /** @param {Function} [check] */
 function automated(check = async () => ({advice:{effort:'high'}})) {
-  const f = proposal();
-  const chatModel = f.chat.connection.chatModel;
-  f.chat.connection.chatModel = {...chatModel,efforts:['low','high']};
-  const workflow = f.tasks.workflow = new WorkflowCoordinator({
-    storage:f.tasks.storage,tasks:f.tasks,publish:() => {},warn:assert.fail,
-    checker:() => ({model:'reviewer',provider:'local',assess:check}),
-  });
+  const f = proposal(check);
+  const {workflow} = f.application;
   workflow.sync();
   const config = {version:workflow.version,goal:'Implement the tracker',adaptive:true,effort:'low'};
   const reviews = [];
@@ -649,7 +706,7 @@ function automated(check = async () => ({advice:{effort:'high'}})) {
     reviews.push({history,effort,access:research.access});
     return JSON.stringify({decision:'propose',review:'Storage is ready.',instructions:'Add a list view.'});
   };
-  return {...f, workflow, reviews, config, run:() => f.tasks.run({...f.request,automation:config})};
+  return {...f, workflow, reviews, config, run:() => f.application.run({...f.request,automation:config})};
 }
 
 // Observe the actual workspace writes. Each snapshot can be opened independently
@@ -694,8 +751,8 @@ function reopenTask(values, warn = assert.fail) {
   };
   const storage = f.service.storage;
   const tasks = new TaskCoordinator(storage,f.service,warn);
-  const workflow = tasks.workflow = new WorkflowCoordinator({
-    storage,tasks,checker:()=>null,publish:()=>{},warn:assert.fail,
+  const {workflow} = new WorkflowApplication(tasks,{
+    storage,checker:()=>null,publish:()=>{},warn:assert.fail,
   });
   return {...f,tasks,workflow,methods};
 }
@@ -748,7 +805,7 @@ test('restarting at every completion write recovers once without Work replay or 
 test('an older terminal journal with unfinished history needs a unique thread result and keeps links unchanged', async () => {
   const f = proposal();
   const {snapshots} = traceCompletion(f);
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const values = snapshots.get('before');
   const [legacy] = values.get('codex.taskJournal');
@@ -768,7 +825,7 @@ test('an older terminal journal with unfinished history needs a unique thread re
 test('a private checkpoint retries offline after another write failure and preserves a newer link', async () => {
   const f = proposal();
   const {snapshots} = traceCompletion(f);
-  await f.tasks.run({...f.request,share:false});
+  await f.application.run({...f.request,share:false});
   await finish();
   const values = snapshots.get('checkpoint');
   const [pending] = values.get('codex.taskJournal');
@@ -862,7 +919,7 @@ test('concurrent checkpoint refresh during direct Work preserves both replies ac
 test('a checkpoint cannot overwrite a replacement Work exchange', async () => {
   const f = proposal();
   const {snapshots} = traceCompletion(f);
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const values = snapshots.get('checkpoint');
   const work = values.get('conversations.codex').records[0];
@@ -907,7 +964,7 @@ test('a pending terminal write delays review and a queued save cannot resurrect 
 test('unlinking after a failed terminal write survives recovery from an initially unlinked pair', async () => {
   const f = proposal();
   traceCompletion(f,'terminal');
-  await f.tasks.run(f.request);
+  await f.application.run(f.request);
   await finish();
   const link = f.service.link('chat');
   assert.ok(link);
@@ -928,7 +985,7 @@ test('failed and interrupted checkpoints recover locally without advancing a lin
     assert.ok(f.codex.server);
     f.codex.server.request = async method => method === 'thread/start' ? {thread:{id:'thread'}} :
       {turn:{id:'turn',status,items:[],error:{message:'Stopped'}}};
-    await f.tasks.run(f.request);
+    await f.application.run(f.request);
     await finish();
     const restored = reopenTask(snapshots.get('checkpoint'));
     await restored.tasks.reconcile();
@@ -1075,13 +1132,37 @@ function handoverMessages(f, workflow = f.workflow) {
   let changes = 0;
   const handlers = require('../src/messages/conversation-handlers.cjs').createConversationHandlers({
     sessions:f,workflow,plans:f.plans,handover:f.service,isCurrent:()=>true,
-    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.tasks,
+    connection:f.chat.connection,chatStore:f.stores.chat,codexStore:f.stores.codex,tasks:f.application,
     assessment:null,post:null,publish:null,signInCodex:null,cancelAssessment:null,
     workspaceState:f.tasks.storage,accessKey:null,openFile:null,vscode:null,
     workflowChanged() { changes++; queueMicrotask(() => workflow.onChange()); },
   });
-  return {send:handlers.handover, changes:() => changes};
+  return {send:handlers.handover, task:handlers.task, changes:() => changes};
 }
+
+test('sidebar cancellation invalidates approval before dispatch and stopping accepted Work pauses automation', async () => {
+  const cancelled = automated();
+  const first = handoverMessages(cancelled);
+  await first.task({action:'cancel'});
+  await first.task({...cancelled.request,action:'run',automation:cancelled.config});
+  assert.equal(cancelled.messages.at(-1).type,'taskError');
+  assert.equal(cancelled.workflow.state,undefined);
+  assert.equal(cancelled.calls.length,0);
+
+  const f = automated();
+  const {task} = handoverMessages(f);
+  const accepted = task({...f.request,action:'run',automation:f.config});
+  assert.equal(f.workflow.state.stage,'working');
+  await task({action:'stop',id:f.request.id});
+  await accepted;
+  await finish();
+  assert.equal(f.messages.filter(message => message.type === 'taskAccepted').length,1);
+  assert.equal(f.tasks.visible()[0].state,'interrupted');
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.equal(f.workflow.authorised,false);
+  assert.equal(f.calls.length,0);
+  assert.equal(f.reviews.length,0);
+});
 
 async function waitingReview() {
   let checks = 0;
@@ -1186,14 +1267,14 @@ test('automated Guide review assesses the result once and waits for the next app
   f.workflow.sync();
   assert.equal(f.reviews.length,1);
   assert.equal(f.calls.length,1);
-  f.tasks.review(3);
+  f.application.review(3);
   const preview = f.messages.at(-1);
   assert.equal(preview.options[0].value,'current');
   assert.equal(preview.instructions,'Add a list view.');
   assert.equal(f.calls.length,1);
   f.tasks.prepare({token:preview.token,destination:'current',indices:[3],format:'original'});
   f.chat.connection.reply = async () => '{"decision":"complete","review":"Tracker complete.","instructions":""}';
-  await f.tasks.run({id:f.tasks.preview.id,draft:'Add a list view.',effort:'low',automation:f.config});
+  await f.application.run({id:f.tasks.preview.id,draft:'Add a list view.',effort:'low',automation:f.config});
   await finish();
   assert.equal(f.workflow.state.count,2);
   assert.equal(f.workflow.state.stage,'complete');
@@ -1203,7 +1284,7 @@ test('automated Guide review assesses the result once and waits for the next app
 
 test('review falls back to the confirmed effort, stale permission and private task requests are rejected',async () => {
   const f = automated(async () => ({advice:{effort:'unsupported'}}));
-  await assert.rejects(f.tasks.run({...f.request,share:false,automation:f.config}));
+  await assert.rejects(f.application.run({...f.request,share:false,automation:f.config}));
   assert.equal(f.calls.length,0);
   await f.run();
   await finish();
@@ -1227,7 +1308,7 @@ test('clarification pauses before review and restart never authorises replay',as
   await finish();
   assert.equal(f.workflow.state.reason,'Which storage format?');
   assert.equal(f.reviews.length,0);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:() => null,publish:() => {},warn:assert.fail});
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   assert.equal(f.calls.length,1);
@@ -1300,7 +1381,7 @@ test('a corrected proposal never runs automatically, including after a restart',
   await f.run();
   await finish();
   assert.equal(f.chat.entries.at(-1).decision,'correct');
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:() => null,publish:() => {},warn:assert.fail});
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   restored.handle({action:'resume',id:restored.state.id,config:{...f.config,version:restored.version}});
@@ -1331,7 +1412,7 @@ test('a plan advances one reviewed milestone, survives restart and waits for exp
     results.push(history.at(-1).content);
     return JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show saved items.'});
   };
-  await f.tasks.run({...f.request,automation:config});
+  await f.application.run({...f.request,automation:config});
   await finish();
   assert.match(f.calls[0].input[0].text,/Create schema and test migration/);
   assert.doesNotMatch(f.calls[0].input[0].text,/SQLite only|Show saved items in list/);
@@ -1342,7 +1423,7 @@ test('a plan advances one reviewed milestone, survives restart and waits for exp
   assert.equal(f.workflow.state.stage,'approval');
   assert.deepEqual(f.workflow.state.plan.pending,['Show saved items in list']);
   assert.equal(f.workflow.state.plan.completed[0].evidence,trackerEvidence.evidence);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,publish:()=>{},warn:assert.fail});
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   assert.deepEqual(restored.state.plan,f.workflow.state.plan);
@@ -1353,15 +1434,15 @@ test('a plan advances one reviewed milestone, survives restart and waits for exp
   assert.match(markdown,/README updated/);
   assert.equal(restored.exportPlan('other'),undefined);
   assert.equal(f.calls.length,1);
-  f.tasks.review(3);
+  f.application.review(3);
   f.tasks.prepare({token:f.messages.at(-1).token,destination:'current',indices:[3],format:'original'});
   const next = {...config,planTask:f.workflow.state.task,plan:{pending:['Show saved items in list'],notes:'SQLite only'}};
   assert.ok(f.tasks.preview);
   const request = {id:f.tasks.preview.id,draft:'Show saved items.',effort:'low',automation:next};
-  await assert.rejects(f.tasks.run({...request,automation:config}),/plan changed/);
+  await assert.rejects(f.application.run({...request,automation:config}),/plan changed/);
   assert.equal(f.calls.length,1);
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'complete',review:'Complete.',instructions:''});
-  await f.tasks.run(request);
+  await f.application.run(request);
   await finish();
   assert.equal(f.workflow.state.stage,'complete');
   assert.equal(f.workflow.state.plan.completed.length,2);
@@ -1378,7 +1459,7 @@ test('corrections, missing evidence and premature completion leave milestones ou
   ]) {
     const f = automated();
     f.chat.connection.reply = async () => JSON.stringify({...result,review:'Not finished'});
-    await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+    await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
     await finish();
     assert.equal(f.workflow.state.stage,result.decision === 'correct' ? 'approval' : 'paused');
     assert.equal(f.workflow.state.plan.completed.length,0);
@@ -1391,11 +1472,11 @@ test('corrections, missing evidence and premature completion leave milestones ou
 test('malformed plans are rejected before dispatch and completed evidence cannot be injected',async () => {
   const f = automated();
   for (const pending of [[],[''],['a'.repeat(301)],Array(31).fill('one')]) {
-    await assert.rejects(f.tasks.run({...f.request,automation:{...f.config,plan:{pending,notes:''}}}),/milestones/);
+    await assert.rejects(f.application.run({...f.request,automation:{...f.config,plan:{pending,notes:''}}}),/milestones/);
   }
   assert.equal(f.calls.length,0);
   const forged = {...f.config,plan:{...trackerPlan(),completed:['fake']}};
-  await f.tasks.run({...f.request, guidance:true, automation:forged});
+  await f.application.run({...f.request, guidance:true, automation:forged});
   await finish();
   assert.equal(f.workflow.state.plan.completed.length,0);
   assert.match(f.calls[0].input[0].text,/user approved changes/);
@@ -1404,7 +1485,7 @@ test('malformed plans are rejected before dispatch and completed evidence cannot
 test('switching pairs preserves a paused plan and its evidence, without restoring approval',async () => {
   const f = automated();
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show items.'});
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
   await finish();
   const {chat,codex} = f.service.stores;
   const first = f.workflow.state;
@@ -1414,7 +1495,7 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   f.workflow.accepted({chat:chat.activeId,codex:codex.activeId,id:'second-task'},
     {...f.config,plan:{pending:['Add a filter'],notes:''}});
   await f.workflow.tail;
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,publish:()=>{},warn:assert.fail});
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.plan.pending[0],'Add a filter');
   assert.equal(restored.exportPlan(first.id),undefined);
@@ -1449,7 +1530,7 @@ test('Resume reconciles a paused plan and later direct Work without replaying ta
   const f = automated();
   const plan = trackerPlan();
   plan.pending.push('Export list');
-  await f.tasks.run({...f.request,automation:{...f.config,plan}});
+  await f.application.run({...f.request,automation:{...f.config,plan}});
   f.workflow.pause();
   await finish();
   const {id,task} = f.workflow.state;
@@ -1461,7 +1542,7 @@ test('Resume reconciles a paused plan and later direct Work without replaying ta
       {kind:'command',status:'completed',exitCode:0,lines:['private command']},
       {kind:'files',status:'completed',lines:['list.js']}]});
   const snapshots = [];
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,checker:()=>null,
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,
     publish:s => snapshots.push(s),warn:assert.fail});
   restored.sync();
   const {followUps,version} = snapshots.at(-1);
@@ -1496,7 +1577,7 @@ test('Resume reconciles a paused plan and later direct Work without replaying ta
 test('a later direct turn allows a fresh review after approval without sharing its summary by default', async () => {
   const f = automated();
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
   await finish();
   const {id,task,plan} = f.workflow.state;
   f.workflow.pause();
@@ -1533,7 +1614,7 @@ test('recovery rejects skipped milestones, unsupported evidence and mismatched n
 test('a blocked recovery keeps verified progress and retries only outstanding milestones', async () => {
   const f = automated();
   const config = {...f.config,plan:trackerPlan()};
-  await f.tasks.run({...f.request,automation:config});
+  await f.application.run({...f.request,automation:config});
   f.workflow.pause();
   await finish();
   const w = f.workflow.state;
@@ -1580,7 +1661,7 @@ test('concurrent refreshes recover a unique Work result once and leave automatio
     if (method === 'thread/read') return {thread:{id:'thread',turns}};
     throw Error('Lost connection');
   };
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
   await finish();
   const refresh = () => f.tasks.handle({action:'refresh',id:f.request.id});
   await refresh();
@@ -1610,7 +1691,7 @@ test('concurrent refreshes recover a unique Work result once and leave automatio
 test('project plan survives history clearing and continues via a new, explicitly approved proposal', async t => {
   const f = projectFixture(t);
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
-  await f.tasks.run({...f.request,automation:{...f.config,planTitle:'List tracker',plan:trackerPlan()}});
+  await f.application.run({...f.request,automation:{...f.config,planTitle:'List tracker',plan:trackerPlan()}});
   await finish();
   const [name] = f.plans.list();
   assert.equal(name,'list-tracker.md');
@@ -1623,7 +1704,7 @@ test('project plan survives history clearing and continues via a new, explicitly
   assert.equal(stored.plan,undefined);
   assert.equal(stored.goal,undefined);
   assert.equal(stored.project.name,name);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,plans:f.plans,
+  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
     checker:()=>null,publish:()=>{},warn:assert.fail});
   assert.equal(restored.state.stage,'paused');
   assert.deepEqual(restored.state.plan.pending,doc.plan.pending);
@@ -1633,7 +1714,7 @@ test('project plan survives history clearing and continues via a new, explicitly
   f.workflow.offer(doc.project);
   assert.equal(f.calls.length,1);
   const index = f.chat.entries.length-1;
-  f.tasks.review(index);
+  f.application.review(index);
   const preview = f.messages.at(-1);
   assert.equal(preview.project.project.name,name);
   f.tasks.prepare({token:preview.token,destination:'current',indices:[index],format:'original'});
@@ -1642,7 +1723,7 @@ test('project plan survives history clearing and continues via a new, explicitly
     return JSON.stringify({...trackerEvidence,decision:'complete',review:'Complete',instructions:''});
   };
   assert.ok(f.tasks.preview);
-  await f.tasks.run({id:f.tasks.preview.id,draft:'Show saved items',effort:'low',
+  await f.application.run({id:f.tasks.preview.id,draft:'Show saved items',effort:'low',
     automation:{...f.config,plan:{pending:doc.plan.pending,notes:doc.plan.notes}}});
   await finish();
   assert.equal(f.workflow.state.stage,'complete');
@@ -1660,7 +1741,7 @@ test('a concurrent edit during Guide review pauses without applying stale progre
     f.fs.appendFileSync(doc.file,'\nManual decision\n');
     return JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
   };
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
   await finish();
   assert.equal(f.workflow.state.stage,'paused');
   assert.equal(f.workflow.state.plan.completed.length,0);
@@ -1675,12 +1756,12 @@ test('editing a saved plan after preview prevents dispatch until a fresh review'
   const doc = f.plans.read(f.plans.list()[0]);
   f.workflow.offer(doc.project);
   const index = f.chat.entries.length-1;
-  f.tasks.review(index);
+  f.application.review(index);
   const {token} = f.messages.at(-1);
   f.tasks.prepare({token,destination:'current',indices:[index],format:'original'});
   assert.ok(f.tasks.preview);
   f.fs.appendFileSync(doc.file,'\nNew constraint\n');
-  await assert.rejects(f.tasks.run({id:f.tasks.preview.id,draft:doc.plan.pending[0],effort:'low',
+  await assert.rejects(f.application.run({id:f.tasks.preview.id,draft:doc.plan.pending[0],effort:'low',
     automation:{...f.config,plan:trackerPlan()}}),/plan changed/);
   assert.equal(f.calls.length,0);
   assert.match(f.plans.read(doc.project.name).activity,/New constraint/);
@@ -1690,7 +1771,7 @@ test('resuming a legacy paused plan migrates reviewed progress and records a fai
   const f = projectFixture(t);
   f.workflow.plans = undefined;
   const plan = trackerPlan();
-  await f.tasks.run({...f.request,automation:{...f.config,plan}});
+  await f.application.run({...f.request,automation:{...f.config,plan}});
   f.workflow.pause();
   await finish();
   f.workflow.plans = f.plans;
@@ -1715,7 +1796,7 @@ test('run until complete chains verified milestones in the same thread without i
   plan.pending.push('Verify the tracker');
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
     ...(f.calls.length === 3 ? {decision:'complete',instructions:''} : {decision:'propose',instructions:'Check accessibility.'})});
-  await f.tasks.run({...f.request,guidance:true,automation:{...f.config,plan,runUntilComplete:true}});
+  await f.application.run({...f.request,guidance:true,automation:{...f.config,plan,runUntilComplete:true}});
   await finish();
   const w = f.workflow.state;
   assert.equal(w.stage,'complete');
@@ -1733,10 +1814,10 @@ test('automatic continuation requires a plan and verified forward progress', asy
   for (const decision of ['propose','correct','blocked']) {
     const f = automated();
     const config = {...f.config,runUntilComplete:true};
-    await assert.rejects(f.tasks.run({...f.request,automation:config}),/milestone plan/);
+    await assert.rejects(f.application.run({...f.request,automation:config}),/milestone plan/);
     f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,milestoneMet:false,decision,
       review:'Needs work.',instructions:decision === 'blocked' ? '' : 'Try again.'});
-    await f.tasks.run({...f.request,automation:{...config,plan:trackerPlan()}});
+    await f.application.run({...f.request,automation:{...config,plan:trackerPlan()}});
     await finish();
     assert.equal(f.workflow.runUntilComplete,false);
     assert.equal(f.workflow.state.stage,decision === 'blocked' ? 'paused' : 'approval');
@@ -1753,7 +1834,7 @@ test('pause or a changed Work model between review and dispatch stops continuati
       if (pause) f.workflow.pause();
       else f.codex.model = {id:'different',efforts:['low']};
     };
-    await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+    await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
     await finish();
     assert.equal(f.calls.length,1);
     assert.equal(f.workflow.state.stage,'paused');
@@ -1763,7 +1844,7 @@ test('pause or a changed Work model between review and dispatch stops continuati
 
 test('failed verification stops automatic advancement before Guide marks the milestone met', async () => {
   const f = automated();
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
   f.codex.entries.at(-1).activities.push({kind:'command',lines:['npm test'],status:'failed',exitCode:1});
   await finish();
   assert.equal(f.workflow.state.stage,'paused');
@@ -1792,7 +1873,7 @@ test('final review receives bundle evidence and resolved retries before closing 
     return JSON.stringify({...trackerEvidence,milestoneMet:verified,decision:verified ? 'complete' : 'blocked',
       review:verified ? 'Verified.' : 'Missing checks.',evidence:'Tests and bundle passed.',instructions:''});
   };
-  await f.tasks.run({...f.request,automation:{...f.config,plan,runUntilComplete:true}});
+  await f.application.run({...f.request,automation:{...f.config,plan,runUntilComplete:true}});
   const command = (text,exitCode) => ({kind:'command',lines:[text],status:exitCode ? 'failed' : 'completed',exitCode});
   f.codex.entries.at(-1).activities.push(command('npm test',1),command('npm test',0),
     command("/bin/zsh -lc 'npm run bundle'",0));
@@ -1808,7 +1889,7 @@ test('final review receives bundle evidence and resolved retries before closing 
 
 test('a failed bundle still pauses automation despite other successes or compound commands', async () => {
   const f = automated();
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
   f.codex.entries.at(-1).activities.push(
     {kind:'command',lines:['npm run bundle'],status:'failed',exitCode:1},
     {kind:'command',lines:['npm run bundle || true'],status:'completed',exitCode:0},
@@ -1833,7 +1914,7 @@ function gitFixture(t, plan = trackerPlan()) {
   assert.ok(f.tasks.preview);
   f.codex.cwd = f.tasks.preview.cwd = root;
   const automation = {...f.config,plan,runUntilComplete:true,commitMilestones:true};
-  const run = () => f.tasks.run({...f.request,automation});
+  const run = () => f.application.run({...f.request,automation});
   const wait = async () => {
     for (let i=0;i<500;i++) {
       if (['paused','approval','complete'].includes(f.workflow.state?.stage)) return;
@@ -2228,14 +2309,14 @@ test('blocked reviews leave the plan uncommitted and revoke Git permission', asy
 test('Open plan reconnects a renamed and retitled plan only after confirmation and stays paused', async t => {
   const f = projectFixture(t);
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
-  await f.tasks.run({...f.request,automation:{...f.config,planTitle:'Old',plan:trackerPlan()}});
+  await f.application.run({...f.request,automation:{...f.config,planTitle:'Old',plan:trackerPlan()}});
   await finish();
   const old = f.plans.read('old.md');
   const file = require('node:path').join(f.plans.directory(),'renamed.md');
   f.fs.renameSync(old.file,file);
   f.fs.writeFileSync(file,f.fs.readFileSync(file,'utf8').replace('# Old','# New').replace(old.goal,'Updated goal'));
   const warnings = [];
-  const restore = () => new WorkflowCoordinator({storage:f.tasks.storage,tasks:f.tasks,plans:f.plans,
+  const restore = () => new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
     checker:()=>null,publish:()=>{},warn:message=>warnings.push(message)});
   const workflow = restore();
   const {task,chat,codex} = workflow.state;

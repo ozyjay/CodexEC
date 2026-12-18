@@ -14,7 +14,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
 - [x] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
 - [x] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
-- [ ] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
+- [x] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 - [ ] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
 - [ ] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
 - [ ] **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
+**M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
 
 ## Activity
 
@@ -362,3 +362,32 @@ HEAD at recording · 50000056472a31de2a7bcf8aca317e155fbe1fe3
 - Documentation · README.md:165–167 explains verification outcomes and reruns. docs/architecture.md:174–176 documents evidence ownership, compatibility and automation safeguards. CHANGELOG.md:5 records the change. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M9 — Decouple task and workflow coordinators. Inspect src/workflow/tasks.cjs, src/workflow/workflow.cjs and src/extension.cjs. Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator should require a reference to the other. Add isolated coordinator tests and integration coverage for acceptance, completion, recovery, cancellation and automatic continuation. Preserve M1–M8 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes and changelog. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:58:58.794Z
+
+Milestone · **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
+
+HEAD at recording · a01846e329594943184f11c03d9f9ade1ed696a0
+
+> Codex task · completed
+> Recorded changes · 7 files
+> Updated src/workflow/tasks.cjs
+> Updated src/extension.cjs
+> Updated src/workflow/application.cjs
+> Updated src/workflow/workflow.cjs
+> Updated test/handover.test.cjs
+> Updated CHANGELOG.md
+> Updated docs/architecture.md
+> Commands · 20 succeeded, 3 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · propose · 2026-12-18T07:59:29.053Z
+
+- Verified · **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
+- Evidence · src/workflow/application.cjs:5–73, tasks.cjs:237, workflow.cjs:370–371 and src/extension.cjs:154 confirm the orchestration boundary. test/handover.test.cjs:348,674–698,775–803,1793 covers independent outcomes, recovery and continuation. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. No required acceptance evidence is missing.
+- Documentation · docs/architecture.md:75,168 documents application-level coordination and Git authorisation. CHANGELOG.md:5 records the separation. README.md:139–169 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M10 — Simplify WorkflowCoordinator. Inspect src/workflow/workflow.cjs and the extracted application, transition, review, effort, persistence, verification and Git boundaries. Remove redundant responsibilities and legacy execution paths. Retain lifecycle orchestration while delegating specialised decisions and operations through explicit interfaces. Add focused regression tests demonstrating delegation and preserved behaviour. Retain M1–M9 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes, changelog and README if affected. Report results and remaining limitations. Exclude later milestones and guidance edits.
