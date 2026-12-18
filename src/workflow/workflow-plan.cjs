@@ -1,3 +1,22 @@
+const {supported} = require('./workflow-effort.cjs');
+
+function validateAutomation(config, previous, {share,version,model,hasPlans}) {
+  if (previous?.project) {
+    if (config.goal !== previous.goal || config.plan?.notes !== previous.plan.notes ||
+        JSON.stringify(config.plan?.pending) !== JSON.stringify(previous.plan.pending))
+      throw Error('The project plan changed. Reopen it before continuing.');
+  }
+  validatePlan(config.plan,previous?.plan);
+  if (config.commitMilestones !== undefined && (config.commitMilestones !== true || !config.plan || !hasPlans))
+    throw Error('Milestone commits require a saved project plan.');
+  if (config.runUntilComplete !== undefined && (config.runUntilComplete !== true || !config.plan))
+    throw Error('Run until complete requires a milestone plan.');
+  if (!share || config.version !== version || typeof config.goal !== 'string' ||
+      !config.goal.trim() || config.goal.length > 4000 || typeof config.adaptive !== 'boolean' ||
+      !supported(model,config.effort))
+    throw Error('Check the goal, Guide model, effort and sharing settings before automating.');
+}
+
 // The editor can change outstanding work. Only a validated Guide review adds evidence.
 function validatePlan(config, previous) {
   if (config === undefined && !previous) return;
@@ -96,4 +115,4 @@ function planMarkdown({goal,plan,stage,reason}) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = {validatePlan,editPlan,planPrompt,reconciliation,reviewEvidence,recordReview,planMarkdown};
+module.exports = {validateAutomation,validatePlan,editPlan,planPrompt,reconciliation,reviewEvidence,recordReview,planMarkdown};

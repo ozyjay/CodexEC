@@ -1,13 +1,9 @@
-const {MilestoneGit} = require('./milestone-git.cjs');
-const transitions = require('./workflow-transitions.cjs');
-const {WorkflowStore} = require('./workflow-store.cjs');
-const {summary, verificationEvidence} = require('../usage/task-result.cjs');
 const {randomUUID} = require('node:crypto');
-const {recentAssessmentHistory} = require('../assessment/assessment-history.cjs');
-
-const {validatePlan,editPlan,recordReview,planMarkdown} = require('./workflow-plan.cjs');
-const {recentActivity,reviewPrompt,parseReview} = require('./workflow-review.cjs');
-const {supported,assessmentPrompt,reviewEffort} = require('./workflow-effort.cjs');
+const {summary} = require('../usage/task-result.cjs');
+const transitions = require('./workflow-transitions.cjs');
+const {validateAutomation,planMarkdown} = require('./workflow-plan.cjs');
+const {preparePlan,saveReview} = require('./project-plans.cjs');
+const {recentActivity} = require('./workflow-review.cjs');
 
 // Live consent is never restored from workspace state.
 class WorkflowCoordinator {
@@ -15,17 +11,15 @@ class WorkflowCoordinator {
   onContinuation;
   runUntilComplete = false;
   version = 1;
-  check = Number.MAX_SAFE_INTEGER;
-  constructor(options) {
-    const {storage, handover, history, checker, publish, warn, plans} = options;
+  constructor({store,plans,warn,handover,history,reviewer,publish,verify}) {
     this.plans = plans;
-    this.dirtyWorkspace = options.dirtyWorkspace ?? (() => false);
-    this.store = new WorkflowStore(storage,plans,warn);
+    this.store = store;
+    this.reviewer = reviewer;
+    this.verify = verify;
     this.history = history;
     this.h = handover;
     this.chat = handover.sessions.chat;
     this.work = handover.sessions.codex;
-    this.checker = checker;
     this.signature = JSON.stringify(this.environment());
     this.publish = publish;
     this.warn = warn;
@@ -92,9 +86,8 @@ class WorkflowCoordinator {
 
   environment() {
     const {connection, access} = this.chat;
-    const checker = this.checker();
     return {model:connection.chatModel?.id, local:!!connection.local, root:this.chat.workspace?.(),
-      web:access.web, files:access.files, skills:!!access.skills, checker:checker?.provider ?? 'rules', checkModel:checker?.model};
+      web:access.web, files:access.files, skills:!!access.skills, ...this.reviewer.settings()};
   }
 
   matches(w) {
@@ -154,10 +147,6 @@ class WorkflowCoordinator {
     }
   }
 
-  get tail() {
-    return this.store.tail;
-  }
-
   save() {
     return this.store.save(this.state,this.otherPlans);
   }
@@ -206,48 +195,26 @@ class WorkflowCoordinator {
       throw Error('The plan changed. Reopen task review.');
     const previous = source || (same ? w : undefined);
     if (previous?.unavailable) throw Error('Reopen the project plan first.');
-    if (previous?.project) {
-      this.plans.check(previous.project);
-      if (config.goal !== previous.goal || config.plan?.notes !== previous.plan.notes ||
-          JSON.stringify(config.plan?.pending) !== JSON.stringify(previous.plan.pending))
-        throw Error('The project plan changed. Reopen it before continuing.');
-    }
-    validatePlan(config.plan,previous?.plan);
-    if (config.commitMilestones !== undefined && (config.commitMilestones !== true || !config.plan || !this.plans))
-      throw Error('Milestone commits require a saved project plan.');
-    if (config.runUntilComplete !== undefined && (config.runUntilComplete !== true || !config.plan))
-      throw Error('Run until complete requires a milestone plan.');
-    if (!share || config.version !== this.version || typeof config.goal !== 'string' ||
-        !config.goal.trim() || config.goal.length > 4000 || typeof config.adaptive !== 'boolean' ||
-        !supported(this.chat.connection.chatModel,config.effort))
-      throw Error('Check the goal, Guide model, effort and sharing settings before automating.');
+    if (previous?.project) this.plans.check(previous.project);
+    validateAutomation(config,previous,{share,version:this.version,model:this.chat.connection.chatModel,hasPlans:!!this.plans});
     return previous;
   }
 
-  async startGit(cwd) {
-    if (!cwd || cwd !== this.plans.root()) throw Error('Open the trusted Git workspace used by Work.');
-    return new MilestoneGit(cwd,this.dirtyWorkspace).start();
-  }
-
-  prepare(config, previous) {
-    if (!config?.plan || !this.plans) return;
-    const prepared = {planTitle:config.planTitle,goal:config.goal.trim(),plan:editPlan(config.plan,previous?.plan),project:previous?.project};
-    this.plans.save(prepared);
-    return prepared;
-  }
-
-  nextId(chat, codex, prepared) {
+  prepare(chat, codex, config, previous, git) {
+    if (!config) return;
+    const prepared = preparePlan(this.plans,config,previous);
     const old = this.state;
-    return old && old.project?.name === prepared?.project?.name && old.chat === chat && old.codex === codex &&
-      old.stage !== 'complete' ? old.id : randomUUID();
+    const same = old && old.project?.name === prepared.project?.name && old.chat === chat &&
+      old.codex === codex && old.stage !== 'complete';
+    return {id:same ? old.id : randomUUID(),prepared,config,git};
   }
 
-  accepted(record, config, prepared = /** @type {any} */ (undefined), git = /** @type {MilestoneGit | undefined} */ (undefined),
-      id = config && this.nextId(record.chat,record.codex,prepared)) {
-    if (!config) {
+  accepted(record, approval) {
+    if (!approval) {
       if (this.authorised) this.pause('Automation is off for this task.');
       return;
     }
+    const {id,prepared,config,git} = approval;
     this.recovery = undefined;
     const {chat,codex,id:task} = record;
     const old = this.state;
@@ -255,39 +222,44 @@ class WorkflowCoordinator {
     if (old?.plan && (old.chat !== chat || old.codex !== codex)) {
       this.otherPlans.push(old.stage === 'complete' ? old : {...old,stage:'paused',reason:'Review settings to resume this plan.'});
     }
-    if (prepared) this.otherPlans = this.otherPlans.filter(item =>
+    if (prepared.project) this.otherPlans = this.otherPlans.filter(item =>
       !(item.chat === chat && item.codex === codex) && item.project?.name !== prepared.project.name);
-    this.state = {id, chat, codex, task, goal:config.goal.trim(),
+    this.state = {id, chat, codex, task,
       adaptive:config.adaptive, effort:config.effort, count:same ? old.count : 0,
-      plan:editPlan(config.plan,same ? old.plan : undefined),...prepared};
+      ...prepared};
     this.git = git;
     this.runUntilComplete = config.runUntilComplete === true;
     this.authorised = true;
     this.set('working');
   }
 
+  logWork(w,record) {
+    if (this.chat.workspace && record.cwd && record.cwd !== this.chat.workspace()) throw Error('Workspace changed.');
+    if (w.logged === record.id) return;
+    this.plans.recordWork(w,record);
+    w.logged = record.id;
+  }
+
   // Recovery may append evidence, but never starts a review.
   finished(record, recovered = false) {
     const w = this.state;
     if (w?.task !== record.id) return;
-    if (w.project && !w.unavailable && record.share && record.summary && w.logged !== record.id) {
-      if (this.chat.workspace && record.cwd && record.cwd !== this.chat.workspace()) return this.planConflict();
-      try {
-        this.plans.recordWork(w,record);
-        w.logged = record.id;
-        this.save();
-      } catch { return this.planConflict(); }
+    const log = w.project && !w.unavailable && record.share && record.summary && w.logged !== record.id;
+    const count = record.state === 'completed' && !w.counted;
+    if (log) {
+      try { this.logWork(w,record); }
+      catch { return this.planConflict(); }
     }
-    if (record.state === 'completed' && !w.counted) {
+    if (count) {
       w.count++;
       w.counted = true;
-      this.save();
-      this.reconcile();
     }
+    if (log || count) this.save();
+    if (count) this.reconcile();
     const verificationRequired = this.runUntilComplete || !!this.git;
     const entry = verificationRequired && this.work.entries.find(e => e.taskId === record.id);
     const next = transitions.afterWork(w,record,{recovered,authorised:this.authorised,verificationRequired,
-      verification:entry && verificationEvidence(entry).outcome,linkId:this.h.link('chat',w.chat)?.id});
+      verification:entry && this.verify(entry).outcome,linkId:this.h.link('chat',w.chat)?.id});
     if (!next) return;
     if ('reason' in next) return this.pause(next.reason);
     w.link = next.link;
@@ -324,47 +296,24 @@ class WorkflowCoordinator {
       hasPlan:!!message.config.plan});
     if (!next) return;
     if (next.stage === 'paused') return this.pause(next.reason);
-    const {effort, goal, adaptive} = message.config;
-    try {
-      const prepared = this.prepare(message.config,w);
-      if (prepared) Object.assign(w,prepared);
-    } catch { return this.planConflict(); }
-    Object.assign(w,{effort, goal:goal.trim(), adaptive, link:link?.id, plan:editPlan(message.config.plan,w.plan)});
+    const {effort,adaptive} = message.config;
+    try { Object.assign(w,preparePlan(this.plans,message.config,w),{effort,adaptive,link:link?.id}); }
+    catch { return this.planConflict(); }
     this.authorised = true;
     if (next.stage === 'waiting' && w.plan) this.recovery = {summaries,through:later.at(-1)?.id};
     this.set(next.stage,next.reason);
   }
 
-  async assess(w, entry, summary, signal) {
-    const checker = this.checker();
-    const model = this.chat.connection.chatModel;
-    const start = Date.now(), checkId = this.check--;
-    const usage = [];
-    const {draft,fitsChecker,rulesInstructions} = assessmentPrompt(w,entry.draft,summary);
-    const input = {mode:'chat',draft,access:this.chat.access,allowedEfforts:model.efforts,
-      history:recentAssessmentHistory(this.chat.entries),onUsage:u => usage.push(u)};
-    let advice;
-    try {
-      if (checker && !fitsChecker) advice = null;
-      else if (checker) advice = (await checker.assess(input, AbortSignal.any([signal,AbortSignal.timeout(45000)])))?.advice;
-      else {
-        const {assessReview} = await import('../../media/assessment/assessment.mjs');
-        advice = assessReview({goal:w.goal,instructions:rulesInstructions,verification:verificationEvidence(entry),model,access:input.access});
-      }
-    } catch { /* An unavailable checker falls back to the confirmed effort. */ }
-    if (signal.aborted) return;
-    const choice = reviewEffort(w,model,advice);
-    this.chat.metrics?.record('check',{start,checkId,provider:checker?.provider ?? 'rules',model:checker?.model,
-      workflow:w.id, automatic:true, usage, recommendation:choice.recommendation, status:choice.status});
-    return {checkId,...choice};
+  current(w, signal) {
+    this.reconcile();
+    return !signal.aborted && this.state === w && this.authorised;
   }
 
   async advance(w, review, record, signal) {
     const revision = this.h.revision();
     try {
       await Promise.all([this.set('continuing'), this.h.stores.chat.flush()]);
-      this.reconcile();
-      if (signal.aborted || this.state !== w || !this.runUntilComplete || w.stage !== 'continuing') return;
+      if (!this.current(w,signal) || !this.runUntilComplete || w.stage !== 'continuing') return;
       if (revision !== this.h.revision() || this.chat.entries.at(-1) !== review)
         return this.pause('Conversation changed before the next task.');
       if (!this.onContinuation) throw Error('Work unavailable.');
@@ -385,12 +334,8 @@ class WorkflowCoordinator {
     if ('reason' in next) return this.pause(next.reason);
     let activity;
     if (w.project) {
-      if (this.chat.workspace && record.cwd && record.cwd !== this.chat.workspace()) return this.planConflict();
       try {
-        if (w.logged !== record.id) {
-          this.plans.recordWork(w,record);
-          w.logged = record.id;
-        }
+        this.logWork(w,record);
         const history = this.plans.check(w.project).activity;
         activity = recentActivity(history,record.summary);
       } catch { return this.planConflict(); }
@@ -398,71 +343,55 @@ class WorkflowCoordinator {
     const revision = this.h.revision();
     this.revision = revision;
     await Promise.all([this.set(next.stage), this.h.stores.codex.flush(), this.history.save()]);
-    this.reconcile();
-    if (signal.aborted || this.state !== w) return;
-    const check = w.adaptive ? await this.assess(w,entry,record.summary,signal)
-      : {checkId:undefined,...reviewEffort(w,this.chat.connection.chatModel,undefined)};
-    this.reconcile();
-    if (!check || signal.aborted || this.state !== w) return;
+    if (!this.current(w,signal)) return;
+    const check = await this.reviewer.assess(w,entry,record.summary,signal);
+    if (!this.current(w,signal) || !check) return;
     const checked = transitions.afterCheck(w,this.authorised,check.question);
     if (!checked) return;
     if ('reason' in checked) return this.pause(checked.reason);
     w.review = randomUUID();
     await this.set(checked.stage);
-    this.reconcile();
-    if (signal.aborted || this.state !== w) return;
+    if (!this.current(w,signal)) return;
     if (revision !== this.h.revision() || this.chat.active || this.work.active || this.h.pending || this.h.preview)
       return this.pause('Conversation changed. Review before retrying.');
-    const {fallback,applied,effort} = check;
-    const review = {through:recovery?.through,status:'',decision:'',id:w.review,reviewTask:w.task,draft:'Review progress towards ' + w.goal,reply:'',fallback};
-    const options = {workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
-      applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,record.summary,w.plan && {...w.plan,activity},recovery),
-      parseReview:entry => parseReview(entry,w.plan,!!recovery),
-      onReviewed:async () => {
-        if (this.state !== w || signal.aborted) return;
-        const result = transitions.reviewResult(w,review,!!this.git);
-        if (!result) return;
-        if ('reason' in result) return this.pause(result.reason);
-        if (w.project) {
-          const updated = {...w,plan:structuredClone(w.plan)};
-          recordReview(updated,review);
-          try { this.plans.recordReview(updated,review); }
-          catch { return this.planConflict(); }
-          Object.assign(w,updated);
-        } else recordReview(w,review);
-        let commitError;
-        if (result.commit && this.git) {
-          const git = this.git;
-          const reviewedRevision = this.h.revision();
-          const guard = () => {
-            this.reconcile();
-            if (signal.aborted || this.state !== w || this.git !== git || w.stage !== 'committing' ||
-                this.plans.root() !== git.root || this.work.active || this.chat.active || this.h.revision() !== reviewedRevision)
-              throw Error('The session changed during commit.');
-            this.plans.check(w.project);
-          };
-          try {
-            await this.set('committing');
-            guard();
-            const item = w.plan.completed.at(-1);
-            w.lastCommit = await git.commit(item.title,record.id,w.project,guard);
-            guard();
-          } catch (error) {
-            if (signal.aborted || this.state !== w) return;
-            commitError = 'Plan saved. Check Git status and history before continuing. ' + (error instanceof Error ? error.message : '');
-          }
-        }
-        const outcome = transitions.afterReview(w,review,{runUntilComplete:this.runUntilComplete,commitError});
-        if (!outcome) return;
-        if (outcome.stage === 'paused') return this.pause(outcome.reason);
-        if (outcome.stage === 'continuing') return void this.advance(w,review,record,signal);
-        this.runUntilComplete = false;
-        this.git = undefined;
-        if (outcome.stage === 'complete') this.authorised = false;
-        this.set(outcome.stage,outcome.reason);
-      }};
-    if (!this.chat.start(review,effort,false,options)) this.pause('Guide is unavailable.');
+    const context = {entry,summary:record.summary,activity,recovery,check};
+    if (!this.reviewer.start(w,context,review => this.reviewed(w,review,record,signal)))
+      this.pause('Guide is unavailable.');
+  }
+
+  async reviewed(w,review,record,signal) {
+    if (this.state !== w || signal.aborted) return;
+    const result = transitions.reviewResult(w,review,!!this.git);
+    if (!result) return;
+    if ('reason' in result) return this.pause(result.reason);
+    try { saveReview(this.plans,w,review); }
+    catch { return this.planConflict(); }
+
+    let commitError;
+    if (result.commit) {
+      const git = this.git;
+      const revision = this.h.revision();
+      const current = () => this.current(w,signal) && this.git === git && w.stage === 'committing' &&
+        !this.work.active && !this.chat.active && this.h.revision() === revision;
+      try {
+        await this.set('committing');
+        if (!this.current(w,signal)) return;
+        const title = w.plan.completed.at(-1).title;
+        w.lastCommit = await git.commitReviewed({title,task:record.id,project:w.project},current);
+      } catch (error) {
+        commitError = 'Plan saved. Check Git status and history before continuing. ' + (error instanceof Error ? error.message : '');
+      }
+      if (signal.aborted || this.state !== w) return;
+    }
+    const outcome = transitions.afterReview(w,review,{runUntilComplete:this.runUntilComplete,commitError});
+    if (!outcome) return;
+    if (outcome.stage === 'paused') return this.pause(outcome.reason);
+    if (outcome.stage === 'continuing') return void this.advance(w,review,record,signal);
+    this.runUntilComplete = false;
+    this.git = undefined;
+    if (outcome.stage === 'complete') this.authorised = false;
+    this.set(outcome.stage,outcome.reason);
   }
 }
 
-module.exports = {WorkflowCoordinator, parseReview};
+module.exports = {WorkflowCoordinator};

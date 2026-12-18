@@ -15,7 +15,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
 - [x] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 - [x] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
-- [ ] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
+- [x] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
 - [ ] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
 - [ ] **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
 
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
+**M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
 
 ## Activity
 
@@ -391,3 +391,35 @@ HEAD at recording · a01846e329594943184f11c03d9f9ade1ed696a0
 - Documentation · docs/architecture.md:75,168 documents application-level coordination and Git authorisation. CHANGELOG.md:5 records the separation. README.md:139–169 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M10 — Simplify WorkflowCoordinator. Inspect src/workflow/workflow.cjs and the extracted application, transition, review, effort, persistence, verification and Git boundaries. Remove redundant responsibilities and legacy execution paths. Retain lifecycle orchestration while delegating specialised decisions and operations through explicit interfaces. Add focused regression tests demonstrating delegation and preserved behaviour. Retain M1–M9 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes, changelog and README if affected. Report results and remaining limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T08:04:53.308Z
+
+Milestone · **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
+
+HEAD at recording · 066355889f158b7e4269c3241293748c672e42b2
+
+> Codex task · completed
+> Recorded changes · 10 files
+> Added src/workflow/guide-review.cjs
+> Updated src/workflow/milestone-git.cjs
+> Updated src/workflow/project-plans.cjs
+> Updated src/workflow/workflow-plan.cjs
+> Updated src/workflow/application.cjs
+> Updated src/workflow/workflow.cjs
+> Updated test/handover.test.cjs
+> Updated test/workflow-coordinator.test.cjs
+> Updated CHANGELOG.md
+> Updated docs/architecture.md
+> Commands · 21 succeeded, 1 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Earlier failed checks passed on rerun.
+
+### Guide · propose · 2026-12-18T08:05:14.570Z
+
+- Verified · **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
+- Evidence · Independent static inspection: src/workflow/application.cjs:8–13, workflow.cjs:243–263,330–395, guide-review.cjs:1–57, milestone-git.cjs:178 and test/workflow-coordinator.test.cjs confirm the extracted boundaries and regression coverage. Work reports npm test, npm run typecheck and git diff --check exited 0 following reruns. Checks were not independently rerun. No required acceptance evidence is missing.
+- Documentation · docs/architecture.md:75,156 documents dependency construction and Guide review execution. CHANGELOG.md:5 records the simplification and consolidated completion save. README.md:139–183 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M11 — Enforce architectural boundaries. Inspect existing dependency checks and documented feature boundaries. Extend automated checks to reject prohibited cross-feature dependencies, preserving legitimate application-level composition and existing circular dependency detection. Add isolated tests demonstrating deliberate violations are detected and permitted dependencies pass. Retain M1–M10 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes and changelog. Report results and limitations. Exclude M12 and guidance edits.

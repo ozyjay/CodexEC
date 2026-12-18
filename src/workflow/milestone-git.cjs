@@ -22,11 +22,17 @@ function checkPrevious(actual, expected) {
 
 // One live authorisation covers a single branch and a chain of verified commits.
 class MilestoneGit {
-  constructor(root, dirty) {
+  static open(cwd, plans, dirty) {
+    if (!cwd || cwd !== plans.root()) throw Error('Open the trusted Git workspace used by Work.');
+    return new MilestoneGit(cwd,dirty,plans).start();
+  }
+
+  constructor(root, dirty, plans) {
     if (['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR'].some(key => process.env[key]))
       throw Error('Open the repository without Git directory or index overrides.');
     this.root = root;
     this.dirty = dirty;
+    this.plans = plans;
   }
 
   git(...args) {
@@ -169,7 +175,12 @@ class MilestoneGit {
     return mode + ' ' + this.hash(bytes);
   }
 
-  async commit(title, task, project, guard) {
+  async commitReviewed({title,task,project}, current) {
+    const guard = () => {
+      if (!current() || this.plans.root() !== this.root) throw Error('The session changed during commit.');
+      this.plans.check(project);
+    };
+    guard();
     const scope = this.scope;
     this.scope = undefined;
     if (!scope || scope.invalid || scope.id !== task || scope.name !== project.name) throw Error(unexpected);
@@ -206,6 +217,7 @@ class MilestoneGit {
     const head = await this.commitTree(tree,'Milestone: ' + subject,staged.status,guard);
     this.head = head;
     await this.start();
+    guard();
     return head.slice(0,8);
   }
 

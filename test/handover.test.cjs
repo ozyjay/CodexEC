@@ -338,7 +338,7 @@ test('local briefs require an advertised model and recheck locality and thinking
 
 const { TaskCoordinator } = require('../src/workflow/tasks.cjs');
 
-const {WorkflowApplication} = require('../src/workflow/application.cjs');
+const {WorkflowApplication,createWorkflow} = require('../src/workflow/application.cjs');
 
 test('task dispatch returns detached acceptance and completion outcomes without a workflow', async () => {
   const f = fixture();
@@ -669,19 +669,18 @@ test('restored task summaries distinguish shell writes and reported verification
   assert.match(summary(completed('check','- **Tests:** 128 passed, 1 failed, 0 skipped')),/128 passed, 1 failed/);
 });
 
-const {WorkflowCoordinator} = require('../src/workflow/workflow.cjs');
-
 test('workflow handles recovery and requests continuation by ID without a task coordinator', async () => {
   const f = fixture();
   const requests = [];
-  const workflow = new WorkflowCoordinator({
+  const workflow = createWorkflow({
     storage:f.service.storage,handover:f.service,history:{find:assert.fail,save:assert.fail},
     checker:()=>null,publish:()=>{},warn:assert.fail,
   });
   workflow.onContinuation = request => requests.push(request);
   const record = {chat:f.stores.chat.activeId,codex:f.stores.codex.activeId,id:'task',
     state:'completed',share:true,summary:'Done'};
-  workflow.accepted(record,{goal:'Tracker',plan:trackerPlan(),adaptive:false,effort:'low',runUntilComplete:true});
+  const config = {goal:'Tracker',plan:trackerPlan(),adaptive:false,effort:'low',runUntilComplete:true};
+  workflow.accepted(record,workflow.prepare(record.chat,record.codex,config,undefined,undefined));
   workflow.finished(record,true);
   workflow.finished(record,true);
   assert.equal(workflow.state.count,1);
@@ -1098,8 +1097,7 @@ test('repeated workflow reads return detached state without reconciling or runni
   const saved = structuredClone(f.values);
   const version = workflow.version;
   const controller = workflow.controller = new AbortController();
-  const {MilestoneGit} = require('../src/workflow/milestone-git.cjs');
-  const git = workflow.git = new MilestoneGit('test',assert.fail);
+  const git = workflow.git = {commitReviewed:assert.fail};
   workflow.runUntilComplete = true;
   f.chat.access = {...f.chat.access,web:false};
   for (const stage of ['working','waiting','checking','reviewing','committing','continuing','approval','paused','complete']) {
@@ -1308,7 +1306,7 @@ test('clarification pauses before review and restart never authorises replay',as
   await finish();
   assert.equal(f.workflow.state.reason,'Which storage format?');
   assert.equal(f.reviews.length,0);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   assert.equal(f.calls.length,1);
@@ -1381,7 +1379,7 @@ test('a corrected proposal never runs automatically, including after a restart',
   await f.run();
   await finish();
   assert.equal(f.chat.entries.at(-1).decision,'correct');
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:() => null,publish:() => {},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   restored.handle({action:'resume',id:restored.state.id,config:{...f.config,version:restored.version}});
@@ -1423,7 +1421,7 @@ test('a plan advances one reviewed milestone, survives restart and waits for exp
   assert.equal(f.workflow.state.stage,'approval');
   assert.deepEqual(f.workflow.state.plan.pending,['Show saved items in list']);
   assert.equal(f.workflow.state.plan.completed[0].evidence,trackerEvidence.evidence);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.stage,'paused');
   assert.deepEqual(restored.state.plan,f.workflow.state.plan);
@@ -1493,9 +1491,9 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   codex.activeId = 'second-work';
   f.workflow.onChange();
   f.workflow.accepted({chat:chat.activeId,codex:codex.activeId,id:'second-task'},
-    {...f.config,plan:{pending:['Add a filter'],notes:''}});
-  await f.workflow.tail;
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
+    f.workflow.prepare(chat.activeId,codex.activeId,{...f.config,plan:{pending:['Add a filter'],notes:''}},undefined,undefined));
+  await f.workflow.store.tail;
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,publish:()=>{},warn:assert.fail});
   restored.sync();
   assert.equal(restored.state.plan.pending[0],'Add a filter');
   assert.equal(restored.exportPlan(first.id),undefined);
@@ -1516,7 +1514,7 @@ test('switching pairs preserves a paused plan and its evidence, without restorin
   assert.equal(restored.state.stage,'paused');
   assert.ok(!restored.authorised);
   restored.handle({action:'end',id:first.id});
-  await restored.tail;
+  await restored.store.tail;
   chat.activeId = 'second-guide';
   codex.activeId = 'second-work';
   restored.onChange();
@@ -1542,7 +1540,7 @@ test('Resume reconciles a paused plan and later direct Work without replaying ta
       {kind:'command',status:'completed',exitCode:0,lines:['private command']},
       {kind:'files',status:'completed',lines:['list.js']}]});
   const snapshots = [];
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,checker:()=>null,
     publish:s => snapshots.push(s),warn:assert.fail});
   restored.sync();
   const {followUps,version} = snapshots.at(-1);
@@ -1597,7 +1595,7 @@ test('a later direct turn allows a fresh review after approval without sharing i
 });
 
 test('recovery rejects skipped milestones, unsupported evidence and mismatched next tasks atomically', () => {
-  const {parseReview} = require('../src/workflow/workflow.cjs');
+  const {parseReview} = require('../src/workflow/workflow-review.cjs');
   const plan = trackerPlan();
   const [a,b] = plan.pending.map(title => ({title,...trackerEvidence}));
   for (const result of [
@@ -1704,7 +1702,7 @@ test('project plan survives history clearing and continues via a new, explicitly
   assert.equal(stored.plan,undefined);
   assert.equal(stored.goal,undefined);
   assert.equal(stored.project.name,name);
-  const restored = new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
     checker:()=>null,publish:()=>{},warn:assert.fail});
   assert.equal(restored.state.stage,'paused');
   assert.deepEqual(restored.state.plan.pending,doc.plan.pending);
@@ -2133,7 +2131,8 @@ test('a file staged during review stops the milestone commit and stays staged al
 });
 
 function trackExecutablePlan(f,plan) {
-  const prepared = f.workflow.prepare({...f.config,plan},undefined);
+  const {preparePlan} = require('../src/workflow/project-plans.cjs');
+  const prepared = preparePlan(f.plans,{...f.config,plan},undefined);
   assert.ok(prepared);
   f.chat.entries[2].project = prepared.project;
   const path = 'docs/plans/' + prepared.project.name;
@@ -2316,7 +2315,7 @@ test('Open plan reconnects a renamed and retitled plan only after confirmation a
   f.fs.renameSync(old.file,file);
   f.fs.writeFileSync(file,f.fs.readFileSync(file,'utf8').replace('# Old','# New').replace(old.goal,'Updated goal'));
   const warnings = [];
-  const restore = () => new WorkflowCoordinator({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
+  const restore = () => createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
     checker:()=>null,publish:()=>{},warn:message=>warnings.push(message)});
   const workflow = restore();
   const {task,chat,codex} = workflow.state;

@@ -1,12 +1,24 @@
 const {asError} = require('../errors.cjs');
 const {WorkflowCoordinator} = require('./workflow.cjs');
+const {WorkflowStore} = require('./workflow-store.cjs');
+const {GuideReview} = require('./guide-review.cjs');
+const {MilestoneGit} = require('./milestone-git.cjs');
+const {verificationEvidence} = require('../usage/verification.cjs');
+
+function createWorkflow({storage,warn,handover,history,checker,publish,
+    plans = /** @type {import('./project-plans.cjs').ProjectPlans | undefined} */ (undefined)}) {
+  const store = new WorkflowStore(storage,plans,warn);
+  const reviewer = new GuideReview(handover.sessions.chat,checker,verificationEvidence);
+  return new WorkflowCoordinator({store,plans,warn,handover,history,reviewer,publish,verify:verificationEvidence});
+}
 
 // Only the application can combine a reviewed Work proposal with live automation consent.
 class WorkflowApplication {
   /** @param {import('./tasks.cjs').TaskCoordinator} tasks */
   constructor(tasks, options) {
     this.tasks = tasks;
-    this.workflow = new WorkflowCoordinator({...options,handover:tasks.handover,history:tasks.history});
+    this.workflow = createWorkflow({...options,handover:tasks.handover,history:tasks.history});
+    this.dirtyWorkspace = options.dirtyWorkspace ?? (() => false);
     tasks.onOutcome = ({kind,record}) => this.workflow.finished(record,kind === 'recovered');
     this.workflow.onContinuation = request => this.continuePlan(request);
   }
@@ -25,7 +37,7 @@ class WorkflowApplication {
     let previous = validate();
     let git;
     if (automation?.commitMilestones) {
-      git = await this.workflow.startGit(preview.cwd);
+      git = await MilestoneGit.open(preview.cwd,this.workflow.plans,this.dirtyWorkspace);
       if (!git || !this.tasks.valid(preview)) throw Error('Proposal changed. Review the task again.');
       previous = validate();
     }
@@ -51,13 +63,12 @@ class WorkflowApplication {
     const {tasks,workflow} = this;
     // Reject a stale destination before writing the plan.
     tasks.destination(proposal.preview);
-    const prepared = workflow.prepare(automation,previous);
-    const planFile = prepared?.project?.name;
     const {sourceId,destinationId} = proposal.preview.attachment;
-    const id = automation && workflow.nextId(sourceId,destinationId,prepared);
-    const outcome = tasks.dispatch(proposal,{workflow:id,planFile,milestone:automation?.plan?.pending[0],
+    const approval = workflow.prepare(sourceId,destinationId,automation,previous,git);
+    const planFile = approval?.prepared.project?.name;
+    const outcome = tasks.dispatch(proposal,{workflow:approval?.id,planFile,milestone:automation?.plan?.pending[0],
       recordPatch:git?.beginTask(proposal.request.id,planFile)});
-    workflow.accepted(outcome.record,automation,prepared,git,id);
+    workflow.accepted(outcome.record,approval);
     tasks.chat.onChange();
     return outcome;
   }
@@ -74,4 +85,4 @@ class WorkflowApplication {
   }
 }
 
-module.exports = {WorkflowApplication};
+module.exports = {WorkflowApplication,createWorkflow};

@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
+const {editPlan,recordReview} = require('./workflow-plan.cjs');
 
 const limit = 512 * 1024;
 const fileName = /^[a-z0-9][a-z0-9_-]{0,119}\.md$/i;
@@ -216,4 +217,21 @@ class ProjectPlans {
   }
 }
 
-module.exports = {ProjectPlans,parseDocument,renderDocument};
+// Inline plans use the same edit and evidence rules as Markdown-backed plans.
+function preparePlan(plans, config, previous) {
+  const updated = {goal:config.goal.trim(),plan:editPlan(config.plan,previous?.plan)};
+  if (!updated.plan || !plans) return updated;
+  const prepared = {...updated,planTitle:config.planTitle,project:previous?.project};
+  plans.save(prepared);
+  return prepared;
+}
+
+function saveReview(plans, w, review) {
+  if (!w.project) return recordReview(w,review);
+  const updated = {...w,plan:structuredClone(w.plan)};
+  recordReview(updated,review);
+  plans.recordReview(updated,review);
+  Object.assign(w,updated);
+}
+
+module.exports = {ProjectPlans,parseDocument,renderDocument,preparePlan,saveReview};
