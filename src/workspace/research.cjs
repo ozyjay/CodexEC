@@ -31,7 +31,8 @@ class Research {
   emptyOutput;
 
   /** @param {(name:string, outcome:string) => void} [logTool] */
-  constructor(access, root, authorised, report, logTool = () => {}) {
+  constructor(access, root, authorised, report, logTool = () => {}, plannedReview = false) {
+    this.plannedReview = plannedReview;
     this.access = access;
     this.root = root;
     this.authorised = authorised;
@@ -117,9 +118,15 @@ class Research {
       const start = args.line;
       if (!Number.isSafeInteger(start) || start < 1) throw Error(blocked);
       const lines = await this.text(relative, signal);
-      const chunk = lines.slice(start - 1, start + 198).join('\n').slice(0, limit);
+      const size = this.plannedReview ? 80 : 199;
+      const chunk = lines.slice(start - 1, start - 1 + size).join('\n').slice(0, limit);
       const excerpt = Buffer.from(chunk).subarray(0, Math.max(0, Math.min(this.remaining, limit) - 64)).toString();
-      this.report({file:relative, line:start, end:start + excerpt.split('\n').length - 1});
+      const end = start + excerpt.split('\n').length - 1;
+      this.report({file:relative, line:start, end});
+      if (this.plannedReview && (excerpt.length < chunk.length || chunk.length === limit))
+        return excerpt + '\n[Byte limit reached on line ' + end + '.]';
+      if (this.plannedReview && end < lines.length)
+        return excerpt + '\n[Excerpt ends here. Continue at line ' + (end + 1) + ' if needed.]';
       return excerpt;
     }
     const search = name === 'search';

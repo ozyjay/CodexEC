@@ -147,7 +147,10 @@ class ChatSession {
 
     const entryForReview = entry.reviewTask;
     const tasks = this.tasks?.() ?? [];
-    const history = this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
+    // A milestone prompt already carries the approved goal, decisions and current
+    // evidence. Replaying old reviews here repeats them on every research round.
+    const planned = options.reviewPrompt && options.step;
+    const history = planned ? [] : this.entries.flatMap((entry, index) => entry.status !== 'completed' ? [] : [
       { role: 'user', content: turnText(entry) },
       { role: 'assistant', content: entry.reply },
       ...tasks.filter(task => (!entryForReview || task.id !== entryForReview) && task.index === index && task.share !== false && task.summary)
@@ -208,7 +211,7 @@ class ChatSession {
         }, (tool, outcome) => {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
-        });
+        }, !!(options.reviewPrompt && options.step));
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
         tools:research ? ['local_time', ...(access.web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});

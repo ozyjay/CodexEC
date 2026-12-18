@@ -1407,6 +1407,7 @@ test('a plan advances one reviewed milestone, survives restart and waits for exp
   const config = {...f.config,plan:trackerPlan()};
   const results = [];
   f.chat.connection.reply = async (model,history) => {
+    assert.equal(history.length,1);
     results.push(history.at(-1).content);
     return JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',instructions:'Show saved items.'});
   };

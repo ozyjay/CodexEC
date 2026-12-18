@@ -123,3 +123,19 @@ test('a clarification takes precedence even when the checker also supplies an ef
     assert.equal(choice.fallback,false);
   }
 });
+
+test('routine review bounds checklist context while recovery keeps every title and approved summary', () => {
+  const pending = ['Check permissions','Verify recovery',...Array.from({length:27},(_,i)=>'Future step '+i+'x'.repeat(240))];
+  const milestone = {...plan,completed:[{title:'Old task'}],pending,activity:'User note · check active buffers'};
+  const prompt = reviewPrompt('Goal','Fix permissions','Observed · npm test · exit 1',milestone,undefined);
+  assert.match(prompt,/Check permissions/);
+  assert.match(prompt,/Verify recovery/);
+  assert.match(prompt,/exit 1/);
+  assert.match(prompt,/check active buffers/);
+  assert.doesNotMatch(prompt,/Future step|Old task/);
+  const recovery = reviewPrompt('Goal','Fix permissions','Done',milestone,{summaries:['Later test']});
+  assert.match(recovery,/Old task/);
+  assert.match(recovery,/Future step 26/);
+  assert.match(recovery,/Later test/);
+  assert.ok(prompt.length < recovery.length/2);
+});

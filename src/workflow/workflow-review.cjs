@@ -2,7 +2,9 @@ const {planPrompt,reconciliation,reviewEvidence} = require('./workflow-plan.cjs'
 
 function recentActivity(history, summary) {
   const quoted = summary.split('\n').map(line => '> ' + line).join('\n');
-  return history.replace(quoted,'').slice(-5000);
+  const index = history.lastIndexOf(quoted);
+  const prior = index < 0 ? history : history.slice(0,index) + history.slice(index + quoted.length);
+  return prior.replace(/^<!-- conatus-work:[a-f0-9]{64} -->$/gm,'').slice(-5000);
 }
 
 function reviewPrompt(goal, instructions, summary, plan, recovery) {

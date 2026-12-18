@@ -138,6 +138,8 @@ Work uses Codex’s project guidance and checks whether the change affects user 
 
 In task review, keep summary sharing on, tick **Automate** and set a goal with a clear finish, such as “Extract history selection and verify that reopening a conversation preserves the provider”. Confirm the Guide effort and research permissions before starting Work.
 
+For milestone reviews, Guide uses the goal, task instructions, shared evidence, decisions, recent plan activity and current and next steps. It can read targeted excerpts under your existing permissions. Resume includes the full checklist. Put lasting constraints in **Decisions and dependencies** because these reviews omit the earlier conversation.
+
 After each approved task, Guide reviews the result with the tools already enabled, then proposes a next task or correction, asks a question or reports completion. **Review each task** is the default. You can pause, edit the goal, resume or end the workflow from either mode. Pause leaves an approved Work task running. After a restart, Conatus reloads saved project checklists and keeps unfinished workflows paused. Resume only after checking the settings. If the review failed, use **Retry review**.
 
 Watch the automation status in either mode. Refreshing the status only reads progress. It cannot start a review, change automation permissions or advance the plan. When Guide is reviewing Work’s results, you can read both conversations without sending a prompt. Starting another Work task during that review interrupts it and pauses automation. The Work composer warns you before sending. To continue after an interruption, choose **Resume** and confirm the review settings.
