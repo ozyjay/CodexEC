@@ -237,7 +237,7 @@ export class HandoverView {
     this.el('brief-field').hidden = !editable;
     this.el('context-disclosure').textContent = this.preview?.inline
       ? 'Automatic model checks can share selected context before you run.'
-      : 'You’ll review your draft before sending. Automatic model checks may include the attached context.';
+      : 'Automatic checks may share context before you send.';
     this.el('context-disclosure').hidden = this.attach.hidden = !editable && !selecting;
     this.el('cancel-handover').textContent = this.attach.hidden ? 'Close' : 'Cancel';
     this.el('context-preview').replaceChildren();

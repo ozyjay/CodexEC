@@ -1646,6 +1646,35 @@ function projectFixture(t) {
   return {...f,plans,fs};
 }
 
+test('Resume after a plan write and interrupted workspace save records Work once', async t => {
+  const f = projectFixture(t);
+  const plan = trackerPlan();
+  const update = f.tasks.storage.update;
+  const snapshots = [];
+  f.tasks.storage.update = async (key,value) => {
+    if (key === 'guide.workflow' && !value?.logged) snapshots.push(structuredClone(value));
+    return update(key,value);
+  };
+  await f.application.run({...f.request,automation:{...f.config,plan}});
+  f.workflow.pause();
+  await finish();
+  const previous = snapshots.at(-1);
+  const {id,task,project} = previous;
+  assert.equal(previous.count,0);
+  assert.notEqual(f.plans.read(project.name).project.hash,project.hash);
+  f.values.set('guide.workflow',previous);
+  const restored = createWorkflow({storage:f.tasks.storage,handover:f.service,history:f.tasks.history,plans:f.plans,
+    checker:()=>null,publish:()=>{},warn:assert.fail});
+  restored.handle({action:'resume',id,config:{...f.config,version:restored.version,plan,planTask:task}});
+  await finish();
+  assert.equal(f.reviews.length,1);
+  assert.equal(f.plans.read(project.name).activity.match(/^### Work ·/gm)?.length,1);
+  const saved = f.values.get('guide.workflow');
+  assert.equal(saved.count,1);
+  assert.equal(saved.logged,task);
+  assert.equal(f.calls.length,1);
+});
+
 test('concurrent refreshes recover a unique Work result once and leave automation paused', async t => {
   const f = projectFixture(t);
   const methods = [];

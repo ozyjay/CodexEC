@@ -13,6 +13,21 @@ import { createConversation } from './conversation/conversation.mjs';
 import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
 const vscode = acquireVsCodeApi();
+const help = byId('help');
+byId('close-help').onclick = () => help.close();
+document.querySelectorAll('button[data-help]').forEach(button => {
+  button.addEventListener('click', () => {
+    const topic = button.getAttribute('data-help');
+    help.querySelectorAll('section').forEach(section => {
+      section.hidden = !section.getAttribute('data-topic')?.split(' ').includes(topic ?? '');
+    });
+    help.showModal();
+    help.scrollTop = 0;
+  });
+  button.closest('dialog')?.addEventListener('close', () => {
+    if (help.open) help.close();
+  });
+});
 const assessmentMessages = {
   'too-long': 'Draft exceeds the 32,000-character limit for model checks. Shorten it to check, or send with your current effort.',
   ollama: 'Ollama could not complete the check. Check the local service or choose another model.',

@@ -1545,3 +1545,29 @@ test('Guide plan suggestions require a checklist and accept plain or bold labels
   assert.deepEqual(suggestedPlan(steps + '\nPlan title: Unrelated\nGoal: Later'),
     {pending:steps,title:'',goal:''});
 });
+
+test('contextual help keeps the underlying dialog, draft and effort intact', async t => {
+  const {messages} = await openSidebar(t);
+  const draft = element('task-draft');
+  draft.value = 'Check the existing plan';
+  const effort = element('task-effort');
+  effort.add(new Option('High','high'));
+  effort.value = 'high';
+  const count = messages.length;
+  for (const [id,heading] of /** @type {const} */ ([['task','Running a task'],['flow-dialog','Milestones'],['settings','Access and checks'],['handover','Sharing context']])) {
+    const parent = element(id);
+    parent.showModal();
+    const button = parent.querySelector('[data-help]');
+    assert.ok(button instanceof window.HTMLButtonElement);
+    button.click();
+    const help = element('help');
+    assert.ok(help.open);
+    assert.equal(help.querySelector('section:not([hidden]) h3')?.textContent,heading);
+    element('close-help').click();
+    assert.ok(parent.open && !help.open);
+    parent.close();
+  }
+  assert.equal(draft.value,'Check the existing plan');
+  assert.equal(effort.value,'high');
+  assert.equal(messages.length,count);
+});

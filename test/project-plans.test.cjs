@@ -21,13 +21,19 @@ test('living plans preserve manual notes and append evidence without replacing o
   fs.appendFileSync(doc.file,'\nTeam decision · Keep the public API.\n');
   assert.throws(()=>plans.save(doc,'overwrite'),/changed/);
   const edited = plans.read(doc.project.name);
-  plans.recordWork(edited,{summary:'Observed · npm run check · exit 1'});
+  plans.recordWork(edited,{id:'task',summary:'Observed · npm run check · exit 1'});
   const fresh = plans.read(doc.project.name);
   assert.match(fresh.activity,/Keep the public API/);
   assert.match(fresh.activity,/exit 1/);
   plans.save({goal:doc.goal,plan:doc.plan});
   assert.equal(plans.list().length,2);
   assert.throws(()=>parseDocument(fs.readFileSync(doc.file,'utf8').replace('[ ] Restore','[x] Restore')),/checklist/);
+});
+
+test('Work activity distinguishes tasks with identical summaries', t => {
+  const {doc,plans} = fixture(t);
+  for (const id of ['one','two','one']) plans.recordWork(doc,{id,summary:'Tests passed'});
+  assert.equal(plans.read(doc.project.name).activity.match(/^> Tests passed$/gm)?.length,2);
 });
 
 test('the plans list follows saved checkboxes even when Next action is stale', t => {

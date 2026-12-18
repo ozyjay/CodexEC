@@ -129,8 +129,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
     const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
     renderMilestone(el('project-step'), editing?.project ? editing.project.name + ' · ' : '', editing?.project ? steps : '');
     el('flow-policy-info').textContent = policy.value === 'complete'
-      ? 'After Guide verifies each milestone, Work starts the next one in this thread with the same model and effort. Corrections need review. Codex permissions still apply.'
-      : 'Guide reviews shared results. You approve every Work run.';
+      ? 'Verified steps continue with the same model and effort. Review corrections.'
+      : 'You approve each run.';
     el('project-notice').hidden = !remaining().length;
     el('plan-warning').textContent = planError();
     el('plan-count').textContent = remaining().length ? '· ' + remaining().length + ' remaining' : '· Optional';
@@ -139,8 +139,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
       el('flow-access').textContent = [env.local ? 'Ollama' : 'ChatGPT · Uses your plan',env.model,
         env.web && 'Web search',env.files && 'Workspace reads',env.skills && 'Repository skills'].filter(Boolean).join(' · ');
       el('flow-check-info').textContent = adaptive.checked ?
-        'Automatic review checks use ' + [env.checker,env.checkModel].filter(Boolean).join(' · ') +
-        ' with the goal, current milestone, instructions, result and recent conversation excerpts. Model checks may use your plan.' : '';
+        'Review check · ' + [env.checker,env.checkModel].filter(Boolean).join(' · ') +
+        (env.checker === 'chatgpt' ? ' · Uses your plan' : '') : '';
     }
     el('flow-resume').disabled = !valid();
     update();

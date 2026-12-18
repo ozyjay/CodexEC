@@ -171,9 +171,11 @@ class ProjectPlans {
     throw Error('Choose a different project plan title.');
   }
 
-  save(w, event = '') {
+  save(w, event = '', marker = '') {
     const previous = w.project && this.check(w.project);
     if (previous?.project.archived) throw Error(changed);
+    // Markdown may have committed before the workspace saved the logged task ID.
+    if (marker && previous?.activity.split('\n').includes(marker)) return;
     const planTitle = typeof w.planTitle === 'string' ? line(w.planTitle).slice(0,100) : '';
     const dir = this.directory(true);
     const name = w.project?.name ?? this.newName(dir,planTitle || w.goal);
@@ -196,14 +198,16 @@ class ProjectPlans {
   }
 
   recordWork(w,record) {
+    const marker = '<!-- conatus-work:' + digest(record.id) + ' -->';
     let revision;
     try { revision = this.revision(); } catch { /* Git information is optional. */ }
     this.save(w,[
       '### Work · ' + new Date().toISOString(),
+      marker,
       'Milestone · ' + w.plan.pending[0],
       revision && 'HEAD at recording · ' + revision,
       record.summary?.split('\n').map(s => '> ' + s).join('\n') || 'Outcome · ' + record.state,
-    ].filter(Boolean).join('\n\n'));
+    ].filter(Boolean).join('\n\n'),marker);
   }
 
   recordReview(w,review) {

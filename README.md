@@ -182,7 +182,7 @@ To continue in a fresh conversation or after clearing history, choose **Plans**,
 
 If a review was interrupted or you continued directly in Work, choose **Resume** on the paused plan. Leave the milestone list intact. Guide checks the remaining milestones in order using shared results and permitted workspace reads. You can preview and optionally share summaries of up to five recent direct turns in the linked Work conversation. Guide records evidence and documentation findings for each consecutive milestone it verifies. It stops at the first outstanding step and proposes a task, asks for clarification or reports that the plan is complete. Choose the approval mode again when reviewing the next task.
 
-If Conatus closes just after writing a Work result to the plan, **Resume** can repeat that summary under **Activity**. Use **Open in Work** to check the actual turns before retrying a task. A repeated summary alone does not mean Work ran twice.
+Conatus adds a hidden task marker to each new Work entry under **Activity**. Keep these markers when editing the plan so **Resume** can recognise results already saved before an interruption. Older entries without markers may still repeat. Use **Open in Work** to check the actual turns before retrying a task.
 
 While awaiting approval, **Use next step** fills an empty draft. For a short request such as “Continue with the next step”, the composer displays the current milestone it will use for Effort Check and Send. To keep the automatic review cycle going, approve the proposed task through **Review task**. Direct Work sends remain independent.
 

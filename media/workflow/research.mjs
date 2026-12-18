@@ -33,12 +33,11 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('files-provider').textContent = chat.ollama ? 'local Ollama' : 'OpenAI';
     files.disabled = chat.busy || !chat.workspaceAvailable;
     el('access-hint').textContent = [
-      chat.ollama ? 'Web search is off for Ollama.' : 'Web search depends on account and model support.',
+      chat.ollama ? 'Web search is off for Ollama.' : '',
       !chat.workspaceAvailable && 'Files require one trusted local folder.',
       chat.workspaceAvailable && !chat.ollama && 'Workspace reads share names, matches and excerpts with OpenAI.',
-      chat.workspaceAvailable && 'Enabling Repository skills shares .agents/skills/*/SKILL.md with Guide for reading only.',
-      (codex.error || (codex.needsLogin ? 'Sign in to Codex to run tasks.' :
-        'Review each task before running. Codex uses its own workspace permissions.')),
+      chat.workspaceAvailable && 'Enabling skills shares skill files with Guide.',
+      codex.error || (codex.needsLogin && 'Sign in to Codex to run tasks.'),
     ].filter(Boolean).join(' ');
   }
 
@@ -155,7 +154,9 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     preview = undefined;
     el('task-run').disabled = el('task-check').disabled = true;
     el('task-apply').hidden = true;
-    el('task-context').textContent = el('task-advice').textContent = '';
+    el('task-context').textContent = el('task-advice').textContent = el('task-reason').textContent = '';
+    el('task-explanation').open = false;
+    el('task-explanation').hidden = true;
     editor?.edit('');
     if (fields) {
       if (lastDestination !== fields.destination) flow.destination(fields.destination);
@@ -170,8 +171,12 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     el('task-check').hidden = editor.assessmentTrigger !== 'manual' || !!advice;
     el('task-check').disabled = editor.assessmentState === 'checking';
     el('task-advice').textContent = advice?.question || (advice ?
-      ['Cona suggests ' + effortLabels[advice.effort] + '.',advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') :
+      'Cona suggests ' + effortLabels[advice.effort] + '.' :
       editor.assessmentState === 'checking' ? 'Checking…' : editor.assessmentState === 'noAdvice' ? 'No suggestion available.' : '');
+    const reason = el('task-reason');
+    reason.textContent = advice?.effort ?
+      [advice.purpose,advice.work,advice.factors?.join(' • ') || advice.reason].filter(Boolean).join(' ') : '';
+    el('task-explanation').hidden = !reason.textContent;
     el('task-apply').hidden = !advice?.effort;
     if (advice?.effort) el('task-apply').textContent = 'Apply ' + effortLabels[advice.effort];
     effort.value = editor.effort;
@@ -224,12 +229,12 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     target.title = data.destination;
     if (!data.token) el('task-share').checked = true;
     el('return-notice').hidden = false;
-    const disclosure = 'Guide may receive status, filenames, command counts, recognised check names, exit codes and reported results.';
+    const disclosure = 'Includes filenames, command counts and check results.';
     if (el('task-share').checked) el('return-notice').textContent = disclosure;
     el('task-share').onchange = () => {
       flow.share(el('task-share').checked);
       el('return-notice').textContent = el('task-share').checked ? disclosure :
-        'Codex only. The result is excluded from future Guide requests. Automate requires a shared summary.';
+        'Work only. Automation requires sharing.';
     };
     el('task-context').textContent = attachment.text;
     effort.replaceChildren(...(model.efforts.length ? model.efforts : ['']).map(e => new Option(effortLabels[e] || 'Default',e)));

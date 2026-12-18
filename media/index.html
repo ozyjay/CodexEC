@@ -93,8 +93,45 @@
       </div>
     </details>
   </section>
+  <dialog id="help" aria-labelledby="help-title">
+    <header class="dialog-heading">
+      <h2 id="help-title">Help</h2>
+      <button type="button" id="close-help" autofocus>Done</button>
+    </header>
+    <section data-topic="task" hidden>
+      <h3>Running a task</h3>
+      <p>Review the outgoing context and instructions. Codex uses workspace permissions and may ask for approval in VS Code. Approval for AGENTS.md or skill edits covers only the described changes in this run.</p>
+      <p>Guide can receive the task status, filenames, command counts, checks, exit codes and reported results. Turn off sharing to keep the result in Work. Automation requires sharing.</p>
+      <h3>Choosing effort</h3>
+      <p>Apply a suggestion or select Codex effort yourself. You can run while a check is pending. Guide review effort is separate.</p>
+    </section>
+    <section data-topic="task flow" hidden>
+      <h3>Milestones</h3>
+      <p>Enter up to 30 outcomes in order. Work and task checks use the first outstanding milestone with your instructions. Guide checks the evidence before advancing. Completed steps keep their evidence in docs/plans.</p>
+      <p>Work can read the file. Guide receives the plan and recent activity. Automatic review checks use the goal, milestone, instructions, result and recent conversation excerpts.</p>
+      <h3>Approvals and commits</h3>
+      <p>Review each task asks before every run. Run until complete continues in the same thread after each verified milestone. Corrections require review. Pause or reload clears automatic approvals.</p>
+      <p>Start with a clean Git repository for local commits. Only verified Work patches and the plan are eligible. Other edits stop the commit. Conatus never pushes.</p>
+    </section>
+    <section data-topic="settings" hidden>
+      <h3>Access and checks</h3>
+      <p>Switch back to a provider to see its saved history. Web search depends on account and model support. Repository skills lets Guide read .agents/skills/*/SKILL.md in the trusted folder.</p>
+      <p>Model checks can include your draft, attached context and excerpts from up to four completed turns. ChatGPT checks use your plan.</p>
+      <h3>Usage</h3>
+      <p>Live speed estimates one token per four visible characters. The graph shows 30 seconds of output and a dashed 10-second average. Estimates stay out of saved metrics.</p>
+      <p>History keeps up to 2,000 local usage records without conversation text. Turning it off deletes saved metrics and keeps this session in memory.</p>
+    </section>
+    <section data-topic="handover task" hidden>
+      <h3>Sharing context</h3>
+      <p>Choose exchanges and preview the original messages or edit a brief. Generating a brief sends the selection to the chosen provider. Changing exchanges clears the brief.</p>
+      <p>Attaching context leaves the draft editable. Automatic model checks may share context before you send or run.</p>
+    </section>
+  </dialog>
   <dialog id="flow-dialog" aria-labelledby="flow-heading">
-    <h2 id="flow-heading">Resume automation</h2>
+    <header class="dialog-heading">
+      <h2 id="flow-heading">Resume automation</h2>
+      <button type="button" data-help="flow" aria-haspopup="dialog">Help</button>
+    </header>
     <div id="flow-edit-fields"></div>
     <section id="flow-recovery" hidden>
 
@@ -204,6 +241,7 @@
         <h2 id="settings-title">Settings</h2>
         <small>Conatus {{version}} · Build {{build}}</small>
       </div>
+      <button type="button" data-help="settings" aria-haspopup="dialog">Help</button>
       <button id="close-settings" type="button" autofocus>Done</button>
     </header>
     <div class="settings-content">
@@ -267,7 +305,7 @@
         <p id="provider-name"></p>
         <button id="local-provider" type="button">Use Ollama</button>
         <button id="default-provider" type="button" hidden>Use ChatGPT and configured Codex</button>
-        <p>Switching providers starts fresh conversations. Saved history is available when you switch back.</p>
+        <p>Switching starts fresh conversations. History is kept.</p>
       </details>
       <details id="reply-settings" open hidden>
         <summary>Guide</summary>
@@ -319,7 +357,7 @@
           Effort Check model
           <select id="assessment-model"></select>
         </label>
-        <p id="assessment-disclosure">Model checks share your draft, attached context and excerpts from up to four completed turns with the selected provider. ChatGPT checks use your plan.</p>
+        <p id="assessment-disclosure">Checks share your draft, attachments and recent excerpts with the provider. ChatGPT uses your plan.</p>
         <p id="assessment-status" role="status"></p>
         <p id="assessment-model-used" role="status"></p>
         <button id="assessment-usage" type="button" hidden>Manage usage</button>
@@ -336,25 +374,28 @@
             <option value="graph">Graph</option>
           </select>
         </label>
-        <p id="rate-description">Estimated reply tokens, output tokens per second and a 10-second rolling average. Graph shows 30 seconds of output with a dashed average line. Live estimates use roughly four characters per token and stay out of saved metrics.</p>
+        <p id="rate-description">Estimated reply speed and token count.</p>
         <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
-        <p>Only usage metadata is stored, without conversation text. Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
+        <p>No conversation text. Turning this off deletes saved metrics.</p>
         <button id="clear-usage">Clear metrics</button>
       </details>
     </div>
   </dialog>
   <dialog id="task" aria-labelledby="task-title">
-    <h2 id="task-title">Review task</h2>
+    <header class="dialog-heading">
+      <h2 id="task-title">Review task</h2>
+      <button type="button" data-help="task" aria-haspopup="dialog">Help</button>
+    </header>
     <label class="model-field">Instructions<textarea rows="6" id="task-draft"></textarea></label>
     <div id="task-selection"></div>
     <p id="task-target"></p>
     <details><summary>Preview outgoing context</summary><p id="task-context"></p></details>
-    <p>Codex uses workspace permissions and may ask for approval in VS Code.</p>
-    <label><input type="checkbox" id="task-share" checked> Include the result summary in Guide</label>
+    <label><input type="checkbox" id="task-share" checked> Share result summary with Guide</label>
     <p id="return-notice" role="status"></p>
-    <label><input type="checkbox" id="task-guidance"> Approve AGENTS.md or skill changes described in these instructions for this run</label>
+    <label><input type="checkbox" id="task-guidance"> Allow specified AGENTS.md or skill edits for this run</label>
     <label class="model-field">Codex effort<select id="task-effort"></select></label>
     <p id="task-advice" role="status"></p>
+    <details id="task-explanation" hidden><summary>Why this effort?</summary><p id="task-reason"></p></details>
     <button id="task-check">Check draft</button>
     <button id="task-apply" hidden>Apply suggestion</button>
     <div id="automation">
@@ -370,13 +411,13 @@
           <label class="model-field">Remaining outcomes, in order
             <textarea id="plan-pending" rows="4" maxlength="10000" placeholder="Extract history selection and pass unit tests&#10;Verify switching providers preserves history"></textarea>
           </label>
-          <p>One verifiable outcome per line, up to 30 milestones. Work and task checks receive the first remaining milestone with these instructions. Guide reviews it after the run. Completed milestones keep their evidence.</p>
+          <p>One outcome per line, up to 30.</p>
           <label class="model-field">Decisions and dependencies
             <textarea id="plan-notes" rows="2" maxlength="2000"></textarea>
           </label>
           <p id="plan-warning" role="alert"></p>
         </details>
-        <p id="project-notice" hidden>Conatus saves shared results and reviews in docs/plans. Work can consult the file. Guide receives the plan and recent activity.</p>
+        <p id="project-notice" hidden>Saved in docs/plans. Guide receives the plan and recent activity.</p>
         <label><input type="checkbox" id="flow-adaptive"> Let Effort Check choose Guide review effort</label>
         <label class="model-field"><span id="flow-effort-label">Guide review effort</span><select id="flow-effort"></select></label>
         <p id="flow-access"></p>
@@ -388,7 +429,7 @@
         </label>
         <p id="flow-policy-info"></p>
         <label id="flow-commit-field" hidden><input type="checkbox" id="flow-commit"> Commit each verified milestone locally, including the plan
-          <small>Start with a clean Git repository. Only completed Work patches and the plan are eligible. Other edits stop the commit. Conatus won’t push.</small>
+          <small>Requires a clean repository. No push.</small>
         </label>
         <p id="flow-check-info"></p>
       </div>
@@ -397,7 +438,10 @@
     <div class="handover-actions"><button id="task-cancel">Cancel</button><button id="task-run" class="primary">Run in Codex</button></div>
   </dialog>
   <dialog id="handover" aria-labelledby="handover-title">
-    <h2 id="handover-title"></h2>
+    <header class="dialog-heading">
+      <h2 id="handover-title"></h2>
+      <button type="button" data-help="handover" aria-haspopup="dialog">Help</button>
+    </header>
     <section id="handover-selection">
       <p id="return-summary" hidden></p>
       <label class="model-field">Destination<select id="destination"></select></label>

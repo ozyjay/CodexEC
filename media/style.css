@@ -813,7 +813,7 @@ select {
 #review-context { flex: 1; text-align: left; overflow-wrap: anywhere; background: var(--accent-surface); }
 #remove-context { flex: 0 0 29px; font-size: 16px; }
 #flow-summaries { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
-#flow-dialog, #settings, #task, #handover {
+#help, #flow-dialog, #settings, #task, #handover {
   width: min(480px, calc(100% - 12px));
   max-height: 94vh;
   padding: 13px;
@@ -823,7 +823,13 @@ select {
   border-radius: 12px;
   overflow-wrap: anywhere;
 }
-#flow-dialog::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
+.dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.dialog-heading h2 { margin: 0; font-size: 1.1em; }
+#help .dialog-heading { position: sticky; top: -13px; padding-block: 8px; background: var(--surface); }
+#help p { line-height: 1.5; margin-block: 0.6em; }
+#help h3 { font-size: 1em; margin: 1em 0 0; }
+#task p:empty, #flow-fields p:empty { display: none; }
+#help::backdrop, #flow-dialog::backdrop, #settings::backdrop, #task::backdrop, #handover::backdrop { background: rgb(0 0 0 / 42%); }
 #settings { width: min(420px, calc(100% - 12px)); padding: 0; }
 #settings[open] { display: flex; flex-direction: column; }
 .settings-header {

@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Clarified how to check Git history when a verified plan finishes with a commit error. Documented a recovery limitation where Resume can repeat a Work summary in the plan if a workspace save was interrupted.
+- Clarified how to check Git history when a verified plan finishes with a commit error.
+
+- Fixed Resume repeating newly recorded Work summaries in project plans after an interrupted workspace save.
 
 - Extended dependency checks to reject prohibited cross-feature imports and direct dependencies between the task and workflow coordinators, even when no cycle exists.
 

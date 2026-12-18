@@ -51,6 +51,9 @@ interface SidebarElements {
   'plan-decisions': HTMLElementTagNameMap['p'];
   'plan-draft': HTMLElementTagNameMap['button'];
   'plan-export': HTMLElementTagNameMap['button'];
+  'help': HTMLElementTagNameMap['dialog'];
+  'help-title': HTMLElementTagNameMap['h2'];
+  'close-help': HTMLElementTagNameMap['button'];
   'flow-dialog': HTMLElementTagNameMap['dialog'];
   'flow-heading': HTMLElementTagNameMap['h2'];
   'flow-edit-fields': HTMLElementTagNameMap['div'];
@@ -160,6 +163,8 @@ interface SidebarElements {
   'task-guidance': HTMLElementTagNameMap['input'];
   'task-effort': HTMLElementTagNameMap['select'];
   'task-advice': HTMLElementTagNameMap['p'];
+  'task-explanation': HTMLElementTagNameMap['details'];
+  'task-reason': HTMLElementTagNameMap['p'];
   'task-check': HTMLElementTagNameMap['button'];
   'task-apply': HTMLElementTagNameMap['button'];
   'automation': HTMLElementTagNameMap['div'];

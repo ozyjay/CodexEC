@@ -47,11 +47,11 @@ Conatus remains a modular monolith. The application coordinates Work and Guide i
 | Circular runtime dependencies | `WorkflowApplication` routes detached task outcomes and continuation requests by ID. `test/handover.test.cjs` exercises each coordinator without the other, then tests cancellation and continuation together. | Shared sessions and task history still require identity and revision checks across awaits. |
 | Architectural erosion | [Dependency checks](#dependency-boundaries) reject prohibited one-way imports as well as cycles. | Static imports alone cannot establish runtime independence. |
 
-### Recovery gap between plan and workspace writes
+### Recovery between plan and workspace writes
 
-`WorkflowCoordinator.logWork()` calls `ProjectPlans.recordWork()` before the next `WorkflowStore.save()` persists the `logged` task ID. If the host stops between those writes, the document already contains the result but the restored workflow lacks its marker. With no completed Guide review, explicit Resume can append the same result again. An in-memory restart simulation produced two Work activity entries for one counted task. The task completion checkpoint protects the Work exchange and journal separately.
+`ProjectPlans.recordWork()` writes a Markdown comment containing the SHA-256 digest of the task ID alongside the Work summary. If the host stops before `WorkflowStore.save()` persists the count and `logged` ID, Resume reloads the plan and checks for that exact comment line in Activity before appending. The coordinator can then persist the missing workspace progress. Legacy entries and entries with removed markers cannot be matched safely by summary text.
 
-A regression test for this gap should retain the updated Markdown, restore the preceding workspace record, then resume and assert one activity entry, one counted task and no new Work submission. A stable task identifier in the activity entry would allow deduplication without treating identical summaries from distinct tasks as duplicates.
+`test/handover.test.cjs` restores the preceding workspace record while retaining the updated Markdown and checks for one Work entry, one counted task and no new submission. `test/project-plans.test.cjs` checks that distinct tasks with identical summaries retain separate entries.
 
 ## Sidebar responsibilities
 
