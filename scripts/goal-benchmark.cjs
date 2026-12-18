@@ -10,11 +10,48 @@ function valid(row) {
   return fields.every(k => count(row[k])) && row.cached <= row.input && row.input + row.output === row.total;
 }
 
+function usageOf(u) {
+  const row = {input:u?.input_tokens,cached:u?.cached_input_tokens,output:u?.output_tokens,
+    total:u?.total_tokens,reasoning:u?.reasoning_output_tokens};
+  if (!valid(row) || row.reasoning !== undefined && (!count(row.reasoning) || row.reasoning > row.output))
+    throw Error('Incomplete Codex usage.');
+  return row;
+}
+
+function sumUsage(rows) {
+  const sum = k=>rows.reduce((n,r)=>n+r[k],0);
+  const result = {input:sum('input'),cached:sum('cached'),output:sum('output'),total:sum('total')};
+  if (rows.every(r=>count(r.reasoning))) result.reasoning = rows.reduce((n,r)=>n+r.reasoning,0);
+  return result;
+}
+
+function same(a,b) {
+  return fields.every(k=>a[k] === b[k]);
+}
+
+// Audit an exported ledger without treating a different project as a matched benchmark.
+function audit(data) {
+  const responses = data.response_ledger.filter(r=>r.kind !== 'post_goal_reply');
+  const guardians = data.turns.filter(r=>r.role === 'automatic_approval_review');
+  if (!responses.length || new Set(responses.map(r=>r.response)).size !== responses.length ||
+      new Set(guardians.map(r=>r.turn)).size !== guardians.length) throw Error('Missing or repeated ledger rows.');
+  const primary = sumUsage(responses.map(usageOf));
+  const approvals = sumUsage(guardians.map(usageOf));
+  const combined = sumUsage([primary,approvals]);
+  if (!same(primary,usageOf(data.tokens.primary_goal)) || !same(approvals,usageOf(data.tokens.guardians)) ||
+      !same(combined,usageOf(data.tokens.combined_goal))) throw Error('Ledger and reported totals differ.');
+  return {responses:responses.length,approvalReviews:guardians.length,primary,approvals,combined,
+    compaction:sumUsage(responses.filter(r=>r.kind==='compaction').map(usageOf))};
+}
+
 async function rollout(file, work = false) {
   const lines = createInterface({input:fs.createReadStream(file),crlfDelay:Infinity});
   let revision, goal, start, current, model, effort, finished;
   let previous = {input:0,cached:0,output:0,total:0};
   const turns = [];
+  const seen = new Map();
+  let turnId, compacted = false;
+  const responses = [], guardians = [];
   for await (const line of lines) {
     let event;
     try { event = JSON.parse(line); } catch { throw Error('Invalid rollout JSON.'); }
@@ -30,6 +67,23 @@ async function rollout(file, work = false) {
       model = p.model;
       effort = ['none','minimal','low','medium','high','xhigh','max'].includes(p.effort) ? p.effort : undefined;
     }
+    if (type === 'compacted' && start !== undefined) compacted = true;
+    if (type === 'token_usage_record') {
+      const guardian = p.model === 'codex-auto-review';
+      if (!p.response_id || !turnId || start === undefined ||
+          (guardian ? p.root_turn_id : p.turn_id) !== turnId) throw Error('Unlinked response in rollout.');
+      const usage = usageOf(p.usage);
+      const signature = JSON.stringify([turnId,guardian,usage]);
+      if (seen.has(p.response_id)) {
+        if (seen.get(p.response_id) !== signature) throw Error('Conflicting response records.');
+        continue;
+      }
+      seen.set(p.response_id,signature);
+      const list = guardian ? guardians : responses;
+      list.push(usage);
+      if (!guardian && p.turn_token_usage && !same(sumUsage(responses),usageOf(p.turn_token_usage)))
+        throw Error('Incomplete response ledger.');
+    }
     if (type !== 'event_msg') continue;
     if (p.type === 'thread_goal_updated' && !work) {
       if ((!goal && (turns.length || current)) || (goal && (goal.createdAt !== p.goal.createdAt ||
@@ -40,6 +94,9 @@ async function rollout(file, work = false) {
       model = effort = undefined;
       if (start !== undefined || finished) throw Error('Overlapping or unrelated turns in rollout.');
       start = time;
+      turnId = p.turn_id;
+      compacted = false;
+      responses.length = guardians.length = 0;
     }
     if (p.type === 'token_count' && p.info?.total_token_usage && start !== undefined) {
       const u = p.info.total_token_usage;
@@ -48,9 +105,22 @@ async function rollout(file, work = false) {
     }
     if (p.type === 'task_complete' || p.type === 'turn_aborted') {
       if (!current || !Number.isFinite(start)) throw Error('Missing usage for a Codex turn.');
-      const usage = Object.fromEntries(fields.map(k=>[k,current[k]-previous[k]]));
-      if (!valid(usage) || !usage.total) throw Error('Missing or reset Codex counters.');
-      turns.push({kind:'codex',model,effort,start,end:time,...usage});
+      const counters = {input:current.input-previous.input,cached:current.cached-previous.cached,
+        output:current.output-previous.output,total:current.total-previous.total};
+      const usage = responses.length ? sumUsage(responses) : counters;
+      if (!valid(counters) || !valid(usage) || !usage.total) throw Error('Missing or reset Codex counters.');
+      // Compaction can repeat the previous counter. Accept only a difference
+      // explained by a recorded response or by mirrored approval usage.
+      const approvals = sumUsage(guardians);
+      const matches = candidate=>same(candidate,counters) || same(sumUsage([candidate,approvals]),counters);
+      if (!matches(usage) && !(compacted && responses.some(r=>matches(
+          Object.fromEntries(fields.map(k=>[k,usage[k]-r[k]]))))))
+        throw Error('Response usage does not reconcile with cumulative counters.');
+      turns.push({kind:'codex',model,effort,start,end:time,...usage,
+        source:responses.length ? 'responses' : 'counters',responses:responses.length,
+        ...(compacted && {compacted}),...(!same(usage,counters) && {counters})});
+      if (guardians.length) turns.push({kind:'guardian',model:'codex-auto-review',start,end:time,
+        responses:guardians.length,...approvals});
       previous = current;
       current = start = undefined;
       finished = ['complete','completed'].includes(goal?.status);
@@ -66,15 +136,17 @@ async function rollout(file, work = false) {
 
 function reconcile(plan,work) {
   const rows = plan.turns.filter(r=>r.kind==='codex');
-  if (rows.length !== work.turns.length || plan.revision && work.revision !== plan.revision)
+  const primary = work.turns.filter(t=>t.kind==='codex');
+  if (rows.length !== primary.length || plan.revision && work.revision !== plan.revision)
     throw Error('Choose the dedicated Work rollout for this plan.');
   rows.forEach((row,i)=>{
-    const turn = work.turns[i];
+    const turn = primary[i];
     if (turn.start < row.start-1000 || Math.abs(turn.end-row.end)>2000 || row.model !== turn.model ||
-        fields.some(k=>row[k] !== undefined && row[k] !== turn[k]))
+        ![turn,turn.counters].some(sample=>sample && fields.every(k=>row[k] === undefined || row[k] === sample[k])))
       throw Error('Work rollout does not match the plan measurements.');
-    for (const k of fields) row[k] = turn[k];
+    for (const k of [...fields,'reasoning','source','responses','compacted']) if (turn[k] !== undefined) row[k] = turn[k];
   });
+  plan.turns = [...plan.turns.filter(r=>r.kind!=='guardian'),...work.turns.filter(r=>r.kind==='guardian')];
   plan.revision ??= work.revision;
   return plan;
 }
@@ -90,7 +162,8 @@ function summarise(rows) {
     last = Math.max(last,row.end);
   }
   return {total:sum('total'),uncachedInput:sum('input')-sum('cached'),cachedInput:sum('cached'),output:sum('output'),
-    activeMs,elapsedMs:last-active[0].start,turns:rows.length,
+    activeMs,elapsedMs:last-active[0].start,turns:rows.filter(r=>r.kind!=='guardian').length,
+    approvalResponses:rows.filter(r=>r.kind==='guardian').reduce((n,r)=>n+r.responses,0),
     models:[...new Set(rows.map(r=>r.model))],efforts:[...new Set(rows.map(r=>r.effort).filter(Boolean))]};
 }
 
@@ -103,11 +176,14 @@ function compare(plan,goal) {
   const work = summarise(plan.turns.filter(r=>r.kind==='codex'));
   const guide = summarise(plan.turns.filter(r=>r.kind==='chat'));
   const conatus = summarise(plan.turns), standalone = summarise(goal.turns);
-  if (work.models.length !== 1 || !work.models[0] || standalone.models.length !== 1 || work.models[0] !== standalone.models[0])
+  const primary = summarise(goal.turns.filter(t=>t.kind==='codex'));
+  if (work.models.length !== 1 || !work.models[0] || primary.models.length !== 1 || work.models[0] !== primary.models[0])
     throw Error('Use the same Work model for both runs.');
   const delta = Object.fromEntries(['total','uncachedInput','cachedInput','output','activeMs','elapsedMs']
     .map(k=>[k,conatus[k]-standalone[k]]));
-  return {conatus,standalone,conatusMinusStandalone:delta,work,guide,
+  const approvalUsage = rows => sumUsage(rows.filter(t=>t.kind==='guardian'));
+  return {conatus,standalone,conatusMinusStandalone:delta,work,guide,primary,
+    approvals:{conatus:approvalUsage(plan.turns),standalone:approvalUsage(goal.turns)},
     milestones:plan.milestones,corrections:plan.corrections,localChecks:plan.localChecks,
     scope:'Reported tokens and timing only. Check both outputs against the same acceptance tests before interpreting differences.'};
 }
@@ -115,16 +191,18 @@ function compare(plan,goal) {
 async function main(args) {
   const [action,a,b,c] = args;
   const read = file=>JSON.parse(fs.readFileSync(file,'utf8'));
+  if (action === 'audit' && a) return audit(read(a));
+  if (action === 'work' && a && b) return reconcile(read(a),await rollout(b,true));
   if (action === 'goal' && a) return rollout(a);
   if (action === 'compare' && a && b) {
     const plan = read(a);
     return compare(c ? reconcile(plan,await rollout(c,true)) : plan, read(b));
   }
-  throw Error('Use goal <rollout.jsonl> or compare <plan.json> <goal.json> [work-rollout.jsonl].');
+  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl>, goal <rollout.jsonl> or compare <plan.json> <goal.json> [work-rollout.jsonl].');
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{
   console.error(error instanceof SyntaxError ? 'Invalid benchmark JSON.' : error.message);
   process.exitCode = 1;
 });
-module.exports = {rollout,reconcile,summarise,compare};
+module.exports = {audit,rollout,reconcile,summarise,compare};

@@ -78,3 +78,28 @@ test('comparison rejects unmatched work, incomplete coverage and unfinished goal
   write(events.slice(0,-2));
   await assert.rejects(rollout(file),/finish/);
 });
+
+test('response records recover compaction, isolate approval mirrors and reject mismatched totals',async t=>{
+  const {events,file,write} = fixture(t);
+  const insert = events.findIndex(e=>e.payload.type==='task_complete');
+  events[2].payload.turn_id='t';
+  const response = (id,n,model='model')=>({timestamp:events[3].timestamp,type:'token_usage_record',
+    payload:{response_id:id,turn_id:'t',root_turn_id:'t',model,usage:{
+      input_tokens:n,cached_input_tokens:0,output_tokens:1,total_tokens:n+1}}});
+  const first = response('a',100);
+  Object.assign(first.payload.usage,{cached_input_tokens:80,output_tokens:10,total_tokens:110});
+  const guardian = response('b',8,'codex-auto-review');
+  const extra = response('c',4);
+  events.splice(insert,0,first,guardian,guardian,extra,{type:'compacted',payload:{}});
+  write(events);
+  const result = await rollout(file);
+  assert.deepEqual(result.turns.map(r=>[r.kind,r.total]),[['codex',115],['guardian',9],['codex',110]]);
+  assert.equal(result.turns[0].responses,2);
+  assert.ok('counters' in result.turns[0]);
+  assert.equal(result.turns[0].counters?.total,110);
+  write(events.filter(e=>e.type!=='compacted'));
+  await assert.rejects(rollout(file),/reconcile/);
+  events.splice(insert,0,response('a',17));
+  write(events);
+  await assert.rejects(rollout(file),/Conflicting/);
+});

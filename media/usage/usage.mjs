@@ -284,6 +284,14 @@ export function usagePanel(post) {
         add('p',summary([row]) + (row.recovered ? ' · Time to disconnect only' : ''),item);
         if (row.assessment) add('p','Effort Check · ' + row.assessment.provider + ' · ' + duration(row.assessment.elapsed),item);
         add('p',['input','cached','output','reasoning'].map(k => k + ' ' + number(row[k])).join(' · '),item);
+        if (row.responses?.length) {
+          const responses = add('details','',item);
+          responses.id = 'responses-' + row.id;
+          responses.open = opened.has(responses.id);
+          add('summary',row.responses.length + ' provider responses',responses);
+          row.responses.forEach((r,i)=>add('p',(i+1) + ' · Uncached input ' +
+            number(r.input >= r.cached ? r.input-r.cached : undefined) + ' · Output ' + number(r.output),responses));
+        }
         if (row.chars) add('p','Estimated handover · ~' + Math.ceil(row.chars/4) + ' tokens',item);
         if (row.kind === 'codex') {
           add('p',number(row.changes) + ' file activity groups · ' + number(row.commands) + ' commands · ' + number(row.failures) + ' failed',item);

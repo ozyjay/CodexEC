@@ -136,6 +136,9 @@ class Metrics {
     for (const field of tokenFields) {
       if (usage.length && usage.every(u => count(u?.[field]))) row[field] = usage.reduce((n,u) => n+(u?.[field] ?? 0),0);
     }
+    if (kind === 'chat' && usage.length > 1) {
+      row.responses = usage.map(u=>Object.fromEntries(tokenFields.filter(k=>count(u?.[k])).map(k=>[k,u?.[k]])));
+    }
     if (row.checkId !== undefined && kind !== 'check') {
       const check = this.rows.findLast(r => r.session === this.session && r.kind === 'check' && r.checkId === row.checkId);
       if (check) {
