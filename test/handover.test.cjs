@@ -1819,6 +1819,14 @@ test('resuming a legacy paused plan migrates reviewed progress and records a fai
 
 test('run until complete chains verified milestones in the same thread without inheriting guidance approval', async t => {
   const f = projectFixture(t);
+  const {Metrics} = require('../src/usage/metrics.cjs');
+  const metrics = new Metrics(f.tasks.storage,()=>{},assert.fail);
+  f.chat.metrics = f.codex.metrics = metrics;
+  let used = 10;
+  const resetsAt = Math.floor(Date.now()/1000)+3600;
+  f.codex.allowance = metrics.readAllowance = async () => ({
+    windowDurationMins:10080,usedPercent:used++,resetsAt,privateData:'omit',
+  });
   const plan = trackerPlan();
   plan.pending.push('Verify the tracker');
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
@@ -1834,6 +1842,11 @@ test('run until complete chains verified milestones in the same thread without i
   assert.match(f.calls[1].input[0].text,/edits are not approved/);
   assert.ok(f.tasks.tasks.every(r=>r.threadId === 'thread' && r.effort === 'low' && r.share));
   assert.equal(f.plans.read(w.project.name).plan.completed.length,3);
+  const turns = metrics.rows.filter(row=>row.kind !== 'check');
+  assert.deepEqual(turns.map(row=>row.step),[1,1,2,2,3,3]);
+  assert.deepEqual(turns.map(row=>row.weekly),[10,11,12,13,14,15].map(used=>({used,reset:resetsAt})));
+  assert.ok(turns.every(row=>row.workflow === w.id));
+  assert.equal(turns.at(-1).planComplete,true);
   assert.equal(f.workflow.runUntilComplete,false);
 });
 

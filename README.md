@@ -44,6 +44,8 @@ Open **Usage** beside Guide and Work. **Overall tokens** sums all available prov
 
 Use **Requests** to inspect individual records. Under **Work tasks**, mark whether a task met its acceptance criteria independently of completion. **Workflows** groups linked requests and checks in the selected period, counting overlapping time once.
 
+In **Usage → Workflows**, expand a plan to see tokens by milestone and the change in weekly Codex usage between Work and Guide review. These percentage points cover the whole account, including other devices. Only visible records contribute. Missing readings, a weekly reset or an unsupported provider can prevent comparison. Enable history before starting to keep measurements across reloads.
+
 Measurements last for the extension host session by default. **Usage settings** lets you opt in to keeping up to 2,000 records locally for 30 days or clear the records.
 
 **Settings → Usage and quality → Live usage** controls the speed display above the composer and in Usage. Choose **Off** (default), **Text** or **Graph**. Each active Guide or Work reply shows an estimated token count for the visible reply, its output speed over the previous second and a rolling 10-second average. Graph plots 30 seconds of activity with a dashed average line. Pauses between bursts of text count towards the average.

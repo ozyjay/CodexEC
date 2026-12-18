@@ -1571,3 +1571,26 @@ test('contextual help keeps the underlying dialog, draft and effort intact', asy
   assert.equal(effort.value,'high');
   assert.equal(messages.length,count);
 });
+
+test('Workflow usage groups retries and distinguishes absent and reset account readings',async t => {
+  const {receive,change} = await openSidebar(t);
+  const end = Date.now(), reset = Math.floor(end/1000)+3600;
+  const rows = Array.from({length:6},(_,i)=>({
+    id:String(i),workflow:'plan',session:'s',step:i<4 ? 1 : 2,total:10,
+    start:end-100+i,end:end-90+i,kind:i%2 ? 'chat':'codex',automatic:!!(i%2),
+    weekly:{used:10+i,reset},planComplete:i===5,
+  }));
+  element('show-usage').click();
+  const render = () => {
+    receive({type:'usageState',session:'s',persist:false,rows});
+    return element('measurements').textContent;
+  };
+  change(element('report'),'workflows');
+  assert.match(render(),/Completed plan · 10% → 15%/);
+  assert.match(render(),/M1 · 10% → 13% .*Tokens 40/);
+  rows[5].weekly.reset++;
+  assert.match(render(),/M2 · Weekly readings not comparable/);
+  assert.match(render(),/Completed plan · Weekly readings not comparable/);
+  Reflect.deleteProperty(rows[0],'weekly');
+  assert.match(render(),/M1 · Weekly change unavailable/);
+});

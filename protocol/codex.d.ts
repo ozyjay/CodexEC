@@ -181,6 +181,20 @@ export type ModelListResponse = { data: Array<Model>,
 nextCursor: string | null, };
 }
 
+declare module "codex-protocol/v2/GetAccountRateLimitsResponse" {
+import type { RateLimitSnapshot } from "codex-protocol/v2/RateLimitSnapshot";
+
+export type GetAccountRateLimitsResponse = {
+/**
+ * Backward-compatible single-bucket view; mirrors the historical payload.
+ */
+rateLimits: RateLimitSnapshot,
+/**
+ * Multi-bucket view keyed by metered `limit_id` (for example, `codex`).
+ */
+rateLimitsByLimitId: { [key in string]?: RateLimitSnapshot } | null, };
+}
+
 declare module "codex-protocol/v2/GetAccountResponse" {
 import type { Account } from "codex-protocol/v2/Account";
 
@@ -1918,6 +1932,16 @@ additionalSpeedTiers: Array<string>, serviceTiers: Array<ModelServiceTier>,
 defaultServiceTier: string | null, isDefault: boolean, };
 }
 
+declare module "codex-protocol/v2/RateLimitSnapshot" {
+import type { PlanType } from "codex-protocol/PlanType";
+import type { CreditsSnapshot } from "codex-protocol/v2/CreditsSnapshot";
+import type { RateLimitReachedType } from "codex-protocol/v2/RateLimitReachedType";
+import type { RateLimitWindow } from "codex-protocol/v2/RateLimitWindow";
+import type { SpendControlLimitSnapshot } from "codex-protocol/v2/SpendControlLimitSnapshot";
+
+export type RateLimitSnapshot = { limitId: string | null, limitName: string | null, primary: RateLimitWindow | null, secondary: RateLimitWindow | null, credits: CreditsSnapshot | null, individualLimit: SpendControlLimitSnapshot | null, planType: PlanType | null, rateLimitReachedType: RateLimitReachedType | null, };
+}
+
 declare module "codex-protocol/v2/Account" {
 import type { PlanType } from "codex-protocol/PlanType";
 
@@ -2566,16 +2590,6 @@ declare module "codex-protocol/AuthMode" {
 export type AuthMode = "apikey" | "chatgpt" | "chatgptAuthTokens" | "agentIdentity";
 }
 
-declare module "codex-protocol/v2/RateLimitSnapshot" {
-import type { PlanType } from "codex-protocol/PlanType";
-import type { CreditsSnapshot } from "codex-protocol/v2/CreditsSnapshot";
-import type { RateLimitReachedType } from "codex-protocol/v2/RateLimitReachedType";
-import type { RateLimitWindow } from "codex-protocol/v2/RateLimitWindow";
-import type { SpendControlLimitSnapshot } from "codex-protocol/v2/SpendControlLimitSnapshot";
-
-export type RateLimitSnapshot = { limitId: string | null, limitName: string | null, primary: RateLimitWindow | null, secondary: RateLimitWindow | null, credits: CreditsSnapshot | null, individualLimit: SpendControlLimitSnapshot | null, planType: PlanType | null, rateLimitReachedType: RateLimitReachedType | null, };
-}
-
 declare module "codex-protocol/FuzzyFileSearchResult" {
 import type { FuzzyFileSearchMatchType } from "codex-protocol/FuzzyFileSearchMatchType";
 
@@ -2686,6 +2700,22 @@ declare module "codex-protocol/InputModality" {
  * Canonical user-input modality tags advertised by a model.
  */
 export type InputModality = "text" | "image";
+}
+
+declare module "codex-protocol/v2/SpendControlLimitSnapshot" {
+export type SpendControlLimitSnapshot = { limit: string, used: string, remainingPercent: number, resetsAt: number, };
+}
+
+declare module "codex-protocol/v2/RateLimitWindow" {
+export type RateLimitWindow = { usedPercent: number, windowDurationMins: number | null, resetsAt: number | null, };
+}
+
+declare module "codex-protocol/v2/RateLimitReachedType" {
+export type RateLimitReachedType = "rate_limit_reached" | "workspace_owner_credits_depleted" | "workspace_member_credits_depleted" | "workspace_owner_usage_limit_reached" | "workspace_member_usage_limit_reached";
+}
+
+declare module "codex-protocol/v2/CreditsSnapshot" {
+export type CreditsSnapshot = { hasCredits: boolean, unlimited: boolean, balance: string | null, };
 }
 
 declare module "codex-protocol/v2/McpAuthStatus" {
@@ -3045,22 +3075,6 @@ declare module "codex-protocol/v2/AppBranding" {
  * EXPERIMENTAL - app metadata returned by app-list APIs.
  */
 export type AppBranding = { category: string | null, developer: string | null, website: string | null, privacyPolicy: string | null, termsOfService: string | null, isDiscoverableApp: boolean, };
-}
-
-declare module "codex-protocol/v2/SpendControlLimitSnapshot" {
-export type SpendControlLimitSnapshot = { limit: string, used: string, remainingPercent: number, resetsAt: number, };
-}
-
-declare module "codex-protocol/v2/RateLimitWindow" {
-export type RateLimitWindow = { usedPercent: number, windowDurationMins: number | null, resetsAt: number | null, };
-}
-
-declare module "codex-protocol/v2/RateLimitReachedType" {
-export type RateLimitReachedType = "rate_limit_reached" | "workspace_owner_credits_depleted" | "workspace_member_credits_depleted" | "workspace_owner_usage_limit_reached" | "workspace_member_usage_limit_reached";
-}
-
-declare module "codex-protocol/v2/CreditsSnapshot" {
-export type CreditsSnapshot = { hasCredits: boolean, unlimited: boolean, balance: string | null, };
 }
 
 declare module "codex-protocol/FuzzyFileSearchMatchType" {

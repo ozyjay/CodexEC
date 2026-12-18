@@ -6,6 +6,7 @@
  * @typedef {{
  *   'config/read': import('codex-protocol/v2/ConfigReadResponse').ConfigReadResponse,
  *   'model/list': import('codex-protocol/v2/ModelListResponse').ModelListResponse,
+ *   'account/rateLimits/read': import('codex-protocol/v2/GetAccountRateLimitsResponse').GetAccountRateLimitsResponse,
  *   'account/read': import('codex-protocol/v2/GetAccountResponse').GetAccountResponse,
  *   'account/login/start': import('codex-protocol/v2/LoginAccountResponse').LoginAccountResponse,
  *   'account/login/cancel': import('codex-protocol/v2/CancelLoginAccountResponse').CancelLoginAccountResponse,
@@ -102,6 +103,7 @@ class CodexClient {
         Array.isArray(m.supportedReasoningEfforts) && m.supportedReasoningEfforts.every(
           /** @param {unknown} e */ e => object(e) && typeof e.reasoningEffort === 'string')));
   }
+  rateLimits() { return this.call('account/rateLimits/read', undefined, r => object(r.rateLimits)); }
   account() { return this.call('account/read', {refreshToken:false}, r =>
     typeof r.requiresOpenaiAuth === 'boolean' && (r.account === null || (object(r.account) && typeof r.account.type === 'string'))); }
   login() { return this.call('account/login/start', {type:'chatgpt'}, r => typeof r.loginId === 'string' && typeof r.authUrl === 'string'); }

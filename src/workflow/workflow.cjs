@@ -367,6 +367,7 @@ class WorkflowCoordinator {
     try { saveReview(this.plans,w,review); }
     catch { return this.planConflict(); }
 
+    if (w.plan && review.decision === 'complete') this.chat.metrics?.completedPlan?.(review.id);
     let commitError;
     if (result.commit) {
       const git = this.git;

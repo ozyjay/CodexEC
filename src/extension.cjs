@@ -141,6 +141,7 @@ function activate(context) {
   const metrics = new Metrics(context.workspaceState,
     data => { if (showingMetrics && currentView?.visible) void currentView.webview.postMessage(data); },
     () => void vscode.window.showWarningMessage('Could not update local metrics. Check retention or clear metrics again.'));
+  metrics.readAllowance = () => session.allowance();
   chat.metrics = session.metrics = handover.metrics = metrics;
   const plans = new ProjectPlans(() => chat.workspace?.(),
     file => vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.fsPath === file),

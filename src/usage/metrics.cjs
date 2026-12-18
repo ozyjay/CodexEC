@@ -24,6 +24,9 @@ function difference(before, after) {
 
 // Construct records from an allowlist. No request, activity, response or error objects are saved.
 class Metrics {
+  /** @type {(() => Promise<unknown>) | undefined} */
+  readAllowance;
+
   constructor(storage, notify, warn) {
     this.storage = storage;
     this.notify = data => { try { notify(data); } catch { warn(); } };
@@ -79,6 +82,24 @@ class Metrics {
     return this.save();
   }
 
+  completedPlan(turn) {
+    const row = this.rows.find(r => r.kind === 'chat' && r.turn === turn && r.step);
+    if (!row) return;
+    row.planComplete = true;
+    this.update();
+  }
+
+  async sample(row, request) {
+    try {
+      const window = await request;
+      if (!this.rows.includes(row) || window?.windowDurationMins !== 10080 ||
+          !Number.isFinite(window.usedPercent) || window.usedPercent < 0 || window.usedPercent > 100 ||
+          !count(window.resetsAt) || window.resetsAt * 1000 <= row.start) return;
+      row.weekly = {used:window.usedPercent, reset:window.resetsAt};
+      this.update();
+    } catch { /* Optional account telemetry cannot affect execution. */ }
+  }
+
   resolveTask(task,entry) {
     const row = this.rows.find(r => r.task === task && r.status === 'unknown');
     if (!row) return;
@@ -94,10 +115,10 @@ class Metrics {
    * @param {{start?:number, checkId?:number|string, model?:string, provider?:string, effort?:string,
    *   recommendation?:string, status?:string, usage?:(Record<string,number> | undefined)[], origin?:string,
    *   turn?:string, task?:string, correction?:string, chars?:number, commands?:number,
-   *   workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
+   *   step?:number, allowance?:Promise<unknown>, workflow?:string, automatic?:boolean, fallback?:boolean, failures?:number, applied?:boolean, changes?:number}} data
    */
   record(kind, {start, checkId, model, provider, effort, recommendation, status, usage = [], origin, turn, task,
-      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback}) {
+      correction, chars, commands, failures, applied, changes, workflow, automatic, fallback, step, allowance}) {
     const end = Date.now();
     const row = {id:randomUUID(), session:this.session, kind, start:count(start) ? Math.min(start,end) : end, end,
       model:typeof model === 'string' && /^[\w.:/-]{1,100}$/.test(model) ? model : undefined,
@@ -120,7 +141,10 @@ class Metrics {
         row.assessment = {provider:check.provider, elapsed:check.end-check.start};
       }
     }
+    if (workflow && count(step) && step > 0 && step <= 30) row.step = step;
     this.rows.push(row);
+    if (row.step && kind === 'codex' && allowance) void this.sample(row,allowance);
+    if (row.step && kind === 'chat' && automatic) void this.sample(row,this.readAllowance?.());
     this.update();
   }
 }

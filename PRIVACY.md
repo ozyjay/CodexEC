@@ -29,6 +29,8 @@ Conatus runs in desktop VS Code. It has no publisher-operated backend or analyti
 
 **Usage and quality** runs locally without publisher analytics. Records contain identifiers, model and provider names, dates, durations, token and character counts, effort selections and suggestions, correction links, activity counts, result classifications and optional acceptance ratings. Metrics omit conversation text, drafts, command contents, file names and credentials. Linking a correction adds a local hint without transmitting the prior result.
 
+For milestone workflows with a ChatGPT Codex account, Conatus requests account limits before Work and after Guide review. Metrics keep only the weekly percentage used, reset time, milestone number and completion flag alongside the usual records. Other devices can affect the percentage. Credit balances and account details are excluded.
+
 Metrics stay in memory by default. Enabling workspace retention includes the current session. Up to 2,000 records are kept for 30 days, with expiry checked at activation, hourly while running and when accessing metrics. Disabling retention removes saved measurements. **Clear metrics** clears both current and saved records. Clearing workspace history also clears metrics.
 
 VS Code SecretStorage holds your ChatGPT registration and credentials. **Conatus: Sign Out of ChatGPT** stops ChatGPT work, attempts to revoke the renewable session and removes local access, refresh and identity tokens. The installation ID and account registration remain for reconnecting. You can also disconnect the app in ChatGPT settings.

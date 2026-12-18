@@ -75,6 +75,12 @@ class AppServer {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
+        // A missing usage sample must never disconnect a live turn.
+        if (method === 'account/rateLimits/read') {
+          this.pending.delete(id);
+          reject(Error('Allowance unavailable.'));
+          return;
+        }
         this.close(new Error(`Codex App Server timed out during ${method}.`));
       }, 30000);
       this.pending.set(id, message => {

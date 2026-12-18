@@ -177,7 +177,7 @@ class TaskCoordinator {
     return target;
   }
 
-  dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow}) {
+  dispatch({preview:p,request}, {planFile,milestone,recordPatch,workflow,step = undefined}) {
     const {id,draft,effort,guidance,share,recommendation,applied,checkId} = request;
     const {sourceId:chat, destinationId:codex} = p.attachment;
     const origin = this.chat.entries[p.index];
@@ -188,7 +188,7 @@ class TaskCoordinator {
     this.tasks.push(record);
     const task = {
       id, guidance, commitMilestones:!!recordPatch, planFile, milestone, origin:record.origin, recommendation, applied, checkId,
-      recordPatch, workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
+      step, recordPatch, workflow, correction:workflow && origin.decision === 'correct' ? origin.reviewTask : undefined,
       persist:() => this.save(),
       beforeTurn: async threadId => {
         record.threadId = threadId;

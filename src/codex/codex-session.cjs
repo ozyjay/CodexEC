@@ -302,6 +302,19 @@ class CodexSession {
     }
   }
 
+  async allowance() {
+    if (!this.server || this.ollama || !this.catalogue || !usesOpenaiProvider(this.catalogue.config) ||
+        !['chatgpt','chatgptAuthTokens'].includes(this.catalogue.accountType)) return;
+    const server = this.server;
+    try {
+      const result = await this.client.rateLimits();
+      if (this.server !== server) return;
+      const bucket = result.rateLimitsByLimitId?.codex ?? result.rateLimits;
+      if (bucket.limitId && bucket.limitId !== 'codex') return;
+      return [bucket.primary,bucket.secondary].find(window => window?.windowDurationMins === 10080);
+    } catch { return; }
+  }
+
   async runTurn(active, draft, effort) {
     try {
       const client = this.client;
@@ -353,6 +366,7 @@ class CodexSession {
         this.finish(active, 'interrupted');
         return;
       }
+      if (active.task?.step) active.allowance = this.allowance();
       active.baseline = this.tokenTotal;
       this.tokenTotal = undefined;
       active.dispatched = true;
@@ -535,7 +549,7 @@ class CodexSession {
     this.active = undefined;
     if (active.dispatched) this.tokenTotal = active.tokens;
     this.metrics?.record('codex', {
-      workflow:active.task?.workflow, correction:active.task?.correction,
+      step:active.task?.step, allowance:active.allowance, workflow:active.task?.workflow, correction:active.task?.correction,
       start:active.started, turn:active.entry.id, origin:active.task?.origin ?? active.options?.origin, checkId:active.task?.checkId ?? active.options?.checkId, task:active.task?.id,
       status, model:active.model.id, effort:active.entry.effort, chars:active.entry.attachment?.text.length,
       recommendation:active.task?.recommendation ?? active.options?.recommendation,

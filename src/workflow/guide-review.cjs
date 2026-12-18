@@ -45,7 +45,7 @@ class GuideReview {
   start(w, {entry,summary,activity,recovery,check}, onReviewed) {
     const {fallback,applied,effort} = check;
     const review = {through:recovery?.through,status:'',decision:'',id:w.review,reviewTask:w.task,draft:'Review progress towards ' + w.goal,reply:'',fallback};
-    const options = {workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
+    const options = {step:w.plan && w.plan.completed.length + 1,workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
       applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,summary,w.plan && {...w.plan,activity},recovery),
       parseReview:entry => parseReview(entry,w.plan,!!recovery),
       onReviewed:() => onReviewed(review)};

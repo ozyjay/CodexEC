@@ -66,7 +66,8 @@ class WorkflowApplication {
     const {sourceId,destinationId} = proposal.preview.attachment;
     const approval = workflow.prepare(sourceId,destinationId,automation,previous,git);
     const planFile = approval?.prepared.project?.name;
-    const outcome = tasks.dispatch(proposal,{workflow:approval?.id,planFile,milestone:automation?.plan?.pending[0],
+    const plan = approval?.prepared.plan;
+    const outcome = tasks.dispatch(proposal,{step:plan && plan.completed.length + 1,workflow:approval?.id,planFile,milestone:automation?.plan?.pending[0],
       recordPatch:git?.beginTask(proposal.request.id,planFile)});
     workflow.accepted(outcome.record,approval);
     tasks.chat.onChange();

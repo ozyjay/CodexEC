@@ -88,6 +88,33 @@ function add(tag,text,parent,className = '') {
   return node;
 }
 
+export function weeklyChange(rows) {
+  const first = rows[0], last = rows.at(-1);
+  const a = first.weekly, b = last.weekly;
+  if (first.kind !== 'codex' || last.kind !== 'chat' || !a || !b) return 'Weekly change unavailable';
+  if (a.reset !== b.reset || a.reset * 1000 <= last.end || b.used < a.used)
+    return 'Weekly readings not comparable';
+  const delta = Number((b.used - a.used).toFixed(2));
+  return a.used + '% → ' + b.used + '% (+' + delta + ' pp)';
+}
+
+function planUsage(group,item,opened) {
+  const rows = group.filter(r => r.step);
+  if (!rows.length) return;
+  const details = add('details','',item);
+  details.id = 'plan-' + rows[0].id;
+  details.open = opened.has(details.id);
+  const label = rows.at(-1).planComplete ? 'Completed plan' : 'Plan';
+  add('summary',label + ' · ' + weeklyChange(rows),details);
+  add('p','Weekly account usage across all sessions. Changes are in percentage points for the visible records only.',details);
+  for (const step of new Set(rows.map(r => r.step))) {
+    const runs = rows.filter(r => r.step === step);
+    const {tokens,partial} = totals(runs);
+    add('p','M' + step + ' · ' + weeklyChange(runs) + ' · Tokens ' + number(tokens) +
+      (partial ? ' (partial)' : ''),details);
+  }
+}
+
 function overview(rows, period, content) {
   const requests = rows.filter(r => ['chat','codex'].includes(r.kind));
   const tasks = requests.filter(r => r.kind === 'codex');
@@ -231,7 +258,7 @@ export function usagePanel(post) {
         if (!groups.has(row.workflow)) groups.set(row.workflow,[]);
         groups.get(row.workflow).push(row);
       }
-      const linked = [...groups.values()].filter(group => group.length > 1).reverse();
+      const linked = [...groups.values()].filter(group => group.length > 1 || group[0].step).reverse();
       count = linked.length;
       for (const group of linked.slice(0,limit)) {
         const item = add('section','',content);
@@ -242,6 +269,7 @@ export function usagePanel(post) {
         add('p',group.filter(r => r.automatic).length + ' automatic reviews · ' +
           group.filter(r => r.fallback).length + ' fallbacks · ' + linkedChecks.length + ' checks',item);
         add('p',summary([...group,...linkedChecks]) + ' · Acceptance ' + countBy(work.map(r => r.rating ?? 'unknown')),item);
+        planUsage(group,item,opened);
         add('p','Work · ' + countBy(work.map(r => r.status)),item);
       }
     } else {
