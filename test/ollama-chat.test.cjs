@@ -151,3 +151,36 @@ test('a failed local search reports SearXNG availability and produces no referen
   await assert.rejects(lookupPublicWeb('Ollama release notes',research,new AbortController().signal),
     {code:'searxng_unavailable'});
 });
+
+test('Guide asks for a final answer after eight rounds and blocks further tools', async t => {
+  const requests = [];
+  const tool = {message:{tool_calls:[{function:{name:'local_time',arguments:{}}}]},done:true};
+  /** @type {object} */
+  let final = {message:{content:'Findings'},done:true};
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (url.endsWith('/show')) return Response.json(info);
+    requests.push(JSON.parse(options.body));
+    return Response.json(requests.length <= 8 ? tool : final);
+  });
+  const model = {tag,id:'ollama/' + tag,efforts:['low']};
+  const failures = [];
+  const chat = new ChatSession({local:model,chatModel:model,reply:replyLocal}, () => {}, undefined,
+    (_reason, _attempt, details) => failures.push(details));
+  async function send() {
+    requests.length = 0;
+    assert.ok(chat.send('Check the time','low'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length,9);
+    assert.ok(requests.slice(0,8).every(r => r.tools.length));
+    assert.deepEqual(requests[8].tools,[]);
+    assert.equal(requests[8].messages.filter(m => m.role === 'tool').length,8);
+    assert.match(requests[8].messages.at(-1).content,/Answer my original request/);
+    return chat.entries.at(-1);
+  }
+  assert.equal((await send()).reply,'Findings');
+  final = tool;
+  assert.match((await send()).error,/research limit/);
+  final = {error:'private server details'};
+  assert.doesNotMatch((await send()).error,/research limit|private/);
+  assert.deepEqual(failures,[{code:'ollama_round_limit'},{code:'ollama_stream_error'}]);
+});

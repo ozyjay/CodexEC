@@ -31,6 +31,8 @@ const diagnosticCodes = new Set([
   'invalid_request_error', 'invalid_value', 'invalid_tool', 'invalid_function_parameters',
   'unsupported_value', 'unsupported_parameter', 'missing_required_parameter', 'model_not_found',
   'context_length_exceeded', 'rate_limit_exceeded', 'server_error', 'content_filter',
+  'ollama_unavailable', 'ollama_stream_error', 'ollama_length', 'ollama_interrupted',
+  'ollama_round_limit', 'ollama_batch_limit', 'ollama_tools_disabled', 'ollama_unknown_tool',
 ]);
 
 function failureDetails(error) {
@@ -252,11 +254,17 @@ class ChatSession {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
-        entry.error = entry.ollama
-          ? error instanceof Error && 'code' in error && error.code === 'searxng_unavailable' ? error.message
-            : 'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.'
-          : failureMessages[reason];
         const details = failureDetails(error);
+        entry.error = failureMessages[reason];
+        if (entry.ollama) {
+          if (details.code === 'ollama_round_limit' || details.code === 'ollama_batch_limit') {
+            entry.error = 'Guide reached its research limit before finishing the reply. Try narrowing the request or naming the files to inspect.';
+          } else if (error instanceof Error && 'code' in error && error.code === 'searxng_unavailable') {
+            entry.error = error.message;
+          } else {
+            entry.error = 'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.';
+          }
+        }
         if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web &&
             /^(tools|input\[0\]\.tools)/.test(details.param)) {
           entry.error = 'ChatGPT rejected a tool. Try turning off web search and sending again.';

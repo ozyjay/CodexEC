@@ -3,6 +3,7 @@ const { localInfo } = require('./ollama-assessment.cjs');
 const {guideInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
 const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+const maxResearchRounds = 8;
 
 async function localChatModel(tag, signal) {
   const info = await localInfo(tag, signal);
@@ -30,14 +31,17 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       functions.set(name, {namespace:group.name, tool:{type:'function',function:{name,description,parameters}}});
     }
   }
-  for (let round = 0; round <= 8; round++) {
+  for (let round = 0; round <= maxResearchRounds; round++) {
     const current = await localChatModel(model.tag, signal);
     if (effort && !current.efforts.includes(effort)) throw Error('Thinking level unavailable.');
     const searching = !!search && round === 0;
     if (searching) research.check(signal);
     if (searching && !current.tools) throw Error('The local research model needs tool support for web search.');
+    const finalRound = round === maxResearchRounds;
+    if (finalRound) messages.push({role:'user', content:
+      'Research is complete. Do not call any more tools. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
     const tools = searching ? [{type:'function', function:search}]
-      : current.tools && round < 8 ? Array.from(functions.values(), item => item.tool) : [];
+      : current.tools && !finalRound ? Array.from(functions.values(), item => item.tool) : [];
     // The lookup model can see only the current public request during the web round.
     // Conversation history and workspace tools become available after the lookup.
     const input = searching ? [
@@ -48,14 +52,16 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model:model.tag, messages:input, stream:true, tools, ...(effort && {think:effort})}),
     });
-    if (!response.ok || !response.body) throw Error('Local reply unavailable.');
+    if (!response.ok || !response.body) throw Object.assign(Error('Local reply unavailable.'),
+      {code:'ollama_unavailable', status:response.status});
     /** @type {{role:string, content:string, tool_calls:{function:{name:string, arguments:unknown}}[]}} */
     const assistant = {role:'assistant',content:'',tool_calls:[]};
     let buffer = '', done = false;
     function receive(line) {
       if (!line.trim()) return;
       const part = JSON.parse(line);
-      if (part.error || part.done_reason === 'length') throw Error('Incomplete local reply.');
+      if (part.error) throw Object.assign(Error('Local server error.'), {code:'ollama_stream_error'});
+      if (part.done_reason === 'length') throw Object.assign(Error('Incomplete local reply.'), {code:'ollama_length'});
       const delta = part.message?.content;
       if (delta) {
         assistant.content += delta;
@@ -70,7 +76,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       for (const line of lines) receive(line);
     }
     receive(buffer);
-    if (!done) throw Error('Interrupted local reply.');
+    if (!done) throw Object.assign(Error('Interrupted local reply.'), {code:'ollama_interrupted'});
     if (searching) {
       const call = assistant.tool_calls[0]?.function;
       if (call?.name === search.name && assistant.tool_calls.length === 1) {
@@ -85,11 +91,12 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       continue;
     }
     if (!assistant.tool_calls.length) return assistant.content;
-    if (!tools.length || assistant.tool_calls.length > 8) throw Error('Tool limit reached.');
+    if (!tools.length || assistant.tool_calls.length > 8) throw Object.assign(Error('Tool limit reached.'),
+      {code:finalRound ? 'ollama_round_limit' : !tools.length ? 'ollama_tools_disabled' : 'ollama_batch_limit'});
     messages.push(assistant);
     for (const {function:call} of assistant.tool_calls) {
       const fn = functions.get(call.name);
-      if (!fn) throw Error('Unknown local tool.');
+      if (!fn) throw Object.assign(Error('Unknown local tool.'), {code:'ollama_unknown_tool'});
       const content = await research.execute({namespace:fn.namespace, name:call.name,
         arguments:JSON.stringify(call.arguments)}, signal);
       messages.push({role:'tool',tool_name:call.name,content});
