@@ -160,6 +160,8 @@ Open the repository root on a local branch with an existing commit. Save your fi
 
 **Each commit covers only the current task’s verified Work patches and the updated plan.** Conatus checks the first patch to each file against the commit at the start of the milestone. Each later patch must follow from the preceding verified contents. An unrelated edit in the same file, even outside the lines Work changed, stops the automatic commit.
 
+New plans must be non-executable. Tracked plans must keep their original Git executable bit, including when archived. A mismatch stops the commit and leaves the changed permissions in place for inspection.
+
 Missing or unsupported patch evidence, an unexpected tracked edit, a new non-ignored file outside the patches, a shell-only change or an edit during Guide review stops the commit. Git filters that change the recorded contents and hooks that change the proposed tree also stop it. Check the saved plan, Git history, working tree and index before continuing. Conatus leaves your edits in place and some files may already be staged. Pause or restart clears commit permission. A Git command already in progress may finish.
 
 Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.

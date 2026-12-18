@@ -1698,6 +1698,7 @@ function gitFixture(t, plan = trackerPlan()) {
   git('config','user.name','Conatus Test');
   git('config','user.email','test@example.invalid');
   git('config','commit.gpgSign','false');
+  git('config','core.fileMode','true');
   git('config','core.hooksPath','.git/test-hooks');
   git('commit','--allow-empty','-qm','Initial');
   assert.ok(f.tasks.preview);
@@ -1919,6 +1920,60 @@ test('a file staged during review stops the milestone commit and stays staged al
   assert.equal(f.git('rev-list','--count','HEAD'),'1');
   assert.equal(f.calls.length,1);
   assert.equal(f.workflow.git,undefined);
+});
+
+function trackExecutablePlan(f,plan) {
+  const prepared = f.workflow.prepare({...f.config,plan},undefined);
+  assert.ok(prepared);
+  f.chat.entries[2].project = prepared.project;
+  const path = 'docs/plans/' + prepared.project.name;
+  f.fs.chmodSync(f.root + '/' + path,0o755);
+  f.git('add','--',path);
+  f.git('commit','-qm','Existing executable plan');
+}
+
+for (const tracked of [false,true]) {
+  for (const archive of [false,true]) {
+    test(`rejects executable-bit changes to a ${tracked ? 'tracked' : 'new'} ${archive ? 'archived' : 'active'} plan`, async t => {
+      const plan = archive ? {pending:['Create schema'],notes:''} : trackerPlan();
+      const f = gitFixture(t,plan);
+      if (tracked) trackExecutablePlan(f,plan);
+      const head = f.git('rev-parse','HEAD');
+      f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
+        ...(archive ? {decision:'complete',instructions:''} : {decision:'propose',instructions:'Show items.'})});
+      const mode = tracked ? 0o644 : 0o755;
+      let changed = '';
+      f.workflow.publish = ({workflow}) => {
+        if (workflow?.stage !== 'committing') return;
+        changed = f.root + '/docs/plans/' + (archive ? 'completed/' : '') + workflow.project.name;
+        f.fs.chmodSync(changed,mode);
+      };
+      await f.run();
+      await f.wait();
+      assert.equal(f.git('rev-parse','HEAD'),head);
+      assert.equal(f.git('diff','--cached','--name-only'),'');
+      assert.equal(f.fs.statSync(changed).mode & 0o777,mode);
+      assert.equal(f.plans.read(f.workflow.state.project.name).plan.completed.length,1);
+      assert.match(f.workflow.state.reason,/plan mode/i);
+      assert.equal(f.calls.length,1);
+      assert.equal(f.workflow.git,undefined);
+      assert.equal(f.workflow.runUntilComplete,false);
+      assert.equal(f.workflow.authorised,false);
+    });
+  }
+}
+
+test('archiving preserves an authorised executable plan mode', async t => {
+  const plan = {pending:['Create schema'],notes:''};
+  const f = gitFixture(t,plan);
+  trackExecutablePlan(f,plan);
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',decision:'complete',instructions:''});
+  await f.run();
+  await f.wait();
+  const w = f.workflow.state;
+  assert.equal(w.lastCommit,f.git('rev-parse','--short=8','HEAD'),w.reason);
+  assert.match(f.git('ls-tree','HEAD','docs/plans/completed/' + w.project.name),/^100755 blob /);
+  assert.equal(f.git('status','--porcelain'),'');
 });
 
 test('opt-in Git commits include each verified milestone and its plan before the next run', async t => {

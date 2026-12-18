@@ -122,9 +122,9 @@ class MilestoneGit {
     files.set(target,mode + ' ' + this.hash(bytes));
   }
 
-  async verifyBaseline(baseline) {
-    if (!baseline.size) return;
-    const tree = await this.git('--literal-pathspecs','ls-tree','-z',this.head,'--',...baseline.keys());
+  async verifyBaseline(baseline,active,file) {
+    const paths = new Set([...baseline.keys(),active,file]);
+    const tree = await this.git('--literal-pathspecs','ls-tree','-z',this.head,'--',...paths);
     const entries = new Map();
     for (const row of tree.split('\0').filter(Boolean)) {
       const tab = row.indexOf('\t');
@@ -133,6 +133,10 @@ class MilestoneGit {
       entries.set(row.slice(tab+1),mode + ' ' + hash);
     }
     for (const [file,expected] of baseline) checkPrevious(entries.get(file),expected);
+    // Archiving moves the active plan. Its destination must be new, but its
+    // executable bit still comes from the original path at the authorised HEAD.
+    if (file !== active && entries.has(file)) throw Error(unexpected);
+    return entries.get(active)?.split(' ')[0] ?? '100644';
   }
 
   relative(file) {
@@ -169,9 +173,9 @@ class MilestoneGit {
     const scope = this.scope;
     this.scope = undefined;
     if (!scope || scope.invalid || scope.id !== task || scope.name !== project.name) throw Error(unexpected);
-    await this.verifyBaseline(scope.baseline);
     const active = 'docs/plans/' + scope.name;
     const file = project.archived ? 'docs/plans/completed/' + scope.name : active;
+    const planMode = await this.verifyBaseline(scope.baseline,active,file);
     const {status} = await this.inspect();
     const changes = status.split('\0').filter(Boolean);
     if (changes.some(row => ![' M',' D','??'].includes(row.slice(0,2))))
@@ -180,7 +184,9 @@ class MilestoneGit {
     guard();
     const files = scope.files;
     if (files.has(file) || files.has(active)) throw Error(unexpected);
-    files.set(file,this.blob(file,project.hash));
+    const plan = this.blob(file,project.hash);
+    if (!plan.startsWith(planMode + ' ')) throw Error('Project plan mode changed. Review its executable bit.');
+    files.set(file,plan);
     if (project.archived && changes.includes(' D ' + active)) files.set(active,null);
     if (changes.length !== files.size) throw Error(unexpected);
     for (const row of changes) {

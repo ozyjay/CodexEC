@@ -8,7 +8,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 - [x] **M1 — Establish behavioural baseline.** Add characterisation tests for task completion, recovery, automation, consent and milestone commits. All existing and new baseline tests pass.
 - [x] **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
-- [ ] **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+- [x] **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
 - [ ] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 - [ ] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
 - [ ] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+**M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 
 ## Activity
 
@@ -165,3 +165,30 @@ HEAD at recording · 850ba921c445a2eaa44b96a93df0a13d4eb690aa
 - Documentation · README.md:159–161, docs/architecture.md:142–150 and CHANGELOG.md:7 describe the corrected patch verification. Clarify plan file-mode protection following the remaining correction. No AGENTS.md or skill changes are required.
 
 Proposed task · M3 correction only — prevent unrelated executable-bit changes to project plans from entering automatic commits. Validate plan modes against the authorised baseline, including new and archived plans. Add regression tests with Git file-mode tracking enabled, asserting rejection without committing, preservation of user changes and revoked automation permission. Retain existing patch verification and successful commit coverage. Update README, architecture notes and changelog. Run npm test, npm run typecheck and git diff --check. Report results and limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:25:26.781Z
+
+Milestone · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+
+HEAD at recording · 9ef32bba479372d2e4cddf44015caed35ddc3ecf
+
+> Codex task · completed
+> Recorded changes · 5 files
+> Updated test/handover.test.cjs
+> Updated src/workflow/milestone-git.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 8 succeeded, 2 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · propose · 2026-12-18T07:25:50.206Z
+
+- Verified · **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
+- Evidence · Independent static inspection: src/workflow/milestone-git.cjs:125–140,178–213 and test/handover.test.cjs:1691–1714,1834–2007 confirm baseline validation, core.fileMode enabled, rejection and successful commit coverage. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. Two earlier failed commands are unidentified but do not invalidate the successful required checks.
+- Documentation · README.md:161–165, docs/architecture.md:150–154 and CHANGELOG.md:13–14 describe plan-mode protection, rejection behaviour and verified commit scope. Documentation is consistent with the implementation. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M4 — Separate synchronisation from execution. Inspect WorkflowCoordinator.sync(), its callers and sidebar message handlers. Introduce read-only workflow snapshots and separate lifecycle reconciliation from execution. Ensure snapshot requests cannot initiate model requests, revoke consent, mutate workflow selection or advance automation. Preserve explicit recovery, pause, resume and existing consent safeguards. Add regression tests for repeated snapshot requests across workflow states. Run npm test, npm run typecheck and git diff --check. Update relevant documentation and changelog. Report results and limitations. Exclude later milestones and guidance edits.
