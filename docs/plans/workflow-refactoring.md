@@ -11,7 +11,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M3 — Restrict milestone commit scope.** Bind commits to an authorised change set. Tests demonstrate that unrelated edits introduced during automation cannot enter milestone commits.
 - [x] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 - [x] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
-- [ ] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
+- [x] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
 - [ ] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
 - [ ] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 - [ ] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
+**M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
 
 ## Activity
 
@@ -275,3 +275,30 @@ HEAD at recording · a5172ec4f7c46e5da611107688b03fc0ae0f1964
 - Documentation · docs/architecture.md:136 documents the pure transition boundary and CHANGELOG.md:5 records the extraction and isolated coverage. README.md:139–165 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M6 — Extract review and effort policies from src/workflow/workflow.cjs. Separate review interpretation, prompt construction and adaptive effort decisions into independently testable functions. Preserve existing behaviour, consent safeguards, recovery and M5 transition boundaries. Add isolated tests for valid and malformed responses, effort selection, fallback and clarification. Run npm test, npm run typecheck and git diff --check. Update relevant documentation and changelog. Report results and limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:46:22.989Z
+
+Milestone · **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
+
+HEAD at recording · 216d73d66a6ead449b88734b49462fee3665d52e
+
+> Codex task · completed
+> Recorded changes · 6 files
+> Added src/workflow/workflow-review.cjs
+> Updated src/workflow/workflow.cjs
+> Added src/workflow/workflow-effort.cjs
+> Added test/workflow-policies.test.cjs
+> Updated CHANGELOG.md
+> Updated docs/architecture.md
+> Commands · 13 succeeded, 0 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+
+### Guide · propose · 2026-12-18T07:46:55.803Z
+
+- Verified · **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
+- Evidence · Independent static inspection: src/workflow/workflow-review.cjs:1–49, src/workflow/workflow-effort.cjs:1–23 and src/workflow/workflow.cjs:351–433 confirm policy extraction and delegation. test/workflow-policies.test.cjs contains ten isolated tests. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. No required acceptance evidence is missing.
+- Documentation · docs/architecture.md:146–148 describes the extracted policy boundaries and CHANGELOG.md:5 records the refactoring and isolated tests. README.md:139–183 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M7 — Isolate workflow persistence. Inspect src/workflow/workflow.cjs and related workflow storage and project-plan paths. Establish a single ownership boundary for saving and restoring workflow state, separating persistence from lifecycle decisions and execution. Preserve existing storage compatibility, recovery safeguards, plan references and the requirement for renewed consent after restart. Add isolated round-trip, interrupted-write, failed-write and backwards-compatibility tests. Retain M1–M6 coverage. Run npm test, npm run typecheck and git diff --check. Update architecture notes, changelog and README if affected. Report results and remaining limitations. Exclude later milestones and guidance edits.

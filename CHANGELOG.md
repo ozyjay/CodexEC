@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separated Guide review prompts, reply validation and automatic review effort selection from workflow coordination. Added isolated tests for recovery evidence, fallback effort and clarification.
+
 - Separated workflow transition decisions from execution and added isolated tests for consent changes, interrupted reviews, recovery and milestone continuation.
 
 - Made workflow status requests read-only. Refreshing the sidebar or viewing shared context no longer starts waiting reviews or Effort Checks, switches plans or changes automation consent.
