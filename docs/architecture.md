@@ -21,7 +21,17 @@ The extension builds from `src/extension.cjs` and the sidebar from `media/view.m
 | Tasks, plans and automation | `src/workflow/` | `media/workflow/` |
 | Metrics and task evidence | `src/usage/` | `media/usage/` |
 
-The host also imports the local rules from `media/assessment/assessment.mjs`. Keep that module independent of the DOM. `test/dependencies.test.cjs` checks relative imports for cycles between modules and between feature directories, including lazy imports.
+### Dependency boundaries
+
+`test/dependencies.test.cjs` checks literal relative imports in handwritten JavaScript under `src/` and `media/`. It covers CommonJS `require`, static imports, re-exports and lazy `import()`. Missing modules and cycles between modules, directories or top-level features fail the check. Run `node --test test/dependencies.test.cjs` for a focused check or `npm test` for the full suite.
+
+The host and sidebar entry points compose their respective features. Other modules may import within their feature, subject to the workflow and shared rules restrictions below. The `allowed` map lists permitted cross-feature dependencies. For example, Codex can use task evidence from Usage, while Usage cannot depend on Codex or workflow execution. Host features can share `src/errors.cjs`. Nested directories inherit their feature’s rules.
+
+The sidebar cannot import host code. The only host import from the sidebar is the shared local rules module `media/assessment/assessment.mjs`, available to messages, providers and Guide review. Keep that module independent of the DOM and other local modules.
+
+Within `src/workflow/`, the `workflowImports` map restricts individual modules. The application wires the coordinators together. Neither coordinator can import the other. WorkflowCoordinator receives the store, review runner, verification function and live Git capability through application wiring. Pure transition and effort policies cannot import execution or persistence modules.
+
+The tests use in-memory source files to exercise permitted wiring and deliberate violations independently of the repository scan. Computed import paths and runtime object references are outside this static check.
 
 ## Sidebar responsibilities
 

@@ -16,14 +16,14 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 - [x] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 - [x] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
-- [ ] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
+- [x] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
 - [ ] **M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
 
 ## Decisions and dependencies
 
 ## Next action
 
-**M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
+**M12 — Complete regression and documentation review.** Run the full test suite and architectural checks, reassess the original design smells, and update relevant README, architecture documentation and changelog entries.
 
 ## Activity
 
@@ -423,3 +423,28 @@ HEAD at recording · 066355889f158b7e4269c3241293748c672e42b2
 - Documentation · docs/architecture.md:75,156 documents dependency construction and Guide review execution. CHANGELOG.md:5 records the simplification and consolidated completion save. README.md:139–183 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M11 — Enforce architectural boundaries. Inspect existing dependency checks and documented feature boundaries. Extend automated checks to reject prohibited cross-feature dependencies, preserving legitimate application-level composition and existing circular dependency detection. Add isolated tests demonstrating deliberate violations are detected and permitted dependencies pass. Retain M1–M10 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes and changelog. Report results and limitations. Exclude M12 and guidance edits.
+
+### Work · 2026-12-18T08:07:38.589Z
+
+Milestone · **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
+
+HEAD at recording · b537693717b9ae03b48af88396d174c999fd1515
+
+> Codex task · completed
+> Recorded changes · 3 files
+> Updated test/dependencies.test.cjs
+> Updated CHANGELOG.md
+> Updated docs/architecture.md
+> Commands · 10 succeeded, 1 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · propose · 2026-12-18T08:08:05.114Z
+
+- Verified · **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
+- Evidence · Independent static inspection of test/dependencies.test.cjs:40–185 confirms explicit dependency rules, repository scanning and positive and negative fixtures. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. The earlier failed command is unidentified, but no required acceptance evidence is missing.
+- Documentation · docs/architecture.md:24–34 documents dependency boundaries, enforcement and limitations. CHANGELOG.md:5 records the new checks. README.md's Development section already links to the architecture notes and describes the test suite. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M12 — Complete regression and documentation review. Run npm test, npm run typecheck, node --test test/dependencies.test.cjs and git diff --check. Reassess the original design smells against the implemented architecture, focusing on task recovery, milestone commit authorisation, automated reviews, consent, persistence and coordinator independence. Verify M1–M11 safeguards and identify remaining risks or coverage gaps. Update README.md, docs/architecture.md and CHANGELOG.md where necessary. Report check results, evidence against the goal and unresolved limitations. Avoid unrelated refactoring and exclude agent instruction or skill edits.

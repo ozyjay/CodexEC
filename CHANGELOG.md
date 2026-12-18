@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended dependency checks to reject prohibited cross-feature imports and direct dependencies between the task and workflow coordinators, even when no cycle exists.
+
 - Simplified workflow coordination by separating Guide review execution, plan preparation and Git checks. Completion now saves the Work evidence marker and task count together.
 
 - Separated task dispatch and recovery from workflow coordination. The application now routes task outcomes and checks approval before continuing a milestone plan.
