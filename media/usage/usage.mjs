@@ -177,7 +177,7 @@ export function usagePanel(post) {
   function show(visible) {
     if (visible === !dashboard.hidden) return;
     if (visible) {
-      scrollTop = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32
+      scrollTop = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight <= 2
         ? Infinity : conversation.scrollTop;
     }
     const rates = el('live-rates');
@@ -204,9 +204,12 @@ export function usagePanel(post) {
     if (dashboard.hidden) return;
     if (!data) {
       content.textContent = 'Loading usage…';
-      el('coverage').textContent = '';
+      el('overall-tokens').textContent = el('coverage').textContent = '';
       return;
     }
+    const overall = totals(data.rows);
+    el('overall-tokens').textContent = 'Overall tokens · ' + number(overall.tokens) +
+      (overall.partial ? ' (partial)' : '') + (data.persist ? ' · All retained records' : ' · This session');
     el('coverage').textContent = data.persist ? 'Local workspace · Up to 30 days or 2,000 records'
       : 'Session only · Turn on local history in Usage settings to save future sessions.';
     const rows = periodRows(data,period.value);

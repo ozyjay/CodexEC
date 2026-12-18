@@ -8,6 +8,7 @@ import { effortLabels } from './assessment/assessment.mjs';
 import { createDraftController } from './composer/draft-controller.mjs';
 import { createSessionController, disconnectedModel } from './composer/session-controller.mjs';
 import { Composer } from './composer/composer.mjs';
+import { renderMilestone } from './conversation/reply-markdown.mjs';
 import { createConversation } from './conversation/conversation.mjs';
 import { createPreferences, renderRoute } from './settings/preferences.mjs';
 
@@ -193,7 +194,8 @@ function render() {
   const planContext = byId('plan-context');
   const step = drafts.milestone;
   planContext.hidden = !step;
-  planContext.textContent = step ? 'Included in Effort Check and Send · ' + step : '';
+  if (step) renderMilestone(planContext, 'Included in Effort Check and Send · ', step);
+  else planContext.textContent = '';
   byId('plan-draft').disabled = !!draftField.value;
   byId('plan-draft').title = draftField.value ? 'Clear the current draft first' : 'Copy this milestone into your draft';
   if (renderedModel !== composer.model) {

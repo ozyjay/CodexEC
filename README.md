@@ -18,7 +18,7 @@ Meet **Cona**, the assistant in the Conatus sidebar. Open **Settings → Appeara
 - **Work** sends tasks directly to Codex in the displayed workspace and thread. Codex controls command and file permissions.
 - **Usage** shows local activity while Guide and Work keep running. Press Escape or select Usage again to return to your draft.
 
-Guide and Work can run at the same time. Each busy tab shows **Active**. Choose **Split view** to follow both conversations side by side, or stacked in a narrow sidebar. Select a tab or **Switch here** to move the shared composer. Your draft stays editable and the label above it shows where it will go.
+Guide and Work can run at the same time. Each busy tab shows **Active**. Choose **Split view** to follow both conversations side by side, or stacked in a narrow sidebar. Select a tab or **Switch here** to move the shared composer. Your draft stays editable and the label above it shows where it will go. Each conversation follows new replies independently. Scroll up to read earlier messages, then select **Resume auto-scroll** or scroll to the bottom to follow again.
 
 ## Get started
 
@@ -40,13 +40,13 @@ The Guide timeline keeps each reviewed task with its proposal. Dismiss a proposa
 
 ## Usage
 
-Open **Usage** beside Guide and Work. **Overview** shows reported tokens, trends, thinking effort and Effort Check activity. Choose **This session**, **Today**, **Last 7 days** or **Last 30 days**. Calendar periods use local completion dates and include any retained sessions. Missing provider counts appear as unavailable and partial totals are labelled.
+Open **Usage** beside Guide and Work. **Overall tokens** sums all available provider totals across retained records, independent of the selected period. With history off, it covers this session. **Overview** shows reported tokens, trends, thinking effort and Effort Check activity. Choose **This session**, **Today**, **Last 7 days** or **Last 30 days**. Calendar periods use local completion dates and include any retained sessions. Missing provider counts appear as unavailable and partial totals are labelled.
 
 Use **Requests** to inspect individual records. Under **Work tasks**, mark whether a task met its acceptance criteria independently of completion. **Workflows** groups linked requests and checks in the selected period, counting overlapping time once.
 
 Measurements last for the extension host session by default. **Usage settings** lets you opt in to keeping up to 2,000 records locally for 30 days or clear the records.
 
-**Settings → Usage and quality → Live usage** controls the speed display above the composer and in Usage. Choose **Off** (default), **Text** or **Graph**. Each active Guide or Work reply shows its estimated output speed over the previous second and a rolling 10-second average. Graph plots 30 seconds of activity with a dashed average line. Pauses between bursts of text count towards the average.
+**Settings → Usage and quality → Live usage** controls the speed display above the composer and in Usage. Choose **Off** (default), **Text** or **Graph**. Each active Guide or Work reply shows an estimated token count for the visible reply, its output speed over the previous second and a rolling 10-second average. Graph plots 30 seconds of activity with a dashed average line. Pauses between bursts of text count towards the average.
 
 Live speed uses roughly four characters per token. Accuracy varies with the model, language and code. Input, hidden reasoning and command output are excluded. These estimates stay in the sidebar and are separate from provider usage reports.
 
@@ -154,7 +154,7 @@ Edit the first task’s instructions before running. Add any decisions and depen
 
 To let Cona finish the checklist, choose **Work approvals → Run until complete** in task review. Check the remaining milestones, then choose **Run in Codex**. Each time Guide verifies a milestone, Work starts the next one in the same thread with the same model and effort. Each run shares its summary and can consume usage. Codex permissions still apply. Approval for agent instruction or skill edits applies only to the first task.
 
-Select **Commit each verified milestone locally, including the plan** in task review to create one Git commit after Guide verifies the milestone. With **Run until complete**, Conatus commits before starting the next milestone and includes the final plan in the last commit. With **Review each task**, select the checkbox for each task you want committed.
+Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With **Run until complete**, Conatus commits before starting the next milestone and includes the final plan in the last commit. With **Review each task**, select the checkbox for each task you want committed.
 
 Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use Git with `git hook run` support. Conatus uses your Git identity, signing settings and commit hooks and never pushes.
 

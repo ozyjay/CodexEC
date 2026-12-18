@@ -67,6 +67,50 @@ export function createConversation({composer, handover, research, draftField, pe
   const welcomeTitle = byId('welcome-title');
   const welcomeDescription = byId('welcome-description');
   const starters = byId('starters');
+  // A conversation can move between panes. Keep its reading position with the mode.
+  const positions = new Map();
+  function followPane(pane, list, button) {
+    let position;
+    function follow() {
+      if (position?.following && pane.clientHeight) pane.scrollTop = pane.scrollHeight;
+    }
+    pane.addEventListener('scroll', () => {
+      if (!position || !pane.clientHeight) return;
+      position.top = pane.scrollTop;
+      position.following = pane.scrollHeight - pane.clientHeight - pane.scrollTop <= 2;
+      button.hidden = position.following;
+    });
+    button.onclick = () => {
+      position.following = true;
+      button.hidden = true;
+      pane.focus({preventScroll:true});
+      follow();
+    };
+    // Streaming, diagrams and resizing the composer can all move the bottom.
+    if (window.ResizeObserver) {
+      const observer = new window.ResizeObserver(follow);
+      observer.observe(list);
+      observer.observe(pane);
+    }
+    return (mode, revision) => {
+      if (!mode) {
+        position = undefined;
+        return;
+      }
+      let next = positions.get(mode);
+      if (!next || next.revision !== revision) {
+        next = {revision, following:true, top:0};
+        positions.set(mode, next);
+      }
+      if (position !== next && !next.following) pane.scrollTop = next.top;
+      position = next;
+      button.hidden = position.following;
+      button.setAttribute('aria-label', 'Resume auto-scroll in ' + (mode === 'chat' ? 'Guide' : 'Work'));
+      follow();
+    };
+  }
+  const followActive = followPane(conversation, turns, byId('follow-active'));
+  const followOther = followPane(other, otherTurns, byId('follow-other'));
   let renderedMode;
   let renderedConversation, otherRevision;
 
@@ -90,7 +134,6 @@ export function createConversation({composer, handover, research, draftField, pe
     byId('switch-pane').textContent = otherName + ' · Switch here';
     other.setAttribute('aria-label', otherName + ' conversation');
     conversation.setAttribute('aria-label', activeName + ' conversation');
-    const atEnd = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 32;
     const modeChanged = renderedMode !== composer.mode;
     const conversationChanged = modeChanged || renderedConversation !== session.conversationRevision;
     renderedConversation = session.conversationRevision;
@@ -120,8 +163,9 @@ export function createConversation({composer, handover, research, draftField, pe
     }
 
     renderTurns(turns, entries, isCodex, conversationChanged, true);
-    if (conversationChanged || atEnd) conversation.scrollTop = conversation.scrollHeight;
+    followActive(composer.mode, renderedConversation);
     if (!split) {
+      followOther(undefined, undefined);
       otherTurns.replaceChildren();
       otherRevision = undefined;
       return;
@@ -129,11 +173,10 @@ export function createConversation({composer, handover, research, draftField, pe
     const background = isCodex ? chat : codex;
     const history = isCodex ? [...legacyChatEntries, ...chat.entries] : codex.entries;
     const changed = modeChanged || background.conversationRevision !== otherRevision || !otherTurns.children.length;
-    const follow = other.scrollHeight - other.scrollTop - other.clientHeight < 32;
     otherRevision = background.conversationRevision;
     byId('other-empty').hidden = history.length > 0;
     renderTurns(otherTurns, history, !isCodex, changed, false);
-    if (changed || follow) other.scrollTop = other.scrollHeight;
+    followOther(isCodex ? 'chat' : 'codex', otherRevision);
 
     function renderTurns(turns, entries, isCodex, changed, active) {
       const latestProposal = active && !isCodex ? entries.findLastIndex(e => e.proposal && e.status === 'completed') : -1;

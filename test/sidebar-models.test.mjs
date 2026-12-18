@@ -1035,6 +1035,7 @@ test('live usage is optional, follows concurrent streams and stops with the last
   assert.equal(panel.querySelectorAll('svg[display="block"]').length,2);
   assert.equal(panel.querySelectorAll('polyline').length,4);
   assert.match(panel.textContent,/Work≈[1-9]/);
+  assert.match(panel.textContent,/≈4 reply tokens/);
   stream('chatState','Finished',false);
   assert.equal(panel.childElementCount,1);
   assert.doesNotMatch(panel.textContent,/Guide/);
@@ -1126,6 +1127,7 @@ test('Usage reports provider totals once, preserves ratings and shares its subsc
   element('show-usage').click();
   receive(state);
   assert.equal(content.querySelector('.token-total')?.textContent,'300');
+  assert.equal(element('overall-tokens').textContent,'Overall tokens · 1,200 (partial) · All retained records');
   assert.match(content.textContent,/2 of 3 records/);
   assert.match(content.textContent,/Effort Check · 1Unavailable/);
   assert.match(content.textContent,/Guide · Medium × 1/);
@@ -1134,6 +1136,7 @@ test('Usage reports provider totals once, preserves ratings and shares its subsc
   change(element('period'),'7');
   assert.equal(content.querySelector('.token-total')?.textContent,'1,200');
   change(report,'workflows');
+  assert.match(element('overall-tokens').textContent,/1,200/);
   assert.match(content.textContent,/1 automatic reviews · 1 fallbacks · 1 checks/);
   assert.match(content.textContent,/Reported tokens 300 \(partial coverage\)/);
   change(report,'tasks');
@@ -1203,10 +1206,21 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   assert.equal(element('plan-pending').value,instructions);
   assert.equal(element('flow-commit-field').hidden,false);
   assert.equal(element('flow-commit').checked,false);
-  element('flow-commit').click();
-  assert.equal(element('flow-policy').value,'review');
-  element('flow-policy').value='complete';
-  element('flow-policy').dispatchEvent(new window.Event('change'));
+  const policy = element('flow-policy');
+  const commit = element('flow-commit');
+  assert.equal(policy.value,'review');
+  policy.value='complete';
+  policy.dispatchEvent(new window.Event('change'));
+  assert.equal(commit.checked,true);
+  policy.value='review';
+  policy.dispatchEvent(new window.Event('change'));
+  assert.equal(commit.checked,false);
+  policy.value='complete';
+  policy.dispatchEvent(new window.Event('change'));
+  commit.click();
+  element('plan-notes').dispatchEvent(new window.Event('input'));
+  assert.equal(commit.checked,false);
+  commit.click();
   assert.match(element('flow-policy-info').textContent,/same model and effort/);
   assert.equal(element('task-guidance').checked,false);
   element('task-guidance').click();
@@ -1344,6 +1358,57 @@ test('Guide distinguishes pending, blocked, complete and failed automation resul
   assert.equal(element('flow-result').hidden,true);
 });
 
+test('each mode can pause and resume following independently across pane switches', async t => {
+  const {receive, astra} = await openSidebar(t);
+  const active = element('conversation'), other = element('other-conversation');
+  let height = 800;
+  for (const pane of [active, other]) {
+    Object.defineProperties(pane,{scrollHeight:{get:()=>height},clientHeight:{value:300}});
+  }
+  const guide = () => receive({type:'chatState',busy:true,entries:[{draft:'Read',status:'inProgress',reply:'Guide'}]});
+  guide();
+  receive({type:'codexState',model:astra,busy:true,entries:[{draft:'Run',status:'inProgress',reply:'Work'}]});
+  element('split').click();
+  assert.equal(active.scrollTop,height);
+  active.scrollTop = 110;
+  active.dispatchEvent(new window.Event('scroll'));
+  assert.equal(element('follow-active').hidden,false);
+  height += 100;
+  guide();
+  assert.equal(active.scrollTop,110);
+  assert.equal(other.scrollTop,height);
+  element('switch-pane').click();
+  assert.equal(other.scrollTop,110);
+  assert.equal(element('follow-active').hidden,true);
+  assert.equal(element('follow-other').hidden,false);
+  element('split').click();
+  other.scrollTop = 0;
+  element('split').click();
+  assert.equal(other.scrollTop,110);
+  element('follow-other').click();
+  assert.equal(other.scrollTop,height);
+  assert.equal(element('follow-other').hidden,true);
+  height += 100;
+  guide();
+  assert.equal(other.scrollTop,height);
+  other.scrollTop = 150;
+  other.dispatchEvent(new window.Event('scroll'));
+  other.scrollTop = height - 300;
+  other.dispatchEvent(new window.Event('scroll'));
+  assert.equal(element('follow-other').hidden,true);
+});
+
+test('progress renders inline milestone formatting without active content', async t => {
+  const {receive} = await openSidebar(t);
+  const plan = {completed:[],pending:['**M3 — Restrict scope.** Check `git` <img src=x> [link](https://example.org)']};
+  receive({type:'workflowState',active:true,workflow:{id:'w',stage:'working',count:2,plan}});
+  const summary = element('plan-summary');
+  assert.equal(summary.querySelector('strong')?.textContent,'M3 — Restrict scope.');
+  assert.equal(summary.querySelector('code')?.textContent,'git');
+  assert.equal(summary.querySelector('img,a'),null);
+  assert.equal(element('plan-items').querySelector('strong')?.textContent,'M3 — Restrict scope.');
+});
+
 test('split view follows both live sessions while one composer targets the selected mode', async t => {
   const {receive, edit, astra, messages} = await openSidebar(t);
   const guide = reply => receive({type:'chatState',busy:true,entries:[{draft:'Research',status:'inProgress',reply}]});
@@ -1394,6 +1459,9 @@ test('automation names the active reviewer in both modes and warns only for inte
   stage('approval');
   assert.ok(element('review-warning').hidden);
   assert.match(element('flow-stage').textContent,/approval.*Guide/);
+  receive({type:'workflowState',active:true,workflow:{id:'w',stage:'approval',count:2,
+    plan:{...plan,last:{met:false,evidence:'Missing coverage'}}}});
+  assert.match(element('flow-stage').textContent,/Milestone unverified/);
   stage('checking');
   assert.equal(element('review-warning').hidden,false);
   receive({type:'workflowState',active:false});

@@ -11,6 +11,7 @@ interface SidebarElements {
   'report': HTMLElementTagNameMap['select'];
   'period': HTMLElementTagNameMap['select'];
   'running': HTMLElementTagNameMap['p'];
+  'overall-tokens': HTMLElementTagNameMap['strong'];
   'coverage': HTMLElementTagNameMap['p'];
   'measurements': HTMLElementTagNameMap['div'];
   'usage-settings': HTMLElementTagNameMap['button'];
@@ -67,6 +68,7 @@ interface SidebarElements {
   'other-conversation': HTMLElementTagNameMap['div'];
   'other-empty': HTMLElementTagNameMap['p'];
   'other-turns': HTMLElementTagNameMap['ol'];
+  'follow-other': HTMLElementTagNameMap['button'];
   'active-pane': HTMLElementTagNameMap['div'];
   'active-title': HTMLElementTagNameMap['strong'];
   'conversation': HTMLElementTagNameMap['main'];
@@ -78,6 +80,7 @@ interface SidebarElements {
   'turns': HTMLElementTagNameMap['ol'];
   'finish-guided': HTMLElementTagNameMap['button'];
   'continue-reply': HTMLElementTagNameMap['button'];
+  'follow-active': HTMLElementTagNameMap['button'];
   'live-rates': HTMLElementTagNameMap['section'];
   'handover-notice': HTMLElementTagNameMap['p'];
   'composer': HTMLElementTagNameMap['form'];

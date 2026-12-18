@@ -1,4 +1,5 @@
 import {byId as el} from '../sidebar.mjs';
+import {renderMilestone} from '../conversation/reply-markdown.mjs';
 import {effortLabels} from '../assessment/assessment.mjs';
 
 function stageLabel(w) {
@@ -12,7 +13,9 @@ function stageLabel(w) {
     case 'waiting': return 'Work finished · Waiting for Guide to start reviewing';
     case 'checking': return 'Guide is preparing to review Work’s results';
     case 'reviewing': return 'Guide is reviewing ' + (step || 'Work’s results');
-    case 'approval': return 'Awaiting your approval · Review the task in Guide';
+    case 'approval': return plan?.last && !plan.last.met
+      ? 'Milestone unverified · Review the proposed changes in Guide'
+      : 'Awaiting your approval · Review the task in Guide';
     case 'paused': return 'Automation paused';
     case 'complete': return plan ? 'All milestones complete' : 'Goal complete';
     default: return '';
@@ -105,7 +108,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     if (!canContinue) commit.checked = false;
     if (!canContinue) policy.value = 'review';
     const steps = policy.value === 'complete' ? remaining().join(' → ') : remaining()[0];
-    el('project-step').textContent = editing?.project ? editing.project.name + ' · ' + steps : '';
+    renderMilestone(el('project-step'), editing?.project ? editing.project.name + ' · ' : '', editing?.project ? steps : '');
     el('flow-policy-info').textContent = policy.value === 'complete'
       ? 'After Guide verifies each milestone, Work starts the next one in this thread with the same model and effort. Corrections need review. Codex permissions still apply.'
       : 'Guide reviews shared results. You approve every Work run.';
@@ -179,7 +182,11 @@ export function workflowControls(post, assessment, preferences, update, invalida
     draft.dispatchEvent(new window.Event('input'));
     draft.focus();
   };
-  policy.onchange = toggle.onchange = adaptive.onchange = goal.oninput = pending.oninput = notes.oninput = refresh;
+  policy.onchange = () => {
+    commit.checked = policy.value === 'complete';
+    refresh();
+  };
+  toggle.onchange = adaptive.onchange = goal.oninput = pending.oninput = notes.oninput = refresh;
   function renderPlan(w) {
     const plan = w?.plan;
     if (panel.dataset.workflow !== w?.id) panel.open = false;
@@ -196,13 +203,13 @@ export function workflowControls(post, assessment, preferences, update, invalida
     el('plan-progress').max = total;
     el('plan-progress').value = done;
     el('plan-progress').setAttribute('aria-valuetext',done + ' of ' + total + ' milestones met');
-    el('plan-summary').textContent = done + '/' + total + ' milestones met · ' + (plan.pending[0] ?? 'Plan complete');
+    renderMilestone(el('plan-summary'), done + '/' + total + ' milestones met · ', plan.pending[0] ?? 'Plan complete');
     el('plan-decisions').textContent = plan.notes ? 'Decisions and dependencies · ' + plan.notes : '';
     el('plan-draft').hidden = !plan.pending.length || w.stage !== 'approval';
     if (w.project) return;
     for (const [index,title] of [...plan.completed.map(step => step.title),...plan.pending].entries()) {
       const item = document.createElement('li');
-      item.textContent = (index < done ? '✓ ' : index === done ? 'Next · ' : '') + title;
+      renderMilestone(item, index < done ? '✓ ' : index === done ? 'Next · ' : '', title);
       if (index === done) item.setAttribute('aria-current','step');
       const record = plan.completed[index] ?? (index === done && plan.last);
       if (record) {

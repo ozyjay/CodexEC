@@ -412,6 +412,13 @@ button:disabled { opacity: 0.55; cursor: default; }
   min-height: 0;
 }
 #panes[data-mode="chat"] #active-pane { order: -1; }
+#active-pane, #other-pane { position: relative; }
+.follow {
+  position: absolute;
+  inset-block-end: 6px;
+  align-self: center;
+  border-radius: 12px;
+}
 #active-title, #switch-pane {
   padding: 5px var(--gutter);
   border: 0;
@@ -1041,6 +1048,7 @@ select {
 
 #plan { margin-top: 4px; overflow-wrap: anywhere; }
 #plan summary, #plan-editor summary { cursor: pointer; font-weight: 600; }
+#plan-summary span { font-weight: 400; }
 #plan-summary { max-height: 3em; overflow: auto; }
 #plan-progress { width: 100%; height: 7px; accent-color: var(--accent); }
 #plan-items { padding-inline-start: 1.8em; margin: 5px 0; }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Choosing **Run until complete** now selects local milestone commits by default. Progress summaries render inline Markdown.
+- Guide and Work follow replies independently. Scroll up to pause and use **Resume auto-scroll** to catch up.
+- Usage now shows overall reported tokens across retained records and a separate estimate for each live reply.
+
 - Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Refreshing a result during a later Work turn now preserves both replies across restarts. Recovery never reruns Work or starts a Guide review.
 
 - Restricted optional milestone commits to verified Work patches and the updated project plan. Conatus now checks each file against the starting commit and successive patches, rejecting unrelated same-file edits and incomplete patch evidence before staging.

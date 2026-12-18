@@ -35,16 +35,18 @@ function rowFor(name) {
   label.textContent = name;
   const current = document.createElement('span');
   const average = document.createElement('span');
+  const total = document.createElement('span');
   const chart = svg('svg');
   chart.setAttribute('viewBox','0 0 300 40');
   chart.setAttribute('preserveAspectRatio','none');
   chart.setAttribute('aria-hidden','true');
   const line = svg('polyline'), trend = svg('polyline');
   chart.append(line,trend);
-  row.append(label,current,average,chart);
+  row.append(label,current,average,total,chart);
   const history = [];
 
-  function draw(sample, graphic) {
+  function draw(sample, graphic, length) {
+    total.textContent = '≈' + Math.ceil(length / 4).toLocaleString('en-AU') + ' reply tokens';
     current.textContent = '≈' + sample.current.toFixed(1) + ' tok/s';
     average.textContent = '10s avg ' + sample.average.toFixed(1);
     chart.setAttribute('display',graphic ? 'block' : 'none');
@@ -65,7 +67,7 @@ export function liveRates(panel) {
   let mode = 'off', timer;
   function tick() {
     const now = performance.now();
-    for (const {rate,view} of streams.values()) view.draw(rate.sample(now),mode === 'graph');
+    for (const {rate,view} of streams.values()) view.draw(rate.sample(now),mode === 'graph',rate.length);
   }
   function observe(name, session) {
     if (mode === 'off') return;
@@ -85,7 +87,7 @@ export function liveRates(panel) {
       const view = rowFor(name);
       const rate = new OutputRate(performance.now(),length);
       streams.set(name,{id:entry.id, rate, view});
-      view.draw(rate.sample(rate.start),mode === 'graph');
+      view.draw(rate.sample(rate.start),mode === 'graph',rate.length);
       panel.append(view.row);
       if (timer === undefined) timer = window.setInterval(tick,500);
     }

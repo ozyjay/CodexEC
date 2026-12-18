@@ -46,6 +46,7 @@
       </select>
     </div>
     <p id="running" role="status" hidden></p>
+    <strong id="overall-tokens"></strong>
     <p id="coverage"></p>
     <div id="measurements">Loading usage…</div>
     <button id="usage-settings" type="button">Usage settings</button>
@@ -125,10 +126,11 @@
         <p id="other-empty">No messages yet.</p>
         <ol id="other-turns"></ol>
       </div>
+      <button id="follow-other" class="follow primary" type="button" aria-controls="other-conversation" hidden>↓ Resume auto-scroll</button>
     </section>
     <div id="active-pane">
       <strong id="active-title" hidden></strong>
-      <main id="conversation" aria-label="Conversation">
+      <main tabindex="0" id="conversation" aria-label="Conversation">
         <div class="welcome" id="welcome">
           <span id="welcome-icon" class="welcome-icon" aria-hidden="true"></span>
           <h1 id="welcome-title"></h1>
@@ -139,6 +141,7 @@
         <button id="finish-guided" type="button" class="primary" hidden>Finish and return to Guide</button>
         <button id="continue-reply" type="button" class="primary" hidden>Continue</button>
       </main>
+      <button id="follow-active" class="follow primary" type="button" aria-controls="conversation" hidden>↓ Resume auto-scroll</button>
     </div>
   </div>
   <section id="live-rates" aria-label="Estimated output speed" hidden></section>
@@ -333,7 +336,7 @@
             <option value="graph">Graph</option>
           </select>
         </label>
-        <p id="rate-description">Estimated output tokens per second and a 10-second rolling average. Graph shows 30 seconds of output with a dashed average line. Live estimates use roughly four characters per token and stay out of saved metrics.</p>
+        <p id="rate-description">Estimated reply tokens, output tokens per second and a 10-second rolling average. Graph shows 30 seconds of output with a dashed average line. Live estimates use roughly four characters per token and stay out of saved metrics.</p>
         <label><input type="checkbox" id="retain"> Keep local workspace metrics for 30 days</label>
         <p>Only usage metadata is stored, without conversation text. Up to 2,000 records. Turning this off deletes saved metrics. This session stays in memory.</p>
         <button id="clear-usage">Clear metrics</button>
