@@ -325,11 +325,12 @@ export function explain(advice, {draft, model, correction}) {
 /**
  * The reviewer checks the evidence and decides what remains. Recognise bounded
  * verification separately from the reasoning needed to implement a change.
- * @param {{goal:string, instructions:string, summary:string, model:{efforts:string[]},
+ * @param {{goal:string, instructions:string, model:{efforts:string[]},
+ *   verification?:{report?:{outcome:string}, counts:{failures:number}, unconfirmed:number},
  *   access?:{web?:boolean,files?:boolean}}} input
  * @returns {Advice | null}
  */
-export function assessReview({goal, instructions, summary, model, access}) {
+export function assessReview({goal, instructions, verification, model, access}) {
   const scope = goal + ' ' + instructions;
   const objective = assessChat(goal.trim());
   if (objective?.question) return objective;
@@ -342,8 +343,7 @@ export function assessReview({goal, instructions, summary, model, access}) {
   }
   const task = assessCodex(instructions.trim());
   if (task?.effort === 'low' && model.efforts.includes('low') &&
-      /Codex reported · (?:Tests passed|(?:TypeScript checks passed, )?\d+ (?:tests )?passed)/.test(summary) &&
-      !summary.includes('Outstanding') && !/\b[1-9]\d* (?:failed|unconfirmed)\b/.test(summary)) {
+      verification?.report?.outcome === 'reported' && !verification.counts.failures && !verification.unconfirmed) {
     return advice('low','Confirm the narrow change against the reported checks.',
       'Check the result against the goal and flag missing evidence.',
       'The scope is limited and a successful test result is recorded.');

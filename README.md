@@ -164,6 +164,8 @@ New plans must be non-executable. Tracked plans must keep their original Git exe
 
 Missing or unsupported patch evidence, an unexpected tracked edit, a new non-ignored file outside the patches, a shell-only change or an edit during Guide review stops the commit. Git filters that change the recorded contents and hooks that change the proposed tree also stop it. Check the saved plan, Git history, working tree and index before continuing. Conatus leaves your edits in place and some files may already be staged. Pause or restart clears commit permission. A Git command already in progress may finish.
 
+Work summaries distinguish checks Conatus observed from results Codex reported. A successful standalone rerun clears an earlier failure of the same check. A different check, an incomplete retry or a reported pass cannot clear an observed failure. Unknown results still need Guide review.
+
 Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
 
 When you ask Guide for a multi-step plan, the selected ChatGPT or local Ollama model suggests a title and goal alongside the checklist. In **Review task**, select **Automate** to review or edit **Goal** and **Milestones → Plan title** before approving the first task. If Guide omits either suggestion, you can fill it in yourself.

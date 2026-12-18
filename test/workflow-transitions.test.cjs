@@ -49,7 +49,7 @@ test('live authority requires unchanged settings, conversation pair and review r
 });
 
 test('only a matching live completion can enter waiting, with verification when required', () => {
-  const live = {authorised:true,recovered:false,verificationRequired:true,verified:true,linkId:'pair'};
+  const live = {authorised:true,recovered:false,verificationRequired:true,verification:'observed',linkId:'pair'};
   assert.deepEqual(transitions.afterWork(working,completed,live),{stage:'waiting',link:'pair'});
   for (const change of [{recovered:true},{authorised:false}])
     assert.equal(transitions.afterWork(working,completed,{...live,...change}),undefined);
@@ -58,8 +58,11 @@ test('only a matching live completion can enter waiting, with verification when 
   for (const change of [{state:'failed'},{state:'interrupted'},{share:false},{summary:''}])
     assert.equal(transitions.afterWork(working,{...completed,...change},live)?.stage,'paused');
   assert.equal(transitions.afterWork(working,completed,{...live,linkId:undefined})?.stage,'paused');
-  assert.equal(transitions.afterWork(working,completed,{...live,verified:false})?.stage,'paused');
-  assert.equal(transitions.afterWork(working,completed,{...live,verificationRequired:false,verified:false})?.stage,'waiting');
+  for (const verification of [undefined,'failed'])
+    assert.equal(transitions.afterWork(working,completed,{...live,verification})?.stage,'paused');
+  for (const verification of ['reported','unknown'])
+    assert.equal(transitions.afterWork(working,completed,{...live,verification})?.stage,'waiting');
+  assert.equal(transitions.afterWork(working,completed,{...live,verificationRequired:false,verification:'failed'})?.stage,'waiting');
 });
 
 test('waiting requires live consent, idle sessions and no outstanding handover', () => {

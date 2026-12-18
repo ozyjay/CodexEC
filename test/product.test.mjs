@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Metrics, difference, responseUsage} from '../src/usage/metrics.cjs';
+import {verificationEvidence} from '../src/usage/task-result.cjs';
 import {totals, periodRows} from '../media/usage/usage.mjs';
 import {explain, assessDraft, assessReview} from '../media/assessment/assessment.mjs';
 import {compare, fixtures} from '../src/assessment/benchmark.cjs';
@@ -116,8 +117,8 @@ test('workflow reporting includes review overhead once and keeps task acceptance
 });
 
 test('automatic review effort follows the evidence, uncertainty and objective', () => {
-  const summary = 'Codex reported · Tests passed';
-  const check = (goal, instructions) => assessReview({goal,instructions,model,summary});
+  const verification = verificationEvidence({status:'completed',reply:'Tests passed'});
+  const check = (goal, instructions) => assessReview({goal,instructions,model,verification});
   assert.equal(check('Correct the settings label','Rename the Retry button to Try again')?.effort,'low');
   assert.equal(check('Find duplicate jobs','Investigate intermittent queue failures')?.effort,'high');
   assert.ok(check('Improve it','Update the settings')?.question);

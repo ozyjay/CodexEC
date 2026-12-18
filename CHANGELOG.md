@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Automation and local Effort Check now use structured verification evidence independently of summary wording. Conflicting reports favour failures, and incomplete retries cannot clear failed checks.
+
 - Centralised workflow saving and restoration. Added tests for interrupted and failed writes, legacy plans and renewed consent after restart.
 
 - Separated Guide review prompts, reply validation and automatic review effort selection from workflow coordination. Added isolated tests for recovery evidence, fallback effort and clarification.

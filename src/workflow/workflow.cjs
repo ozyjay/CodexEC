@@ -1,7 +1,7 @@
 const {MilestoneGit} = require('./milestone-git.cjs');
 const transitions = require('./workflow-transitions.cjs');
 const {WorkflowStore} = require('./workflow-store.cjs');
-const {summary, failedVerification} = require('../usage/task-result.cjs');
+const {summary, verificationEvidence} = require('../usage/task-result.cjs');
 const {randomUUID} = require('node:crypto');
 const {recentAssessmentHistory} = require('../assessment/assessment-history.cjs');
 
@@ -278,7 +278,7 @@ class WorkflowCoordinator {
     const verificationRequired = this.runUntilComplete || !!this.git;
     const entry = verificationRequired && this.work.entries.find(e => e.taskId === record.id);
     const next = transitions.afterWork(w,record,{recovered,authorised:this.authorised,verificationRequired,
-      verified:!!entry && !failedVerification(entry),linkId:this.h.link('chat',w.chat)?.id});
+      verification:entry && verificationEvidence(entry).outcome,linkId:this.h.link('chat',w.chat)?.id});
     if (!next) return;
     if ('reason' in next) return this.pause(next.reason);
     w.link = next.link;
@@ -326,12 +326,12 @@ class WorkflowCoordinator {
     this.set(next.stage,next.reason);
   }
 
-  async assess(w, instructions, summary, signal) {
+  async assess(w, entry, summary, signal) {
     const checker = this.checker();
     const model = this.chat.connection.chatModel;
     const start = Date.now(), checkId = this.check--;
     const usage = [];
-    const {draft,fitsChecker,rulesInstructions} = assessmentPrompt(w,instructions,summary);
+    const {draft,fitsChecker,rulesInstructions} = assessmentPrompt(w,entry.draft,summary);
     const input = {mode:'chat',draft,access:this.chat.access,allowedEfforts:model.efforts,
       history:recentAssessmentHistory(this.chat.entries),onUsage:u => usage.push(u)};
     let advice;
@@ -340,7 +340,7 @@ class WorkflowCoordinator {
       else if (checker) advice = (await checker.assess(input, AbortSignal.any([signal,AbortSignal.timeout(45000)])))?.advice;
       else {
         const {assessReview} = await import('../../media/assessment/assessment.mjs');
-        advice = assessReview({goal:w.goal,instructions:rulesInstructions,summary,model,access:input.access});
+        advice = assessReview({goal:w.goal,instructions:rulesInstructions,verification:verificationEvidence(entry),model,access:input.access});
       }
     } catch { /* An unavailable checker falls back to the confirmed effort. */ }
     if (signal.aborted) return;
@@ -389,7 +389,7 @@ class WorkflowCoordinator {
     await Promise.all([this.set(next.stage), this.h.stores.codex.flush(), this.tasks.save()]);
     this.reconcile();
     if (signal.aborted || this.state !== w) return;
-    const check = w.adaptive ? await this.assess(w,entry.draft,record.summary,signal)
+    const check = w.adaptive ? await this.assess(w,entry,record.summary,signal)
       : {checkId:undefined,...reviewEffort(w,this.chat.connection.chatModel,undefined)};
     this.reconcile();
     if (!check || signal.aborted || this.state !== w) return;

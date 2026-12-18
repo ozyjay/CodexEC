@@ -13,7 +13,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
 - [x] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
 - [x] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
-- [ ] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
+- [x] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 - [ ] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 - [ ] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
 - [ ] **M11 — Enforce architectural boundaries.** Extend dependency checks to prevent prohibited cross-feature dependencies. Deliberate boundary violations are detected by automated tests.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
+**M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 
 ## Activity
 
@@ -330,3 +330,35 @@ HEAD at recording · edda1f260e9d53bc829714f6978a853bed3f5539
 - Documentation · README.md:139 documents restart behaviour. docs/architecture.md:134–138,154–156 describes persistence ownership, queued writes and Markdown reconciliation. CHANGELOG.md:5 records the extraction and regression coverage. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M8 — Introduce structured verification evidence. Inspect src/usage/task-result.cjs and its workflow consumers. Represent observed, reported, failed and unknown verification outcomes explicitly. Separate verification decisions from human-readable summaries. Preserve successful rerun handling, legacy compatibility and automation safeguards. Add isolated tests proving presentation changes cannot alter decisions, including conflicting and incomplete evidence. Retain M1–M7 coverage. Run npm test, npm run typecheck and git diff --check. Update relevant documentation and changelog. Report results and limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:53:06.256Z
+
+Milestone · **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
+
+HEAD at recording · 50000056472a31de2a7bcf8aca317e155fbe1fe3
+
+> Codex task · completed
+> Recorded changes · 11 files
+> Updated src/usage/task-result.cjs
+> Updated src/usage/verification.cjs
+> Updated media/assessment/assessment.mjs
+> Updated src/workflow/workflow-transitions.cjs
+> Updated src/workflow/workflow.cjs
+> Updated test/product.test.mjs
+> Updated test/workflow-transitions.test.cjs
+> Added test/verification.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Additional files in Codex.
+> Commands · 16 succeeded, 0 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+
+### Guide · propose · 2026-12-18T07:53:30.544Z
+
+- Verified · **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
+- Evidence · Independent static inspection: src/usage/verification.cjs:49–82, src/usage/task-result.cjs:1–49, src/workflow/workflow-transitions.cjs:41–46, src/workflow/workflow.cjs:278–281,343 and test/verification.test.cjs confirm separation and regression coverage. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. No required acceptance evidence is missing.
+- Documentation · README.md:165–167 explains verification outcomes and reruns. docs/architecture.md:174–176 documents evidence ownership, compatibility and automation safeguards. CHANGELOG.md:5 records the change. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M9 — Decouple task and workflow coordinators. Inspect src/workflow/tasks.cjs, src/workflow/workflow.cjs and src/extension.cjs. Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator should require a reference to the other. Add isolated coordinator tests and integration coverage for acceptance, completion, recovery, cancellation and automatic continuation. Preserve M1–M8 safeguards. Run npm test, npm run typecheck and git diff --check. Update architecture notes and changelog. Exclude later milestones and guidance edits.

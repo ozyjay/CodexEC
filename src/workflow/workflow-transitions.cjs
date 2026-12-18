@@ -38,10 +38,12 @@ function command(w, message) {
 }
 
 // Recovered results may contribute evidence and counts, never live review authority.
-function afterWork(w, record, {recovered, authorised, verificationRequired, verified, linkId}) {
+function afterWork(w, record, {recovered, authorised, verificationRequired, verification, linkId}) {
   if (recovered || !authorised || w?.stage !== 'working' || w.task !== record.id) return;
   if (!reviewable(record)) return paused('Check the Work outcome before continuing.');
-  if (verificationRequired && !verified) return paused('Check verification in Work before continuing.');
+  // Unknown evidence still needs Guide review. A missing exchange or known failure stops automation.
+  if (verificationRequired && !['observed','reported','unknown'].includes(verification))
+    return paused('Check verification in Work before continuing.');
   if (!linkId) return paused('Review the conversation link.');
   return {stage:'waiting', link:linkId};
 }
