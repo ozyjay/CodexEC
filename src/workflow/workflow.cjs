@@ -1,5 +1,6 @@
 const {MilestoneGit} = require('./milestone-git.cjs');
 const transitions = require('./workflow-transitions.cjs');
+const {WorkflowStore} = require('./workflow-store.cjs');
 const {summary, failedVerification} = require('../usage/task-result.cjs');
 const {randomUUID} = require('node:crypto');
 const {recentAssessmentHistory} = require('../assessment/assessment-history.cjs');
@@ -8,11 +9,8 @@ const {validatePlan,editPlan,recordReview,planMarkdown} = require('./workflow-pl
 const {recentActivity,reviewPrompt,parseReview} = require('./workflow-review.cjs');
 const {supported,assessmentPrompt,reviewEffort} = require('./workflow-effort.cjs');
 
-const key = 'guide.workflow';
-
 // Live consent is never restored from workspace state.
 class WorkflowCoordinator {
-  /** @type {Promise<any>} */ tail = Promise.resolve();
   runUntilComplete = false;
   version = 1;
   check = Number.MAX_SAFE_INTEGER;
@@ -20,7 +18,7 @@ class WorkflowCoordinator {
     const {storage, tasks, checker, publish, warn, plans} = options;
     this.plans = plans;
     this.dirtyWorkspace = options.dirtyWorkspace ?? (() => false);
-    this.storage = storage;
+    this.store = new WorkflowStore(storage,plans,warn);
     this.tasks = tasks;
     this.h = tasks.handover;
     this.chat = tasks.chat;
@@ -29,24 +27,9 @@ class WorkflowCoordinator {
     this.signature = JSON.stringify(this.environment());
     this.publish = publish;
     this.warn = warn;
-    const {otherPlans = [], ...current} = structuredClone(storage.get(key) ?? {});
+    const {state,otherPlans} = this.store.load();
     this.otherPlans = otherPlans;
-    this.state = current.id ? current : undefined;
-    for (const w of [this.state,...this.otherPlans]) {
-      if (!w?.project) continue;
-      try {
-        const doc = plans.read(w.project.name);
-        Object.assign(w,{project:doc.project,goal:doc.goal,plan:doc.plan,unavailable:false,
-          stage:doc.plan.pending.length ? 'paused' : 'complete'});
-      } catch {
-        w.stage = 'paused';
-        w.goal = 'Project plan unavailable';
-        w.unavailable = true;
-        warn('Could not load ' + w.project.name + '. Use Open plan to locate a renamed file or check its format in docs/plans.');
-      }
-    }
-    const restored = transitions.restore(this.state);
-    if (restored) Object.assign(this.state,restored);
+    this.state = state;
   }
 
   async reconnect(w, project) {
@@ -169,17 +152,12 @@ class WorkflowCoordinator {
     }
   }
 
+  get tail() {
+    return this.store.tail;
+  }
+
   save() {
-    const snapshot = structuredClone(this.otherPlans.length ? {...this.state,otherPlans:this.otherPlans} : this.state);
-    for (const w of [snapshot,...(snapshot?.otherPlans ?? [])]) {
-      if (w?.project) {
-        delete w.plan;
-        delete w.goal;
-      }
-    }
-    const write = this.tail.then(() => this.storage.update(key, snapshot));
-    this.tail = write.catch(() => this.warn('Unable to save workflow progress.'));
-    return write;
+    return this.store.save(this.state,this.otherPlans);
   }
 
   set(stage, reason = '') {

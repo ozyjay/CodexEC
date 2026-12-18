@@ -12,7 +12,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 - [x] **M4 — Separate synchronisation from execution.** Introduce read-only workflow snapshots. Tests confirm that requesting state cannot initiate model requests, revoke consent or advance automation.
 - [x] **M5 — Extract workflow transition logic.** Move lifecycle decisions into independently testable functions. Transition tests cover valid, invalid, paused and recovery states without external dependencies.
 - [x] **M6 — Extract review and effort policies.** Separate review interpretation, prompt construction and adaptive effort decisions from `WorkflowCoordinator`. Existing behaviour is preserved through isolated tests.
-- [ ] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
+- [x] **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
 - [ ] **M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 - [ ] **M9 — Decouple task and workflow coordinators.** Replace mutual behavioural callbacks with explicit task outcomes and application-level orchestration. Neither coordinator requires a reference to the other.
 - [ ] **M10 — Simplify WorkflowCoordinator.** Remove redundant responsibilities and legacy execution paths. The coordinator delegates policy, persistence, verification and Git operations through explicit boundaries.
@@ -23,7 +23,7 @@ Refactor the Conatus workflow coordinator to make task recovery, milestone commi
 
 ## Next action
 
-**M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
+**M8 — Introduce structured verification evidence.** Represent observed, reported, failed and unknown verification outcomes explicitly. Tests confirm that presentation changes cannot alter verification decisions.
 
 ## Activity
 
@@ -302,3 +302,31 @@ HEAD at recording · 216d73d66a6ead449b88734b49462fee3665d52e
 - Documentation · docs/architecture.md:146–148 describes the extracted policy boundaries and CHANGELOG.md:5 records the refactoring and isolated tests. README.md:139–183 remains consistent with preserved user-facing behaviour. No outstanding documentation, AGENTS.md or skill changes identified.
 
 Proposed task · M7 — Isolate workflow persistence. Inspect src/workflow/workflow.cjs and related workflow storage and project-plan paths. Establish a single ownership boundary for saving and restoring workflow state, separating persistence from lifecycle decisions and execution. Preserve existing storage compatibility, recovery safeguards, plan references and the requirement for renewed consent after restart. Add isolated round-trip, interrupted-write, failed-write and backwards-compatibility tests. Retain M1–M6 coverage. Run npm test, npm run typecheck and git diff --check. Update architecture notes, changelog and README if affected. Report results and remaining limitations. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T07:49:27.715Z
+
+Milestone · **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
+
+HEAD at recording · edda1f260e9d53bc829714f6978a853bed3f5539
+
+> Codex task · completed
+> Recorded changes · 7 files
+> Added src/workflow/workflow-store.cjs
+> Updated src/workflow/workflow-transitions.cjs
+> Updated src/workflow/workflow.cjs
+> Updated test/workflow-store.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 12 succeeded, 0 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+
+### Guide · propose · 2026-12-18T07:49:52.048Z
+
+- Verified · **M7 — Isolate workflow persistence.** Establish a single ownership boundary for saving and restoring workflow state. Round-trip, interrupted-write and backwards-compatibility tests pass.
+- Evidence · Independent static inspection: src/workflow/workflow-store.cjs:1–59, workflow.cjs:21–30,156–160 and workflow-transitions.cjs:5–13 confirm the persistence boundary and restoration rules. test/workflow-store.test.cjs covers round-trips, legacy records, interrupted and rejected writes, archived plans and consent removal. Work reports npm test, npm run typecheck and git diff --check exited 0. Checks were not independently rerun. No required acceptance evidence is missing.
+- Documentation · README.md:139 documents restart behaviour. docs/architecture.md:134–138,154–156 describes persistence ownership, queued writes and Markdown reconciliation. CHANGELOG.md:5 records the extraction and regression coverage. No outstanding documentation, AGENTS.md or skill changes identified.
+
+Proposed task · M8 — Introduce structured verification evidence. Inspect src/usage/task-result.cjs and its workflow consumers. Represent observed, reported, failed and unknown verification outcomes explicitly. Separate verification decisions from human-readable summaries. Preserve successful rerun handling, legacy compatibility and automation safeguards. Add isolated tests proving presentation changes cannot alter decisions, including conflicting and incomplete evidence. Retain M1–M7 coverage. Run npm test, npm run typecheck and git diff --check. Update relevant documentation and changelog. Report results and limitations. Exclude later milestones and guidance edits.

@@ -2,8 +2,13 @@
 const paused = reason => ({stage:'paused', reason});
 const reviewable = record => record?.state === 'completed' && record.share && record.summary;
 
-function restore(w) {
-  if (!w || w.stage === 'complete') return;
+function restore(w, selected = true) {
+  if (!w) return;
+  // The document can be newer than the last completed workspace write.
+  if (w.project) {
+    if (!w.unavailable && w.plan?.pending.length === 0) return {stage:'complete'};
+  } else if (w.stage === 'complete') return;
+  if (!selected) return {stage:'paused'};
   return paused(w.unavailable ? 'Use Open plan to locate the saved document.' : 'Review settings to resume this session.');
 }
 

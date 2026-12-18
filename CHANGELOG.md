@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Centralised workflow saving and restoration. Added tests for interrupted and failed writes, legacy plans and renewed consent after restart.
+
 - Separated Guide review prompts, reply validation and automatic review effort selection from workflow coordination. Added isolated tests for recovery evidence, fallback effort and clarification.
 
 - Separated workflow transition decisions from execution and added isolated tests for consent changes, interrupted reviews, recovery and milestone continuation.
