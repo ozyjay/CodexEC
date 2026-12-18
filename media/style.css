@@ -1057,6 +1057,7 @@ select {
 #plan p { white-space: pre-wrap; font-weight: 400; color: var(--muted); }
 #plan-editor { margin: 8px 0; }
 #flow-fields textarea:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+#plan-title { width: 100%; box-sizing: border-box; background: var(--vscode-input-background); color: inherit; font: inherit; border: 1px solid var(--line); padding: 6px; }
 #plan-editor textarea { resize: vertical; border: 1px solid var(--line); padding: 6px; }
 #plan-count { color: var(--muted); font-weight: 400; }
 #plan-editor #plan-warning { color: var(--vscode-errorForeground, var(--text)); }

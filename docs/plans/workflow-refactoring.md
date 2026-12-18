@@ -1,8 +1,8 @@
-# Project plan
+# Workflow refactoring
 
 ## Goal
 
-please turn the review into a plan with ordered milestones
+Refactor the Conatus workflow coordinator to make task recovery, milestone commits and automated reviews reliable and independently testable.
 
 ## Milestones
 

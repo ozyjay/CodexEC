@@ -170,6 +170,7 @@ interface SidebarElements {
   'flow-goal': HTMLElementTagNameMap['textarea'];
   'plan-editor': HTMLElementTagNameMap['details'];
   'plan-count': HTMLElementTagNameMap['span'];
+  'plan-title': HTMLElementTagNameMap['input'];
   'plan-pending': HTMLElementTagNameMap['textarea'];
   'plan-notes': HTMLElementTagNameMap['textarea'];
   'plan-warning': HTMLElementTagNameMap['p'];

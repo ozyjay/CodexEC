@@ -1481,9 +1481,10 @@ test('concurrent refreshes recover a unique Work result once and leave automatio
 test('project plan survives history clearing and continues via a new, explicitly approved proposal', async t => {
   const f = projectFixture(t);
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready',instructions:'Show items'});
-  await f.tasks.run({...f.request,automation:{...f.config,plan:trackerPlan()}});
+  await f.tasks.run({...f.request,automation:{...f.config,planTitle:'List tracker',plan:trackerPlan()}});
   await finish();
   const [name] = f.plans.list();
+  assert.equal(name,'list-tracker.md');
   const doc = f.plans.read(name);
   assert.ok(f.calls[0].input[0].text.includes('docs/plans/' + name));
   assert.deepEqual(doc.plan.pending,['Show saved items in list']);

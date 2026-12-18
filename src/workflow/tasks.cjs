@@ -119,7 +119,7 @@ class TaskCoordinator {
       && !this.chat.active && !this.codex.active && !this.codex.needsLogin;
   }
 
-  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, runUntilComplete?:boolean, commitMilestones?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
+  /** @param {{id:string, draft:string, effort:string, automation?:{version:number, planTitle?:string, runUntilComplete?:boolean, commitMilestones?:boolean, plan?:{pending:string[],notes:string}}, guidance?:boolean, share?:boolean, recommendation?:string, applied?:boolean, checkId?:number|string}} request */
   async run({id, draft, effort, automation, guidance = false, share = true, recommendation, applied, checkId}) {
     const p = this.preview;
     if (typeof guidance !== 'boolean' || typeof share !== 'boolean' || !p || !this.valid(p) || p.id !== id || typeof draft !== 'string' || !draft.trim() ||

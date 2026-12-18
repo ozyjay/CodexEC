@@ -251,7 +251,7 @@ class WorkflowCoordinator {
 
   prepare(config, previous) {
     if (!config?.plan || !this.plans) return;
-    const prepared = {goal:config.goal.trim(),plan:editPlan(config.plan,previous?.plan),project:previous?.project};
+    const prepared = {planTitle:config.planTitle,goal:config.goal.trim(),plan:editPlan(config.plan,previous?.plan),project:previous?.project};
     this.plans.save(prepared);
     return prepared;
   }

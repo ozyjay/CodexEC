@@ -99,3 +99,21 @@ test('verification distinguishes observed checks, unrelated failures and reporte
   assert.match(result,/Codex reported · 185 tests passed/);
   assert.doesNotMatch(result,/private|secret|npm test|No recognised/);
 });
+
+test('plan titles produce stable filenames and avoid active and archived names', t => {
+  const {plans,doc,root} = fixture(t);
+  assert.equal(doc.project.name,'store-the-list.md');
+  const archive = path.join(root,'docs','plans','completed');
+  fs.mkdirSync(archive);
+  fs.copyFileSync(doc.file,path.join(archive,'store-the-list-2.md'));
+  const state = {goal:'Please turn the review into a plan',planTitle:'Store the list',plan:doc.plan};
+  plans.save(state);
+  const saved = plans.read('store-the-list-3.md');
+  assert.equal(saved.heading,'# Store the list');
+  assert.equal(saved.goal,state.goal);
+  saved.goal = 'Change the goal';
+  plans.save(saved);
+  assert.equal(plans.read('store-the-list-3.md').heading,'# Store the list');
+  assert.equal(plans.read('store-the-list-2.md').goal,doc.goal);
+  assert.equal(plans.read('store-the-list.md').goal,doc.goal);
+});

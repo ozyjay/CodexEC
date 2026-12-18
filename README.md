@@ -164,6 +164,10 @@ Missing or unsupported patch evidence, an unexpected tracked edit, a new non-ign
 
 Corrections and unverified milestones need your review. A blocker, recognised unresolved verification failure or changed plan stops automatic progress. Pause and restart clear permission to start further tasks. Select **Run until complete** again in task review to opt back in.
 
+When you ask Guide for a multi-step plan, the selected ChatGPT or local Ollama model suggests a title and goal alongside the checklist. In **Review task**, select **Automate** to review or edit **Goal** and **Milestones → Plan title** before approving the first task. If Guide omits either suggestion, you can fill it in yourself.
+
+A title of “Workflow refactoring” creates `workflow-refactoring.md`. A blank title uses the goal for the filename. Conatus adds `-2`, `-3` and so on when a name is already in use by an active or completed plan.
+
 When you approve the first task, Conatus creates a Markdown file in `docs/plans/`. It records shared Work results, recognised checks and exit codes, reported test results, Guide findings and proposed corrections. The sidebar shows progress and the next milestone. **Open plan** opens the file in VS Code. A finished Work run leaves the milestone open until Guide verifies it.
 
 To continue in a fresh conversation or after clearing history, choose **Plans**, select the file and choose **Continue in Guide**. Review the proposed milestone, keep **Automate** selected and choose **Run in Codex**. **Plans** lists only plans with unchecked milestones. When Guide verifies the last milestone, Conatus moves the file to `docs/plans/completed/`. Opening **Plans** also moves previously completed plans and plans you finished by hand. If the move fails or a file with the same name already exists, the completed plan stays in place and remains hidden from the list. Conatus never runs a task just because you opened a file.

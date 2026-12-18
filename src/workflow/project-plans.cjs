@@ -46,10 +46,10 @@ function reviewLines(items) {
   ].join('\n')).join('\n\n');
 }
 
-function renderDocument({goal,plan}, previous, event) {
+function renderDocument({goal,plan,planTitle = ''}, previous, event) {
   const steps = [...plan.completed.map(item => '- [x] ' + item.title),...plan.pending.map(title => '- [ ] ' + title)];
   const history = previous?.activity ?? reviewLines([...plan.completed,plan.last].filter(Boolean));
-  const text = [previous?.heading ?? '# Project plan','## Goal',goal,'## Milestones',steps.join('\n'),
+  const text = [previous?.heading ?? '# ' + (planTitle || 'Project plan'),'## Goal',goal,'## Milestones',steps.join('\n'),
     '## Decisions and dependencies',plan.notes,'## Next action',plan.pending[0] ?? 'Plan complete',
     '## Activity',history,event].filter(Boolean).join('\n\n') + '\n';
   if (Buffer.byteLength(text) > limit) throw Error('Archive older project plan activity before continuing.');
@@ -142,16 +142,34 @@ class ProjectPlans {
     } catch { return false; }
   }
 
+  newName(dir, title) {
+    const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    let stem = '';
+    for (const word of words) {
+      if (stem.length + word.length + 1 > 60) break;
+      stem = stem ? stem + '-' + word : word;
+    }
+    if (!stem || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(stem)) stem = 'plan';
+    const dirs = [dir];
+    if (fs.lstatSync(path.join(dir,'completed'),{throwIfNoEntry:false})) dirs.push(this.directory(false,true));
+    for (let i = 1; i <= 1000; i++) {
+      const name = stem + (i === 1 ? '' : '-' + i) + '.md';
+      if (dirs.every(folder => !fs.lstatSync(path.join(folder,name),{throwIfNoEntry:false}))) return name;
+    }
+    throw Error('Choose a different project plan title.');
+  }
+
   save(w, event = '') {
     const previous = w.project && this.check(w.project);
     if (previous?.project.archived) throw Error(changed);
-    const stem = w.goal.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,52).replace(/^-|-$/g,'');
-    const name = w.project?.name ?? (stem || 'plan') + '-' + randomUUID().slice(0,8) + '.md';
-    const file = path.join(this.directory(true),name);
+    const planTitle = typeof w.planTitle === 'string' ? line(w.planTitle).slice(0,100) : '';
+    const dir = this.directory(true);
+    const name = w.project?.name ?? this.newName(dir,planTitle || w.goal);
+    const file = path.join(dir,name);
     if (this.dirty(file)) throw Error(changed);
     if (previous && previous.goal === w.goal && previous.plan.notes === w.plan.notes &&
         JSON.stringify(previous.plan.pending) === JSON.stringify(w.plan.pending) && !event) return;
-    const text = renderDocument(w,previous,event);
+    const text = renderDocument({...w,planTitle},previous,event);
     if (!previous) fs.writeFileSync(file,text,{flag:'wx',mode:0o600});
     else if (digest(text) !== previous.project.hash) {
       const temp = file + '.' + randomUUID() + '.tmp';

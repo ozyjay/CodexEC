@@ -1195,7 +1195,8 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('access-skills').click();
   assert.deepEqual(messages.at(-1),{type:'chatAccess',web:true,root:'/repo',skills:true});
   receive({type:'workflowState',version:2,env:{model:astra.id,checker:'rules',files:true,skills:true}});
-  const instructions = '- [ ] Extract selection and run tests\n- [ ] Check README';
+  const steps = '- [ ] Extract selection and run tests\n- [ ] Check README';
+  const instructions = 'Plan title: Selection refactoring\nGoal: Isolate selection logic.\n\n' + steps;
   receive({type:'handoverPreview',token:'p',inline:true,index:0,instructions,
     source:'chat',dest:'codex',items:[{index:0,text:'User\nExtract selection logic'}],
     options:[{label:'New',value:'new',position:0}]});
@@ -1203,7 +1204,11 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
     attachment:{id:'a',text:'User\nExtract selection logic'},model:sol,cwd:'/repo',destination:'New'});
   element('automate').click();
   assert.equal(element('plan-editor').open,true);
-  assert.equal(element('plan-pending').value,instructions);
+  assert.equal(element('plan-pending').value,steps);
+  assert.equal(element('plan-title').value,'Selection refactoring');
+  assert.equal(element('flow-goal').value,'Isolate selection logic.');
+  element('flow-goal').value='Isolate and test selection logic.';
+  element('plan-title').value='Selection cleanup';
   assert.equal(element('flow-commit-field').hidden,false);
   assert.equal(element('flow-commit').checked,false);
   const policy = element('flow-policy');
@@ -1230,12 +1235,14 @@ test('Guide offers a reviewed checklist and per-run guidance approval without re
   element('plan-pending').value='x'.repeat(301);
   element('plan-pending').dispatchEvent(new window.Event('input'));
   assert.ok(element('task-run').disabled);
-  element('plan-pending').value=instructions;
+  element('plan-pending').value=steps;
   element('plan-pending').dispatchEvent(new window.Event('input'));
   assert.ok(!element('task-run').disabled);
   element('task-run').click();
   assert.equal(messages.at(-1).automation.runUntilComplete,true);
   assert.equal(messages.at(-1).automation.commitMilestones,true);
+  assert.equal(messages.at(-1).automation.goal,'Isolate and test selection logic.');
+  assert.equal(messages.at(-1).automation.planTitle,'Selection cleanup');
   assert.deepEqual(messages.at(-1).automation.plan,{pending:['Extract selection and run tests','Check README'],notes:''});
   assert.ok(!messages.at(-1).guidance);
   assert.equal(element('draft').value,'Keep this');
@@ -1523,4 +1530,18 @@ test('project plans keep the checklist in Markdown and confirm only the next tas
   assert.equal(element('plan-export').hidden,true);
   element('flow-edit').click();
   assert.equal(messages.at(-1).action,'openPlan');
+});
+
+test('Guide plan suggestions require a checklist and accept plain or bold labels', async () => {
+  const {suggestedPlan} = await import('../media/workflow/workflow.mjs');
+  const steps = '- [ ] Check task recovery\n- [ ] Verify milestone commits';
+  assert.deepEqual(suggestedPlan(steps),{pending:steps,title:'',goal:''});
+  assert.deepEqual(suggestedPlan('Plan title: Example\nGoal: Sample\n- [ ] One task'),
+    {pending:'',title:'',goal:''});
+  assert.deepEqual(suggestedPlan('**Plan title:** Workflow refactoring\r\n**Goal**: Simplify coordination.\r\n' + steps),
+    {pending:steps,title:'Workflow refactoring',goal:'Simplify coordination.'});
+  assert.deepEqual(suggestedPlan('Plan title: ' + 'x'.repeat(101) + '\nGoal: First\nGoal: Second\n' + steps),
+    {pending:steps,title:'',goal:''});
+  assert.deepEqual(suggestedPlan(steps + '\nPlan title: Unrelated\nGoal: Later'),
+    {pending:steps,title:'',goal:''});
 });

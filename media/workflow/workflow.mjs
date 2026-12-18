@@ -2,6 +2,22 @@ import {byId as el} from '../sidebar.mjs';
 import {renderMilestone} from '../conversation/reply-markdown.mjs';
 import {effortLabels} from '../assessment/assessment.mjs';
 
+// Read only the Guide proposal being reviewed. Older replies may have just a checklist.
+export function suggestedPlan(proposal) {
+  const lines = proposal.split(/\r?\n/);
+  const steps = lines.filter(line => /^\s*[-*] \[ \] +\S/.test(line));
+  if (steps.length < 2) return {pending:'',title:'',goal:''};
+  const header = lines.slice(0,lines.indexOf(steps[0])).map(line => line.trim()).filter(Boolean);
+  const field = (label, limit) => {
+    const values = header.map(line => line.replace(/^\*\*([^*]+?)\*\*/, '$1'))
+      .filter(line => line.toLowerCase().startsWith(label));
+    if (values.length !== 1) return '';
+    const value = values[0].slice(label.length).trim();
+    return value.length <= limit ? value : '';
+  };
+  return {pending:steps.join('\n'),title:field('plan title:',100),goal:field('goal:',4000)};
+}
+
 function stageLabel(w) {
   const plan = w.plan;
   const step = plan?.pending.length ? 'milestone ' + (plan.completed.length + 1) + ' of ' +
@@ -47,6 +63,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
   const policy = el('flow-policy'), commit = el('flow-commit');
   const pending = el('plan-pending'), notes = el('plan-notes'), panel = el('plan');
   let state, version, editing, imported;
+  let newRequest = '', newProposal = '';
   let guide, mode;
   function showResult(chat, currentMode) {
     guide = chat;
@@ -76,15 +93,17 @@ export function workflowControls(post, assessment, preferences, update, invalida
       .filter(line => line && !/^[-*] \[x\]/i.test(line))
       .map(line => line.replace(/^(?:[-*]\s+(?:\[ \]\s*)?|\d+[.)]\s+)/,'').trim());
   }
+  const title = el('plan-title');
   function planError() {
     const lines = remaining();
-    if (!lines.length && (editing?.plan || notes.value.trim() || pending.value.trim())) return 'Enter a remaining milestone.';
+    if (!lines.length && (editing?.plan || title.value.trim() || notes.value.trim() || pending.value.trim())) return 'Enter a remaining milestone.';
     if (lines.length + (editing?.plan?.completed.length ?? 0) > 30 || lines.some(line => !line || line.length > 300))
       return 'Use up to 30 milestones of 1–300 characters each.';
     return '';
   }
   const action = (action, config) => post({type:'workflow',action,id:state.workflow.id,config});
   const config = () => ({version, goal:editing?.project ? editing.goal : goal.value.trim(),adaptive:adaptive.checked,effort:effort.value,
+    ...(!editing?.project && title.value.trim() && {planTitle:title.value.trim()}),
     ...(commit.checked && {commitMilestones:true}),
     ...(policy.value === 'complete' && {runUntilComplete:true}),
     ...(editing?.plan && {planTask:editing.task}),
@@ -133,8 +152,9 @@ export function workflowControls(post, assessment, preferences, update, invalida
     editing = w;
     el('goal-field').hidden = el('plan-editor').hidden = !!w?.project;
     el('project-step').hidden = !w?.project;
-    const suggested = proposal.split(/\r?\n/).filter(line => /^\s*[-*] \[ \] +/.test(line));
-    pending.value = w?.plan?.pending.join('\n') ?? (suggested.length > 1 ? suggested.join('\n') : '');
+    const suggested = suggestedPlan(proposal);
+    pending.value = w?.plan?.pending.join('\n') ?? suggested.pending;
+    title.value = w ? '' : suggested.title;
     notes.value = w?.plan?.notes ?? '';
     el('plan-editor').open = !!pending.value;
     version = state?.version;
@@ -143,7 +163,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
     effort.replaceChildren(...levels.map(e => new Option(effortLabels[e] || 'Model default',e)));
     const selected = w?.effort ?? preferences.chat;
     effort.value = levels.includes(selected) ? selected : model?.defaultEffort ?? levels[0];
-    goal.value = w?.goal ?? (/^(?:okay|ok|great|fantastic|thanks|what.?s next|go ahead|continue|do it)\b.{0,32}$/i.test(initial.trim()) ? '' : initial.slice(0,4000));
+    const fallbackGoal = /^(?:okay|ok|great|fantastic|thanks|what.?s next|go ahead|continue|do it)\b.{0,32}$/i.test(initial.trim()) ? '' : initial.slice(0,4000);
+    goal.value = w?.goal ?? (suggested.goal || fallbackGoal);
     adaptive.checked = !!w?.adaptive;
     refresh();
   }
@@ -186,7 +207,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
     commit.checked = policy.value === 'complete';
     refresh();
   };
-  toggle.onchange = adaptive.onchange = goal.oninput = pending.oninput = notes.oninput = refresh;
+  toggle.onchange = adaptive.onchange = goal.oninput = title.oninput = pending.oninput = notes.oninput = refresh;
   function renderPlan(w) {
     const plan = w?.plan;
     if (panel.dataset.workflow !== w?.id) panel.open = false;
@@ -224,6 +245,8 @@ export function workflowControls(post, assessment, preferences, update, invalida
     showResult,
     begin(request, proposal, project) {
       imported = project;
+      newRequest = request;
+      newProposal = proposal;
       const w = project ?? (state?.active && state.workflow.stage !== 'complete' ? state.workflow : undefined);
       toggle.checked = !!project || w?.stage === 'approval';
       toggle.disabled = !state?.env.model;
@@ -233,7 +256,7 @@ export function workflowControls(post, assessment, preferences, update, invalida
       if (imported) return;
       if (value !== 'current' && state?.active && editing) {
         toggle.checked = false;
-        setup(undefined,'');
+        setup(undefined,newRequest,newProposal);
       } else if (value === 'current' && !editing && state?.active && state.workflow.stage !== 'complete') {
         setup(state.workflow,'');
       }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guide suggests an editable title and goal for new milestone plans with ChatGPT or local Ollama. Plan filenames use the title when available and add a number for duplicates.
+
 - Choosing **Run until complete** now selects local milestone commits by default. Progress summaries render inline Markdown.
 - Guide and Work follow replies independently. Scroll up to pause and use **Resume auto-scroll** to catch up.
 - Usage now shows overall reported tokens across retained records and a separate estimate for each live reply.
