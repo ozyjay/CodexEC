@@ -652,6 +652,261 @@ function automated(check = async () => ({advice:{effort:'high'}})) {
   return {...f, workflow, reviews, config, run:() => f.tasks.run({...f.request,automation:config})};
 }
 
+// Observe the actual workspace writes. Each snapshot can be opened independently
+// of the running coordinator, as if the extension host stopped at that point.
+function traceCompletion(f, failAt = '') {
+  const snapshots = new Map();
+  const writes = [];
+  const storage = f.tasks.storage = f.service.storage;
+  const update = storage.update;
+  storage.update = async (key,value) => {
+    let step;
+    if (key === 'codex.taskJournal' && value[0]?.completion) step = 'checkpoint';
+    if (key === 'conversations.codex' && value.records[0]?.entries[0]?.status === 'completed') step = 'exchange';
+    if (key === 'conversationLinks') step = 'link';
+    if (key === 'codex.taskJournal' && value[0]?.state === 'completed') step = 'terminal';
+    if (step) {
+      if (!writes.length) snapshots.set('before',structuredClone(f.values));
+      writes.push(step);
+      if (step === failAt) {
+        failAt = '';
+        throw Error('Interrupted ' + step);
+      }
+    }
+    await update(key,value);
+    if (step && !snapshots.has(step)) snapshots.set(step,structuredClone(f.values));
+  };
+  return {snapshots,writes};
+}
+
+/** @param {(message:string) => void} [warn] */
+function reopenTask(values, warn = assert.fail) {
+  const f = fixture(structuredClone(values));
+  const methods = [];
+  const [record] = values.get('codex.taskJournal');
+  assert.ok(f.codex.server);
+  f.codex.server.request = async method => {
+    methods.push(method);
+    return {thread:{id:record.threadId,turns:[{id:'turn',status:'completed',items:[
+      {type:'userMessage',id:'user',clientId:record.id},
+      {type:'agentMessage',id:'reply',text:'Built the schema'},
+    ]}]}};
+  };
+  const storage = f.service.storage;
+  const tasks = new TaskCoordinator(storage,f.service,warn);
+  const workflow = tasks.workflow = new WorkflowCoordinator({
+    storage,tasks,checker:()=>null,publish:()=>{},warn:assert.fail,
+  });
+  return {...f,tasks,workflow,methods};
+}
+
+function assertSavedCompletion(f) {
+  const journal = f.values.get('codex.taskJournal');
+  assert.equal(journal.length,1);
+  const [task] = journal;
+  assert.equal(task.state,'completed');
+  assert.equal(task.turnId,'turn');
+  assert.equal(task.completion,undefined);
+  assert.doesNotMatch(JSON.stringify(journal),/Built the schema/);
+  const [work] = f.values.get('conversations.codex').records;
+  assert.equal(work.entries.length,1);
+  assert.equal(work.entries[0].taskId,task.id);
+  assert.equal(work.entries[0].status,task.state);
+  assert.equal(work.entries[0].reply,'Built the schema');
+  assert.equal(f.values.get('conversationLinks').length,1);
+  assert.equal(f.service.link('chat').chatPosition,task.index+1);
+}
+
+test('restarting at every completion write recovers once without Work replay or Guide review', async () => {
+  const f = automated();
+  const {snapshots} = traceCompletion(f);
+  await f.run();
+  await finish();
+  assert.equal(f.calls.length,1);
+  assert.deepEqual([...snapshots.keys()],['before','checkpoint','exchange','link','terminal']);
+  for (const [step,values] of snapshots) {
+    const restored = reopenTask(values);
+    await finish();
+    if (step === 'before') {
+      assert.equal(restored.tasks.visible()[0].state,'unknown');
+      await Promise.all([restored.tasks.reconcile(),restored.tasks.reconcile()]);
+    }
+    assertSavedCompletion(restored);
+    const saved = structuredClone(restored.values);
+    await restored.tasks.reconcile();
+    await restored.tasks.handle({action:'refresh',id:f.request.id});
+    await finish();
+    assert.deepEqual(restored.values,saved,step);
+    assert.deepEqual(restored.methods,step === 'before' ? ['thread/read'] : [],step);
+    assert.equal(restored.workflow.state.stage,'paused');
+    assert.ok(!restored.workflow.authorised);
+    assert.equal(restored.calls.length,0);
+    assert.equal(restored.chat.entries.some(e => e.reviewTask),false);
+  }
+});
+
+test('an older terminal journal with unfinished history needs a unique thread result and keeps links unchanged', async () => {
+  const f = proposal();
+  const {snapshots} = traceCompletion(f);
+  await f.tasks.run(f.request);
+  await finish();
+  const values = snapshots.get('before');
+  const [legacy] = values.get('codex.taskJournal');
+  Object.assign(legacy,{state:'completed',turnId:'turn',summary:'Premature result'});
+  delete legacy.links;
+  const restored = reopenTask(values);
+  assert.equal(restored.tasks.visible()[0].state,'unknown');
+  assert.equal(restored.tasks.visible()[0].summary,undefined);
+  await restored.tasks.reconcile();
+  await restored.tasks.reconcile();
+  assert.deepEqual(restored.methods,['thread/read']);
+  assert.equal(restored.tasks.visible()[0].state,'completed');
+  assert.equal(restored.codex.entries[0].reply,'Built the schema');
+  assert.deepEqual(restored.service.links,[]);
+});
+
+test('a private checkpoint retries offline after another write failure and preserves a newer link', async () => {
+  const f = proposal();
+  const {snapshots} = traceCompletion(f);
+  await f.tasks.run({...f.request,share:false});
+  await finish();
+  const values = snapshots.get('checkpoint');
+  const [pending] = values.get('codex.taskJournal');
+  const newer = {chat:'other',codex:pending.codex,id:'newer'};
+  values.set('conversationLinks',[newer]);
+  const warnings = [];
+  const restored = reopenTask(values,message => warnings.push(message));
+  restored.codex.model = null;
+  const {writes} = traceCompletion(restored,'exchange');
+  await finish();
+  assert.equal(warnings.length,1);
+  assert.equal(restored.tasks.visible()[0].state,'unknown');
+  const refresh = () => restored.tasks.handle({action:'refresh',id:pending.id});
+  await Promise.all([refresh(),refresh()]);
+  await refresh();
+  assert.deepEqual(writes,['exchange','exchange','terminal']);
+  assert.deepEqual(restored.methods,[]);
+  assert.deepEqual(restored.values.get('conversationLinks'),[newer]);
+  const [task] = restored.tasks.visible();
+  assert.equal(task.state,'completed');
+  assert.equal(task.share,false);
+  assert.ok(restored.chat.send('What changed?', 'low'));
+  await finish();
+  assert.doesNotMatch(JSON.stringify(restored.calls),/Codex task result|Built the schema/);
+});
+
+test('a checkpoint cannot overwrite a replacement Work exchange', async () => {
+  const f = proposal();
+  const {snapshots} = traceCompletion(f);
+  await f.tasks.run(f.request);
+  await finish();
+  const values = snapshots.get('checkpoint');
+  const work = values.get('conversations.codex').records[0];
+  Object.assign(work.entries[0],{id:'replacement',status:'completed',reply:'Newer result'});
+  const warnings = [];
+  const restored = reopenTask(values,message => warnings.push(message));
+  await finish();
+  assert.equal(warnings.length,1);
+  assert.equal(restored.tasks.visible()[0].state,'unknown');
+  assert.deepEqual(restored.values.get('conversations.codex').records[0],work);
+  assert.deepEqual(restored.service.links,[]);
+  assert.deepEqual(restored.methods,[]);
+});
+
+test('a pending terminal write delays review and a queued save cannot resurrect the checkpoint', async () => {
+  const f = automated();
+  const update = f.tasks.storage.update;
+  /** @type {(() => void) | undefined} */
+  let release;
+  f.tasks.storage.update = async (key,value) => {
+    if (key === 'codex.taskJournal' && value[0].state === 'completed' && !release) {
+      await new Promise(resolve => { release = () => resolve(undefined); });
+    }
+    await update(key,value);
+  };
+  await f.run();
+  await finish();
+  assert.ok(release);
+  assert.ok(f.values.get('codex.taskJournal')[0].completion);
+  assert.equal(f.tasks.visible()[0].summary,undefined);
+  assert.equal(f.workflow.state.stage,'working');
+  assert.equal(f.reviews.length,0);
+  const queued = f.tasks.save();
+  release();
+  await queued;
+  await finish();
+  assertSavedCompletion(f);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.reviews.length,1);
+});
+
+test('unlinking after a failed terminal write survives recovery from an initially unlinked pair', async () => {
+  const f = proposal();
+  traceCompletion(f,'terminal');
+  await f.tasks.run(f.request);
+  await finish();
+  const link = f.service.link('chat');
+  assert.ok(link);
+  await f.service.handle({mode:'chat',action:'unlink',linkId:link.id});
+  await finish();
+  assert.deepEqual(f.values.get('conversationLinks'),[]);
+  const restored = reopenTask(f.values);
+  await restored.tasks.reconcile();
+  assert.equal(restored.tasks.visible()[0].state,'completed');
+  assert.deepEqual(restored.values.get('conversationLinks'),[]);
+  assert.deepEqual(restored.methods,[]);
+});
+
+test('failed and interrupted checkpoints recover locally without advancing a link', async () => {
+  for (const status of ['failed','interrupted']) {
+    const f = proposal();
+    const {snapshots} = traceCompletion(f);
+    assert.ok(f.codex.server);
+    f.codex.server.request = async method => method === 'thread/start' ? {thread:{id:'thread'}} :
+      {turn:{id:'turn',status,items:[],error:{message:'Stopped'}}};
+    await f.tasks.run(f.request);
+    await finish();
+    const restored = reopenTask(snapshots.get('checkpoint'));
+    await restored.tasks.reconcile();
+    await restored.tasks.reconcile();
+    assert.equal(restored.values.get('codex.taskJournal')[0].state,status);
+    assert.equal(restored.codex.entries[0].status,status);
+    assert.deepEqual(restored.service.links,[]);
+    assert.deepEqual(restored.methods,[]);
+  }
+});
+
+for (const boundary of ['checkpoint','exchange','link','terminal']) {
+  test('a failed ' + boundary + ' write withholds the result and allows safe recovery', async () => {
+    const f = automated();
+    const {writes} = traceCompletion(f,boundary);
+    const warnings = [];
+    f.tasks.warn = message => warnings.push(message);
+    await f.run();
+    await finish();
+    assert.equal(writes.at(-1),boundary);
+    assert.equal(warnings.length,1);
+    assert.equal(f.tasks.visible()[0].state,'unknown');
+    assert.equal(f.tasks.visible()[0].summary,undefined);
+    assert.equal(f.tasks.visible()[0].canShare,false);
+    assert.equal(f.workflow.state.stage,'paused');
+    assert.equal(f.reviews.length,0);
+    assert.equal(f.calls.length,1);
+    const [pending] = f.values.get('codex.taskJournal');
+    assert.notEqual(pending.state,'completed');
+    assert.equal(!!pending.completion,boundary !== 'checkpoint');
+    if (boundary !== 'terminal') assert.equal(f.service.link('chat'),undefined);
+    const restored = reopenTask(f.values);
+    await restored.tasks.reconcile();
+    await finish();
+    assertSavedCompletion(restored);
+    assert.deepEqual(restored.methods,boundary === 'checkpoint' ? ['thread/read'] : []);
+    assert.equal(restored.calls.length,0);
+    assert.equal(restored.workflow.state.stage,'paused');
+    if (boundary === 'terminal') assert.deepEqual(restored.service.links,f.service.links);
+  });
+}
+
 test('the completed task, Work exchange and link are saved when Guide starts reviewing', async () => {
   const f = automated();
   const snapshots = [];

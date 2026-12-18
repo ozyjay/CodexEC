@@ -14,15 +14,20 @@ class TaskCoordinator {
     this.handover = handover;
     this.warn = warn;
     // beforeTurn persists the thread ID before turn/start can be sent.
-    const journal = storage.get(key) ?? [];
-    this.tasks = journal.filter(t => t.state !== 'dispatching' || t.threadId || t.turnId)
-      .map(t => unresolved.has(t.state) ? {...t,state:'unknown'} : t);
+    const journal = structuredClone(storage.get(key) ?? []);
+    this.tasks = journal.filter(t => t.state !== 'dispatching' || t.threadId || t.turnId || t.completion);
     this.tail = Promise.resolve();
     // Rebuild older summaries from saved activity without running Codex again.
     for (const task of this.tasks) {
-      if (task.state !== 'completed') continue;
       const entry = handover.stores.codex.records.get(task.codex)?.entries.find(e => e.taskId === task.id);
-      if (entry?.status !== 'completed') continue;
+      // Older versions could save a terminal journal before the exchange.
+      if (unresolved.has(task.state) || task.completion ||
+          (task.threadId && entry && entry.status !== task.state)) {
+        task.state = 'unknown';
+        delete task.summary;
+        continue;
+      }
+      if (task.state !== 'completed' || entry?.status !== 'completed') continue;
       try { task.summary = summary(entry); }
       catch { this.warn('Could not refresh a saved task summary. Review its Codex thread.'); }
     }
@@ -32,6 +37,20 @@ class TaskCoordinator {
     this.codex = codex;
     chat.tasks = () => this.visible();
     codex.onConnected = () => void this.reconcile();
+    handover.beforeUnlink = async link => {
+      // A link created after dispatch can disappear before the terminal write.
+      // Revoke pending updates first, even when both original endpoints were empty.
+      for (const task of this.tasks) {
+        if (unresolved.has(task.state) && task.links && (task.chat === link.chat || task.codex === link.codex)) {
+          try { await this.save(task,{links:undefined}); }
+          catch { throw Error('Could not save the unlink. Try again before refreshing the task.'); }
+        }
+      }
+    };
+    // Let activation restore both sessions and attach the workflow first.
+    if (this.tasks.some(t => t.completion)) {
+      this.localRecovery = Promise.resolve().then(() => this.recover(true));
+    }
   }
 
   visible() {
@@ -45,10 +64,18 @@ class TaskCoordinator {
     }));
   }
 
-  save() {
-    const snapshot = structuredClone(this.tasks);
-    const saved = this.tail.then(() => this.storage.update(key, snapshot));
-    this.tail = saved.catch(() => this.warn('Could not save task history. Check Codex before retrying.'));
+  /** @param {object} [record] @param {object} [result] */
+  save(record, result) {
+    // Capture queued saves in order so a concurrent save cannot restore an
+    // already finalised checkpoint. Publish the terminal state only on success.
+    const saved = this.tail.then(async () => {
+      const snapshot = this.tasks.map(task => task === record ? {...task,...result} : task);
+      await this.storage.update(key, structuredClone(snapshot));
+      if (record && this.tasks.includes(record)) Object.assign(record,result);
+    });
+    this.tail = saved.catch(() => {
+      if (!record) this.warn('Could not save task history. Check Codex before retrying.');
+    });
     return saved;
   }
 
@@ -158,10 +185,16 @@ class TaskCoordinator {
         void this.save();
         this.chat.onChange();
       },
+      unresolved: (entry, turnId) => {
+        // A lost response still needs thread reconciliation. A failed initial
+        // journal write stopped execution before a turn could be submitted.
+        Object.assign(record,{state:entry.status,turnId});
+        void this.save();
+        this.publish(record,false);
+      },
       finish: (entry, turnId) => {
-        this.complete(record, entry, turnId);
-        // The session saves the terminal turn and link after finish returns.
-        queueMicrotask(() => this.workflow?.finished(record));
+        this.handover.changed();
+        void this.complete(record,false,entry,turnId);
       },
     };
     if (store.activeId !== codex) {
@@ -181,34 +214,80 @@ class TaskCoordinator {
     this.chat.onChange();
   }
 
-  complete(record, entry, turnId) {
-    if (!this.tasks.includes(record) || (record.summary && !unresolved.has(record.state))) return;
-    if (record.state === 'unknown' && entry.status !== 'unknown')
-      this.codex.metrics?.resolveTask(record.id,entry);
-    record.state = entry.status;
-    record.turnId = turnId ?? record.turnId;
-    if (record.state !== 'unknown') {
-      try {
-        record.summary = summary(entry);
-      } catch { this.warn('Task finished. Refresh its summary in Guide.'); }
-    }
-    void this.save();
+  publish(record, recovered) {
     if (record.chat === this.handover.stores.chat.activeId) {
       if (record.summary && record.share !== false) this.chat.historyRevision++;
       this.chat.onChange();
     }
+    this.workflow?.finished(record,recovered);
+  }
+
+  async persistCompletion(record, recovered, entry, turnId) {
+    const store = this.handover.stores.codex;
+    const saved = store.records.get(record.codex);
+    const index = saved?.entries.findIndex(e => e.taskId === record.id);
+    if (!record.completion) {
+      // Keep just the result in the pending journal. The original exchange owns
+      // the draft and reviewed attachment. Neither is supplied by recovery.
+      const {id,status,reply,error,activities} = entry;
+      const completion = structuredClone({id,turnId,status,reply,error,activities});
+      await this.save(record,{completion});
+    }
+    if (!this.tasks.includes(record)) return;
+    const {id,turnId:turn,status,reply,error,activities} = record.completion;
+    const original = saved?.entries[index];
+    if (!original || (id && original.id !== id) || (record.threadId && saved.threadId !== record.threadId) ||
+        (record.cwd && saved.cwd && record.cwd !== saved.cwd) ||
+        (record.turnId && turn && record.turnId !== turn) || !['completed','failed','interrupted'].includes(status))
+      throw Error('Work exchange changed.');
+    const completed = {...original,status,reply,error,activities};
+    if (!await store.replaceEntry(saved,index,completed)) throw Error('Work history changed.');
+    if (!this.tasks.includes(record)) return;
+    // A later Work send must include the repaired entry, even if the link or
+    // journal write is still pending. Leave other conversations alone.
+    if (recovered && store.activeId === record.codex && !this.codex.active)
+      this.codex.restoreConversation(store.current());
+    await this.handover.recoverLink(record,completed);
+    if (!this.tasks.includes(record)) return;
+    await this.save(record,{state:status,turnId:turn ?? record.turnId,summary:summary(completed),completion:undefined});
+    return completed;
+  }
+
+  /** @param {object} [entry] @param {string} [turnId] */
+  async complete(record, recovered, entry, turnId) {
+    if (!this.tasks.includes(record) || !unresolved.has(record.state)) return;
+    let completed;
+    try {
+      completed = await this.persistCompletion(record,recovered,entry,turnId);
+    } catch {
+      if (!this.tasks.includes(record)) return;
+      record.state = 'unknown';
+      this.warn('Could not save the Work result. Refresh the task in Guide before retrying.');
+      if (!recovered) this.publish(record,false);
+      return;
+    }
+    if (!completed || !this.tasks.includes(record)) return;
+    if (recovered) this.codex.metrics?.resolveTask(record.id,completed);
+    this.handover.sync();
+    this.publish(record,recovered);
   }
 
   async reconcile() {
+    await this.localRecovery;
     if (this.reconciling) return this.reconciling;
-    this.reconciling = this.recover().finally(() => { this.reconciling = undefined; });
+    this.reconciling = this.recover(false).finally(() => { this.reconciling = undefined; });
     return this.reconciling;
   }
 
-  async recover() {
+  async recover(localOnly) {
     const client = this.codex.client;
     for (const record of this.tasks) {
-      if (record.state !== 'unknown' || !record.threadId || record.cwd !== this.codex.cwd) continue;
+      if (record.state !== 'unknown') continue;
+      if (record.completion) {
+        await this.complete(record,true);
+        continue;
+      }
+      if (localOnly || !record.threadId || record.cwd !== this.codex.cwd) continue;
       try {
         const {thread} = await client.read(record.threadId);
         if (this.codex.server !== client.transport || !this.tasks.includes(record) || this.codex.active) continue;
@@ -221,13 +300,7 @@ class TaskCoordinator {
         const index = saved?.entries.findIndex(e => e.taskId === record.id);
         if (!(index >= 0) || (turn.itemsView !== undefined && turn.itemsView !== 'full')) continue;
         const entry = this.codex.recoverEntry(saved.entries[index], turn);
-        if (!await store.replaceEntry(saved, index, entry)) continue;
-        if (!this.tasks.includes(record) || record.state !== 'unknown') continue;
-        this.handover.recoverLink(record, entry);
-        this.handover.sync();
-        if (store.activeId === record.codex && !this.codex.active) this.codex.restoreConversation(store.current());
-        this.complete(record, entry, turn.id);
-        this.workflow?.finished(record,true);
+        await this.complete(record,true,entry,turn.id);
       } catch { this.warn('Could not confirm a Codex task. Review its thread before retrying.'); }
     }
   }
@@ -257,11 +330,16 @@ class TaskCoordinator {
       if (message.action === 'stop' && this.codex.active?.task?.id === record.id) return this.codex.stop();
       if (message.action === 'refresh') {
         if (record.state === 'unknown') {
-          if (!this.codex.model) await this.codex.connect();
+          if (!record.completion && !this.codex.model) await this.codex.connect();
           else await this.reconcile();
-        } else if (!unresolved.has(record.state)) {
+        } else if (!unresolved.has(record.state) && !record.summary) {
           const entry = h.stores.codex.records.get(record.codex)?.entries.find(e => e.taskId === record.id);
-          if (entry) this.complete(record, entry);
+          if (entry?.status === record.state) {
+            record.summary = summary(entry);
+            await this.save();
+            if (record.share !== false) this.chat.historyRevision++;
+            this.chat.onChange();
+          }
         }
       }
       if (['share', 'finish'].includes(message.action) && record.state === 'completed') {

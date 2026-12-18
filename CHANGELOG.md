@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed interrupted saves leaving a finished task in Guide with an incomplete Work exchange. Conatus can recover a saved result without rerunning Work or starting a Guide review.
+
 - Added optional local Git commits for verified milestones, including the updated project plan.
 
 - Fixed milestone reviews missing `npm run bundle` results and flagging earlier failures after a successful rerun.

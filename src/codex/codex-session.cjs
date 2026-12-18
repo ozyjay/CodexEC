@@ -307,6 +307,7 @@ class CodexSession {
       const client = this.client;
       if (active.task) {
         await active.task.persist();
+        active.journalled = true;
         if (this.active !== active) return;
         if (active.cancelled) return this.finish(active, 'interrupted');
       }
@@ -541,8 +542,14 @@ class CodexSession {
       ...activityCounts(active.entry),
       usage:[difference(active.baseline,active.tokens)],
     });
-    active.task?.finish(active.entry, active.turnId);
-    this.saveConversation();
+    // A journalled terminal result has one writer. The coordinator checkpoints it
+    // before replacing the saved exchange and advancing the handover link.
+    if (active.journalled && status !== 'unknown') {
+      active.task.finish(active.entry, active.turnId);
+    } else {
+      this.saveConversation();
+      active.task?.unresolved(active.entry, active.turnId);
+    }
     if (!this.model && this.error) this.server?.close?.(Error(this.error));
     this.onChange();
   }

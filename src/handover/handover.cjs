@@ -30,6 +30,8 @@ function turnText({ draft, attachment }) {
 }
 
 class Handover {
+  /** @type {((link:{chat:string,codex:string}) => Promise<void>) | undefined} */
+  beforeUnlink;
   /** @type {((message:object) => void) | undefined} */
   post;
   /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'> | undefined} */
@@ -41,15 +43,23 @@ class Handover {
     this.sessions = sessions;
     this.onError = onError;
     this.links = storage.get(key) ?? [];
+    this.linkWrites = Promise.resolve();
   }
 
   link(mode, id = this.stores[mode].activeId) {
     return id && this.links.find(link => link[mode] === id);
   }
 
+  persistLinks(links) {
+    const snapshot = structuredClone(links);
+    const write = this.linkWrites.then(() => this.storage.update(key, snapshot));
+    this.linkWrites = write.catch(() => {});
+    return write;
+  }
+
   write(links) {
     this.links = links;
-    void this.storage.update(key, structuredClone(links)).catch(this.onError);
+    void this.persistLinks(links).catch(this.onError);
   }
 
   // Only the final save of the submitted turn advances a link.
@@ -57,7 +67,8 @@ class Handover {
     const store = this.stores[mode];
     store.save(record);
     const entry = record.entries.at(-1);
-    this.linkCompleted(mode, store.activeId, entry);
+    const links = this.completedLinks(mode, store.activeId, entry);
+    if (links) this.write(links);
     if (continuationRevision !== undefined &&
         this.attachment(mode, this.pending?.id, this.revision(mode, continuationRevision))) {
       // Keep the reviewed attachment bound to the destination after the partial turn completes.
@@ -72,13 +83,19 @@ class Handover {
     return {chat:this.link('chat', chat)?.id ?? null, codex:this.link('codex', codex)?.id ?? null};
   }
 
-  recoverLink({chat, codex, links}, entry) {
+  async recoverLink({chat, codex, links}, entry) {
     const current = this.linkSnapshot(chat, codex);
-    if (links && current.chat === links.chat && current.codex === links.codex)
-      this.linkCompleted('codex', codex, entry);
+    if (!links || current.chat !== links.chat || current.codex !== links.codex ||
+        entry.attachment?.source !== 'chat' || entry.attachment.sourceId !== chat) return;
+    const before = this.links;
+    const updated = this.completedLinks('codex', codex, entry);
+    if (!updated) return;
+    await this.persistLinks(updated);
+    // A later unlink, replacement or clear owns the next queued write.
+    if (this.links === before) this.links = updated;
   }
 
-  linkCompleted(mode, id, entry) {
+  completedLinks(mode, id, entry) {
     const a = entry?.attachment;
     if (a && entry.status === 'completed' && a.destinationId === id) {
       const previous = this.link(mode, id);
@@ -88,9 +105,10 @@ class Handover {
         [mode]: a.destinationId, [a.source]: a.sourceId,
       };
       const position = a.source + 'Position';
+      if (same && link[position] >= a.position) return;
       link[position] = Math.max(link[position], a.position);
       link.updatedAt = Date.now();
-      this.write([...this.links.filter(item => item.chat !== link.chat && item.codex !== link.codex), link]);
+      return [...this.links.filter(item => item.chat !== link.chat && item.codex !== link.codex), link];
     }
   }
 
@@ -114,7 +132,7 @@ class Handover {
   async clearHistory() {
     this.idle();
     this.links = [];
-    const writes = [this.storage.update(key, undefined)];
+    const writes = [this.persistLinks(undefined)];
     for (const mode of ['chat', 'codex']) {
       writes.push(this.stores[mode].clear());
       this.sessions[mode].newConversation();
@@ -319,6 +337,9 @@ class Handover {
       requireValid(link && link.id === message.linkId);
       if (action === 'updates' || action === 'share') return this.review(mode, action);
       if (action === 'unlink') {
+        await this.beforeUnlink?.(link);
+        this.idle();
+        requireValid(this.link(mode) === link);
         this.write(this.links.filter(item => item !== link));
         this.changed();
       } else if (action === 'open') {

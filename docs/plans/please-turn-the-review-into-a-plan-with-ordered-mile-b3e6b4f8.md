@@ -48,3 +48,32 @@ HEAD at recording · 3c236c4a99d19583c784e20a5ca4855059cad950
 - Documentation · No updates required for this test-only milestone. README.md:159, docs/architecture.md under Guide research and delegation, and CHANGELOG.md:3–23 describe existing behaviour. No AGENTS.md or skill changes are required.
 
 Proposed task · M2 — Make task completion recoverable. Inspect src/workflow/tasks.cjs and the Codex session and conversation persistence paths. Introduce an explicit, durable completion checkpoint so interrupted writes cannot leave terminal task and conversation states inconsistent. Make recovery idempotent without replaying Work. Preserve existing journal compatibility, consent and conversation-link safeguards. Add interruption tests at each persistence boundary, including repeated recovery and failed writes. Retain M1 coverage. Run npm test, npm run typecheck and git diff --check. Update relevant architecture documentation and changelog. Report results and remaining risks. Exclude later milestones and guidance edits.
+
+### Work · 2026-12-18T01:28:02.895Z
+
+Milestone · **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+
+HEAD at recording · 29f3b58712ec17a4451460ffc37a91833b594669
+
+> Codex task · completed
+> Recorded changes · 7 files
+> Updated src/handover/handover.cjs
+> Updated src/codex/codex-session.cjs
+> Updated src/workflow/tasks.cjs
+> Updated test/handover.test.cjs
+> Updated CHANGELOG.md
+> Updated README.md
+> Updated docs/architecture.md
+> Commands · 27 succeeded, 3 failed, 0 unconfirmed.
+> Observed · npm run typecheck · exit 0
+> Observed · npm test · exit 0
+> Observed · git diff --check · exit 0
+> Outstanding · Review incomplete work or failures in Codex.
+
+### Guide · correct · 2026-12-18T01:29:18.472Z
+
+- Outstanding · **M2 — Make task completion recoverable.** Introduce an explicit completion checkpoint. Simulated interruptions between persistence operations recover consistently without duplicate execution.
+- Evidence · Independent inspection confirms ordered checkpoint, exchange, link and terminal writes in src/workflow/tasks.cjs:225–299. test/handover.test.cjs:655–945 covers interruption boundaries, failed writes, repeated recovery, legacy journals, privacy and unlinking. Active-session recovery remains untested. Work reports npm test, npm run typecheck and git diff --check all exited 0. Checks were not independently rerun; the concurrency risk is a static finding.
+- Documentation · README.md:125, docs/architecture.md under Task completion and CHANGELOG.md:3–5 document recovery. Clarify how recovery behaves while the affected Work conversation is active once corrected. No AGENTS.md or skill changes are required.
+
+Proposed task · M2 correction only — prevent checkpoint recovery from finalising against stale active Work history. Defer recovery for an active affected conversation or safely reconcile its in-memory entries before finalisation. Add a regression test covering interrupted persistence, failed initial recovery, a new direct Work turn, concurrent refresh, turn completion and restart. Assert consistent terminal history, no lost replies, duplicate execution, automatic review or consent changes. Retain existing coverage. Run npm test, npm run typecheck and git diff --check. Update relevant documentation. Exclude later milestones and guidance edits.
