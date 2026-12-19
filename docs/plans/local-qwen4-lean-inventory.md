@@ -22,9 +22,13 @@ Keep Workspace Write, on-request approvals and the user reviewer in both runners
 
 ## Next action
 
-M3 - Run the first matched pair with standard Codex first and Cona second.
+Superseded by the [simpler-proof benchmark](completed/local-qwen4-lean-inventory-simple.md).
 
 ## Activity
+
+### Original run stopped
+
+The first standalone Codex Goal was paused and its terminal closed at the maintainer's request during the proof milestone. It recorded the first four milestones and tried the capacity proofs. The interrupted run used 1,687,089 reported tokens over 31m 42.389s, with one in-run approval. The portable partial report is `out/inventory-local/r1-codex-usage.json`. The other three original arms remained unstarted. The replacement uses a separate baseline and run directory.
 
 ### Verification · M1
 

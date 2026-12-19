@@ -8,7 +8,7 @@ Use the [paired TestLean plan](plans/completed/fixed-vs-adaptive-work-effort.md)
 
 ## Compare a plan with a standalone Codex goal
 
-The [local Qwen4 inventory plan](plans/local-qwen4-lean-inventory.md) uses the same Ollama model in both arms and records a verified warm-up before each measured run. Ollama Guide token counts come from its completed response packets. Compare them together with the reconciled Codex Work records, and report unavailable cache counts separately.
+The [local Qwen4 inventory plan](plans/completed/local-qwen4-lean-inventory-simple.md) uses the same Ollama model in both arms and records a verified warm-up before each measured run. Ollama Guide token counts come from its completed response packets. Compare them together with the reconciled Codex Work records, and report unavailable cache counts separately.
 
 Before dispatch, record the effective sandbox, approval policy and approval reviewer for each arm. Check Cona's settings for workspace reads, shared Work summaries, automatic milestone dispatch and local milestone commits. Use existing approval within its documented scope. Record time spent waiting for permission as elapsed time, and report any change to the dispatch policy during the run. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
 
