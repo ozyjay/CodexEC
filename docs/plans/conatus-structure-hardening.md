@@ -11,14 +11,14 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 - [x] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
 - [x] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
 - [x] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
-- [ ] M6 - `docs/plans/` given a status index distinguishing active from completed plans
+- [x] M6 - `docs/plans/` given a status index distinguishing active from completed plans
 - [ ] M7 - Build artifacts confirmed ignored or relocated out of the repository root
 
 ## Decisions and dependencies
 
 ## Next action
 
-M6 - `docs/plans/` given a status index distinguishing active from completed plans
+M7 - Build artifacts confirmed ignored or relocated out of the repository root
 
 ## Activity
 
@@ -71,3 +71,9 @@ VS Code 1.151.0 loaded the rebuilt repository extension in an isolated Extension
 - Verified · M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
 - Evidence · All original Unreleased bullets appear once under Added, Changed or Fixed. Git history identifies the runtime and logo prose with 1.2.0 and the rename with 1.1.0.
 - Documentation · Updated CHANGELOG.md.
+
+### Verification · M6
+
+- Verified · M6 - `docs/plans/` given a status index distinguishing active from completed plans
+- Evidence · The index links every existing plan under Active, Queued or Completed. In a temporary workspace, ProjectPlans.list() returned the two unchecked plans and left the index out of the picker and the archive.
+- Documentation · Added docs/plans/README.md and linked it from the README.

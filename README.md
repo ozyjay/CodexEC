@@ -88,6 +88,8 @@ For workflows without a project file, **Latest Work** in Guide shows the most re
 
 ### Track a multi-step plan
 
+See the [project plan index](docs/plans/README.md) for work on Conatus itself.
+
 Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Number each plan from `M1 - ` and keep the number when you tick a milestone. Use one verifiable outcome per line.
 
 - [ ] M1 - Extract history selection and pass the unit tests.
