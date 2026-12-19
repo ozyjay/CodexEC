@@ -2,7 +2,7 @@
 
 ## Active
 
-- [Standalone Codex versus Cona pilot](standalone-codex-vs-cona-pilot.md)
+No active plans.
 
 ## Queued
 
@@ -13,4 +13,5 @@
 - [Codebase refactoring](completed/codebase-refactoring.md)
 - [Conatus structure hardening](completed/conatus-structure-hardening.md)
 - [Ollama Qwen4 hardening](completed/ollama-qwen4-hardening.md)
+- [Standalone Codex versus Cona pilot](completed/standalone-codex-vs-cona-pilot.md)
 - [Workflow refactoring](completed/workflow-refactoring.md)
