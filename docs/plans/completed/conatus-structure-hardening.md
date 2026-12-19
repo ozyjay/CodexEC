@@ -12,13 +12,13 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 - [x] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
 - [x] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
 - [x] M6 - `docs/plans/` given a status index distinguishing active from completed plans
-- [ ] M7 - Build artifacts confirmed ignored or relocated out of the repository root
+- [x] M7 - Build artifacts confirmed ignored or relocated out of the repository root
 
 ## Decisions and dependencies
 
 ## Next action
 
-M7 - Build artifacts confirmed ignored or relocated out of the repository root
+Plan complete
 
 ## Activity
 
@@ -77,3 +77,9 @@ VS Code 1.151.0 loaded the rebuilt repository extension in an isolated Extension
 - Verified · M6 - `docs/plans/` given a status index distinguishing active from completed plans
 - Evidence · The index links every existing plan under Active, Queued or Completed. In a temporary workspace, ProjectPlans.list() returned the two unchecked plans and left the index out of the picker and the archive.
 - Documentation · Added docs/plans/README.md and linked it from the README.
+
+### Verification · M7
+
+- Verified · M7 - Build artifacts confirmed ignored or relocated out of the repository root
+- Evidence · git check-ignore matched the host and sidebar bundles, native helper, runtime, output and staging directories, coverage, VS Code test data and both root VSIX files. git ls-files confirmed none of those outputs are tracked. The final npm run check passed type checking and all 392 tests.
+- Documentation · The existing .gitignore covers all checked artefacts. Archived this completed plan and updated the plan index.
