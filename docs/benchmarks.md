@@ -4,7 +4,7 @@
 
 Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-comparison) for synthetic tests of local rules and optional model checkers.
 
-Use the [paired TestLean plan](plans/fixed-vs-adaptive-work-effort.md) to measure the effect of adaptive Work effort on a complete CLI run with a fixed Guide. Reconcile both plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
+Use the [paired TestLean plan](plans/completed/fixed-vs-adaptive-work-effort.md) to measure the effect of adaptive Work effort on a complete CLI run with a fixed Guide. Reconcile both plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
 
 ## Compare a plan with a standalone Codex goal
 

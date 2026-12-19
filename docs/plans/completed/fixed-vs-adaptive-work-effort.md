@@ -8,8 +8,8 @@ Measure how Cona's local Work effort policy affects usage, run time and recovery
 
 - [x] M1 - Prepare identical TestLean worktrees and freeze the independent acceptance checks.
 - [x] M2 - Expose adaptive Work effort in Cona CLI and verify recommendation and usage export.
-- [ ] M3 - Run the matched fixed and adaptive Cona CLI plans from clean worktrees.
-- [ ] M4 - Check both outputs independently and compare usage, time and recovery.
+- [x] M3 - Run the matched fixed and adaptive Cona CLI plans from clean worktrees.
+- [x] M4 - Check both outputs independently and compare usage, time and recovery.
 
 ## Decisions and dependencies
 
@@ -21,7 +21,7 @@ Run fixed first, then adaptive. Record run order, exit status, pauses, correctio
 
 ## Next action
 
-M3 - Run the matched fixed and adaptive Cona CLI plans from clean worktrees.
+Plan complete
 
 ## Activity
 
@@ -29,17 +29,53 @@ M3 - Run the matched fixed and adaptive Cona CLI plans from clean worktrees.
 
 - Verified · M1 - Prepare identical TestLean worktrees and freeze the independent acceptance checks.
 - Evidence · The worktrees start at the same commit in separate branches. Their Markdown plans match byte for byte. Both baseline `lake build` runs passed and left clean Git status.
-- Documentation · Reuse the [independent Lean acceptance file](../benchmarks/lean-reservation-acceptance.lean) from the previous benchmark.
+- Documentation · Reuse the [independent Lean acceptance file](../../benchmarks/lean-reservation-acceptance.lean) from the previous benchmark.
 
 ### Verification · M2
 
 - Verified · M2 - Expose adaptive Work effort in Cona CLI and verify recommendation and usage export.
 - Evidence · Type checks, all 397 tests and the extension bundle passed. Tests cover the explicit continuation requirement, the first Work effort, later recommendations, supported and unsupported levels, and the paired usage export and comparison. The local policy gives Medium, Medium, Medium and Low for the prepared checklist when the model supports those levels.
-- Documentation · [Cona CLI options](../cli.md#run-a-plan) and [benchmark export procedure](../benchmarks.md).
+- Documentation · [Cona CLI options](../../cli.md#run-a-plan) and [benchmark export procedure](../../benchmarks.md).
+
+### Verification · M3
+
+- Verified · M3 - Run the matched fixed and adaptive Cona CLI plans from clean worktrees.
+- Evidence · Ran fixed first, then adaptive. The App Server confirmed the same ChatGPT account type, model, default service tier, Workspace Write sandbox, on-request approval policy and user reviewer for both checkouts. Both runs exited 0 after four Work turns and four Medium Guide reviews. Neither had a correction, approval request, pause or recovery during measured work. Guide sign-in took place before Work started.
+- Documentation · The two terminal logs and exit records are in `out/reservation-effort`. The first Work turn defines the start of measured elapsed time.
+
+### Verification · M4
+
+- Verified · M4 - Check both outputs independently and compare usage, time and recovery.
+- Evidence · Both outputs passed the full build, direct module and example checks, 13 independent Lean assertions and both theorem interface checks. Both proofs use only `propext`. The patch scope matched the fixture requirements, the baseline revision stayed fixed, and `git diff --check` passed in both worktrees. Both exports matched the same baseline revision and objective digest. Their Work counts and efforts reconciled with their dedicated Codex rollouts.
+- Documentation · `out/reservation-effort` holds both acceptance logs, the reconciled usage exports and `comparison.json`.
+
+## Results
+
+| Measure | Fixed | Adaptive |
+| --- | ---: | ---: |
+| Independent Lean acceptance | Passed | Passed |
+| Total tokens | 1,442,393 | 1,214,169 |
+| Uncached input | 102,195 | 112,847 |
+| Cached input | 1,329,504 | 1,091,520 |
+| Output | 10,694 | 9,802 |
+| Elapsed time | 5m 22.214s | 4m 46.033s |
+| Work and Guide turns | 4 + 4 | 4 + 4 |
+| Corrections and in-run interventions | 0 | 0 |
+
+| Milestone | Fixed Work | Adaptive recommendation | Adaptive Work | Applied |
+| --- | --- | --- | --- | --- |
+| M1 | Medium | None, first turn | Medium | — |
+| M2 | Medium | None, selected fallback | Medium | — |
+| M3 | Medium | Medium | Medium | Yes |
+| M4 | Medium | Low | Low | Yes |
+
+The adaptive run was 36.181 seconds faster and used 15.8% fewer total tokens. It used 10.4% more uncached input. Work used 3,632 fewer uncached input tokens, and Guide used 14,284 more. Cached input accounted for most of the difference in total tokens.
+
+For M4, the only Work effort change, Work took 35.89 seconds at Low and 44.72 seconds at Medium. M4 Work used 303,530 total tokens at Low and 409,011 at Medium, with uncached input of 4,232 and 5,123 respectively. The adaptive arm had already gained 25.687 seconds over M1–M3 at identical effort levels. This single sequential pair verifies the policy and the recorded decision. The size of any efficiency gain attributable to Low remains uncertain.
 
 ## Run and measure
 
-From the Conatus checkout, use an interactive terminal for ChatGPT sign-in and any Work approvals. Run the arms separately. The `--adapt-work-effort` flag is the only run option that differs apart from the workspace.
+For a repeat, prepare fresh TestLean worktrees at the recorded baseline. From the Conatus checkout, use an interactive terminal for ChatGPT sign-in and any Work approvals. Run the arms separately. The `--adapt-work-effort` flag and workspace distinguish the two invocations.
 
 ```bash
 conatus_root=$PWD
