@@ -4,10 +4,7 @@
 
 - [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
 - [Guide and Work redesign](guide-work-redesign.md)
-
-## Queued
-
-- [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md) awaits explicit activation.
+- [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md) begins with Effort Check model and effort recommendations. Context allocation and adaptive execution remain queued.
 
 ## Superseded
 

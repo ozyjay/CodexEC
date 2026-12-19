@@ -4,14 +4,14 @@
 
 Make adaptive intelligence allocation the primary long-term purpose of Conatus: dynamically allocate local and cloud capabilities, reasoning effort and relevant context throughout a task to achieve reliable outcomes with minimum unnecessary resource consumption.
 
-**Status: Queued — do not implement until the current [codebase refactoring plan](completed/codebase-refactoring.md) is completed and verified, and the developer explicitly activates this plan.** This is a documentation-only proposal, not a change to current runtime behaviour.
+**Status** · The first advisory scope covers model and effort recommendations in Effort Check. [Codebase refactoring](completed/codebase-refactoring.md) is complete. Context allocation and adaptive execution remain queued.
 
 Maintain the unified Guide/Work experience as the secondary objective and first host for the allocation engine. Continue improving that experience while a suitable unified ChatGPT/Codex interface is unavailable; reassess its role as supported external integrations evolve. Do not recreate Codex execution capabilities unnecessarily.
 
 ## Milestones
 
-- [ ] M1 - **Establish baseline and allocation contract** — inventory current Guide, Work, Effort Check, handover and usage capabilities after refactoring; define task-level and subtask-level decision contracts, permissions and measurable baselines.
-- [ ] M2 - **Implement advisory allocation engine** — produce explainable model, effort, context and execution recommendations from local rules, Apple Foundation Models, Ollama or an explicitly enabled economical cloud checker; validate against live capabilities.
+- [ ] M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
+- [ ] M2 - **Recommend and apply a supported model and effort pair in Effort Check**
 - [ ] M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
 - [ ] M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
 - [ ] M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
@@ -24,6 +24,18 @@ Maintain the unified Guide/Work experience as the secondary objective and first 
 Build on [product direction](../product-direction-proposal.md), [architecture](../architecture.md) and [Effort Check](../effort-check.md), rather than replacing the existing features. The allocation engine should be independently testable and provider-neutral, with Guide/Work as its first host. Prefer existing components and narrow interfaces before introducing abstractions.
 
 Conventional routing chooses a model before a request. Conatus should eventually allocate intelligence at meaningful task boundaries, observe outcomes and reconsider allocation where supported. Do not assume a Codex turn can change model or effort mid-execution; verify supported protocol boundaries and use explicit checkpoints or subsequent turns.
+
+### First delivery · Effort Check model and effort recommendations
+
+Effort Check currently assesses the draft against the selected target model’s supported efforts. The composer and task preview keep their effort choices separate, and assessment providers have their own settings. Start with that effort-only behaviour as the benchmark baseline. Keep the assessment model independent of the model recommended for the reply or task.
+
+Assess the intended outcome, work involved and verification needs. Recommend one model and effort pair with a short reason. Retain the selected model when it fits. Suggest another model when its task fit, latency or usage justifies a change. Treat family and effort as separate choices. For example, a small edit with a clear test could suit Luna at Low, a routine feature with tests could suit Sol at Medium, and a difficult cross-service blocker could justify either more effort on Sol or a move to Astra. These are scenarios to evaluate using available models, supported settings and observed outcomes. A material ambiguity still produces a focused question.
+
+Use the active mode’s current catalogue to limit candidates to the selected provider and permitted capabilities. Validate effort against the exact candidate model. When the checker lacks enough evidence to recommend a different model, keep the existing effort-only advice. Start with the Work composer, then apply the same contract to Guide and the reviewed Work task preview using their own catalogues. The first delivery is advisory, including when a user asks for advice about a blocker. Automated blocker recovery has its own approval and is tracked in the [Guide and Work redesign](guide-work-redesign.md).
+
+Keep the composer chip compact. The disclosure shows the model and effort in one action, such as **Use GPT‑6.2 Sol · Medium**. Applying sets both for the current draft and updates the visible selection. Send remains a separate action and uses the current committed selection when assessment is pending. Reuse the existing per-draft effort and submission lifecycle so applying a recommendation preserves the user’s saved defaults. A draft, mode, provider, catalogue, selected model or context change invalidates earlier advice. Revalidate the whole pair before applying it. If model support changes, keep the existing selection and make a fresh check available.
+
+For the first evaluation, compare fixed defaults and current effort-only advice with model-and-effort advice on the same drafts and clean Work fixtures. Include a precise edit, an intermittent failure and an ambiguous request. Compare Sol at Medium with Sol at High to isolate the effort setting, and Sol at Medium with Astra at Medium to compare model choice at the same named setting. Record verified completion, retries, assessment overhead, total usage and elapsed time. Use focused tests for unsupported pairs, stale responses, cancellation and applying a pair atomically. Verify keyboard use, narrow-sidebar layout and sending before or after applying in the VS Code development host.
 
 ### Principles
 
@@ -82,10 +94,15 @@ For each milestone use focused unit and integration coverage, run `npm run check
 
 ## Next action
 
-M1 - **Establish baseline and allocation contract** — only after completion and verification of [codebase refactoring](completed/codebase-refactoring.md) and explicit activation. Inspect the resulting architecture, reuse the existing assessment and usage mechanisms, and define an advisory-first contract and benchmark protocol before writing execution changes.
+M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
 
 ## Activity
 
 ### 2026-12-18 · Plan queued
 
 Recorded the agreed strategic direction: adaptive intelligence allocation is the primary objective; unified collaborative and agentic interaction remains the secondary objective. Milestone sequencing and evaluation safeguards are proposed for review at activation. No runtime changes are authorised by this entry.
+
+### 2026-12-20 · Initial Effort Check scope
+
+- Updated · M1 - **Establish the Effort Check baseline and define the model and effort recommendation contract**
+- Evidence · The current UX and assessment host validate effort against one selected target. The first delivery keeps the existing explicit apply and Send actions and extends advice to a model and effort pair.
