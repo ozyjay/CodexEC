@@ -3,6 +3,7 @@
 ## Active
 
 - [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
+- [Local Qwen4 Lean inventory benchmark](local-qwen4-lean-inventory.md)
 
 ## Queued
 

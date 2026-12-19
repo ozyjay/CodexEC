@@ -23,16 +23,20 @@ test('local Chat streams selected effort, restricts tools and rechecks each roun
     assert.match(body.messages[0].content, /Plan title: .*\nGoal: /);
     assert.ok(body.messages[0].content.includes('"- [ ] M1 - outcome", "- [ ] M2 - outcome"'));
     assert.deepEqual(body.tools.map(tool => tool.function.name), ['local_time']);
-    if (!calls++) return Response.json({message:{tool_calls:[{function:{name:'local_time',arguments:{}}}]},done:true});
+    if (!calls++) return Response.json({message:{tool_calls:[{function:{name:'local_time',arguments:{}}}]},done:true,
+      prompt_eval_count:20,prompt_eval_cached_count:0,eval_count:4});
     assert.equal(body.messages.at(-1).role,'tool');
-    return new Response('{"message":{"content":"A"}}\n{"message":{"content":"B"},"done":true}\n');
+    return new Response('{"message":{"content":"A"}}\n' +
+      '{"message":{"content":"B"},"done":true,"prompt_eval_count":29,"prompt_eval_cached_count":20,"eval_count":2}\n');
   });
   const model = await localChatModel(tag, signal);
   assert.deepEqual(model.efforts,['low','high']);
   const research = new Research({web:true,files:false},undefined,()=>true,()=>{});
   const chunks = [];
-  assert.equal(await replyLocal(model, [], 'low',signal,d => chunks.push(d), research,'balanced'), 'AB');
+  const usage = [];
+  assert.equal(await replyLocal(model, [], 'low',signal,d => chunks.push(d), research,'balanced',u => usage.push(u)), 'AB');
   assert.deepEqual(chunks,['A','B']);
+  assert.deepEqual(usage,[{input:20,cached:0,output:4,total:24},{input:29,cached:20,output:2,total:31}]);
   assert.deepEqual(requests,['show','show','chat','show','chat'].map(path=>'http://127.0.0.1:11434/api/'+path));
 });
 

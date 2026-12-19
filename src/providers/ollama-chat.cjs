@@ -22,7 +22,7 @@ async function checkLocalChatModel(tag, effort, signal, requireTools) {
   return current;
 }
 
-async function replyLocal(model, history, effort, stop, onDelta, research, length) {
+async function replyLocal(model, history, effort, stop, onDelta, research, length, onUsage) {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(300000)]);
   const search = model.tag === qwenProfiles.research && research?.localSearchDraft
     ? research.tools.find(group => group.name === 'web')?.tools[0] : undefined;
@@ -86,6 +86,12 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
         if (!searching && !assistant.tool_calls.length) onDelta(delta);
       }
       done = part.done === true;
+      if (done && onUsage) {
+        const {prompt_eval_count:input, prompt_eval_cached_count:cached, eval_count:output} = part;
+        const count = value => Number.isSafeInteger(value) && value >= 0;
+        const total = count(input) && count(output) ? input + output : undefined;
+        onUsage(count(total) ? {input, output, total, ...(count(cached) && cached <= input && {cached})} : undefined);
+      }
     }
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
       const lines = (buffer + chunk).split('\n');

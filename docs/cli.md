@@ -34,7 +34,7 @@ The CLI exits successfully when Guide verifies the full plan. Exit code 2 means 
 
 Cona stores CLI conversation history, plan progress and usage in a private state directory under `$XDG_STATE_HOME/conatus` or `~/.local/state/conatus`. Use `--state-dir` to select a different private directory. A lock keeps two CLI processes from running the same plan at once. The CLI keeps ChatGPT credentials in process memory and saves the registration identifiers for reuse at the next sign-in.
 
-Run `benchmark` against a completed plan to export its measured usage. Pass the same workspace and state directory used for the run. Work rows include the milestone number, recorded effort and any adaptive recommendation and application decision. The JSON output can be used with the [benchmark procedure](benchmarks.md). Ollama Guide rows currently provide timing without token counts. Treat those counts as unavailable when comparing totals.
+Run `benchmark` against a completed plan to export its measured usage. Pass the same workspace and state directory used for the run. Work rows include the milestone number, recorded effort and any adaptive recommendation and application decision. Ollama Guide records the token counts Ollama supplies for each completed response, including responses that call tools. Missing cache counts stay unavailable. Use the JSON output with the [benchmark procedure](benchmarks.md).
 
 ```sh
 npm run --silent cona -- benchmark example.md --workspace /path/to/project > cona-usage.json
