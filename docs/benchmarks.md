@@ -1,0 +1,18 @@
+# Conatus benchmarks
+
+## Benchmark Effort Check
+
+Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-comparison) for synthetic tests of local rules and optional model checkers.
+
+## Compare a plan with a standalone Codex goal
+
+1. Use a clean Git checkout and a fresh Work thread. Keep the plan requirements stable. Enable local usage history if the run spans sessions. After Guide verifies the plan, run **Conatus: Export Plan Benchmark** from the Command Palette and select its completed Markdown file.
+2. Save the JSON tab as `plan.json` outside the repository. The separate plain text tab contains the goal, acceptance criteria and decisions. Review this text before sharing it. In a fresh standalone Codex thread on a clean checkout of the same starting commit, set that exact text as the goal. Use the same Work model, tools and environment. Wait for completion.
+3. On the standalone machine, use Node.js and [the portable benchmark script](../scripts/goal-benchmark.cjs). Copy just the script if needed. Run `node goal-benchmark.cjs goal /path/to/rollout.jsonl > goal.json` from its directory. Choose the dedicated thread under `~/.codex/sessions`. Transfer only `goal.json` back.
+4. From the Conatus source repository, run `npm run benchmark:goal -- compare /path/to/plan.json /path/to/goal.json`. If the Git revision or a Work count is missing after reload, append the path of the dedicated Conatus Work rollout. The tool checks the turn times, models and existing counts before filling gaps.
+
+For response-level accounting, supply the Work rollout even when the totals look complete. Run `node scripts/goal-benchmark.cjs work plan.json work-rollout.jsonl > corrected.json` to reconcile a plan separately. If you continued in a fresh Work conversation, supply each dedicated Work rollout in chronological order after the plan filename. The same order applies to the optional Work logs after the two JSON files in `compare`. The script counts each response ID once, checks compaction discrepancies against recorded responses and separates mirrored Codex approval reviews. Old logs without response records use cumulative counters. The live Work display uses App Server counters and can omit compaction. Guide request details show individual provider responses when available.
+
+Use `node scripts/goal-benchmark.cjs audit codex-goal-metrics.json` to check an exported response ledger with primary and guardian totals independently of a matched benchmark. It excludes the post-goal reply. Only approval usage present in the supplied data can be counted.
+
+The comparison checks the objective digest, starting revision and Work model. It rejects missing measurements or a mixed standalone thread. Negative differences mean Conatus used less. Compare uncached input, cached input, output, active time and elapsed time separately. Active time counts overlapping requests once. Elapsed time includes pauses. The plan side includes Work, automatic Guide reviews and linked ChatGPT checks. Local checks are counted separately. Initial planning, unrelated sessions and account balances are excluded. Run the same acceptance tests on both results before drawing conclusions about efficiency.
