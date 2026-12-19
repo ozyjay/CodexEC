@@ -210,6 +210,7 @@ class ChatSession {
   async runTurn(entry, model, history, controller, continuationRevision, options, route, local) {
     const { signal } = controller;
     const prefix = entry.reply;
+    const priorReferences = local && entry.references?.slice();
     const attempt = this.attempt;
     const started = Date.now();
     const usage = [];
@@ -269,6 +270,10 @@ class ChatSession {
       this.historyRevision++;
     } catch (error) {
       entry.status = signal.aborted ? 'interrupted' : 'failed';
+      if (local) {
+        if (priorReferences) entry.references = priorReferences;
+        else delete entry.references;
+      }
       if (!signal.aborted) {
         const reason = failureReason(error, this.connection.chatModel);
         const details = failureDetails(error);
@@ -278,6 +283,9 @@ class ChatSession {
             entry.error = 'Guide reached its research limit before finishing the reply. Try narrowing the request or naming the files to inspect.';
           } else if (details.code === 'searxng_unavailable') {
             entry.error = searchUnavailable;
+          } else if (details.code === 'ollama_interrupted' || details.code === 'ollama_length') {
+            entry.error = 'Ollama stopped before completing the reply with ' + entry.ollama +
+              (entry.reply.trim() ? '. Continue the partial reply or resend a shorter request.' : '. Resend a shorter request.');
           } else {
             entry.error = localModelFailure(entry.ollama, details.code) ??
               'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.';

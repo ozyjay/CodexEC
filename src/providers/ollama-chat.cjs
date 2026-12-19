@@ -47,7 +47,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     const current = await checkLocalChatModel(model.tag, effort, signal, searching);
     const finalRound = round === maxResearchRounds;
     if (finalRound) messages.push({role:'user', content:
-      'Research is complete. Do not call any more tools. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
+      'The tool limit has been reached. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
     const tools = searching ? [{type:'function', function:{
       name:search.name, description:search.description, parameters:search.parameters,
     }}]
@@ -62,30 +62,39 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model:model.tag, messages:input, stream:true, tools, ...(effort && {think:effort})}),
     });
+    signal.throwIfAborted();
     if (!response.ok || !response.body) throw Object.assign(Error('Local reply unavailable.'),
       {code:'ollama_unavailable', status:response.status});
     /** @type {{role:string, content:string, tool_calls:{function:{name:string, arguments:unknown}}[]}} */
     const assistant = {role:'assistant',content:'',tool_calls:[]};
     let buffer = '', done = false;
     function receive(line) {
-      if (!line.trim()) return;
-      const part = JSON.parse(line);
-      if (part.error) throw Object.assign(Error('Local server error.'), {code:'ollama_stream_error'});
+      signal.throwIfAborted();
+      if (!line.trim() || done) return;
+      let part;
+      try { part = JSON.parse(line); } catch { /* Invalid stream packet. */ }
+      if (!part || typeof part !== 'object' || Array.isArray(part) || part.error ||
+          (part.message?.tool_calls != null && !Array.isArray(part.message.tool_calls)) ||
+          (part.message?.content != null && typeof part.message.content !== 'string')) {
+        throw Object.assign(Error('Invalid local stream packet.'), {code:'ollama_stream_error'});
+      }
       if (part.done_reason === 'length') throw Object.assign(Error('Incomplete local reply.'), {code:'ollama_length'});
+      assistant.tool_calls.push(...(part.message?.tool_calls ?? []));
       const delta = part.message?.content;
       if (delta) {
         assistant.content += delta;
-        if (!searching) onDelta(delta);
+        if (!searching && !assistant.tool_calls.length) onDelta(delta);
       }
-      assistant.tool_calls.push(...(part.message?.tool_calls ?? []));
       done = part.done === true;
     }
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
       const lines = (buffer + chunk).split('\n');
       buffer = lines.pop() ?? '';
       for (const line of lines) receive(line);
+      if (done) break;
     }
     receive(buffer);
+    signal.throwIfAborted();
     if (!done) throw Object.assign(Error('Interrupted local reply.'), {code:'ollama_interrupted'});
     if (searching) {
       const call = assistant.tool_calls[0]?.function;

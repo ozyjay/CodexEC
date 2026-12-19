@@ -352,3 +352,108 @@ test('Guide asks for a final answer after eight rounds and blocks further tools'
   assert.doesNotMatch((await send()).error,/research limit|private/);
   assert.deepEqual(failures,[{code:'ollama_round_limit'},{code:'ollama_stream_error'}]);
 });
+
+test('cancelling search or streaming drops late evidence and lets the next send start fresh', async t => {
+  const draft = 'Search the web for synthetic Ollama release notes.';
+  const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
+  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {});
+  const query = {function:{name:'lookup_web',arguments:{query:'synthetic Ollama release notes'}}};
+  const result = {results:[{url:'https://example.org/cancelled-lookup',content:'CANCELLED_SNIPPET'}]};
+  let lookups = 0;
+  /** @type {(response:Response) => void} */
+  let finishLookup = () => assert.fail('Lookup did not start');
+  /** @type {AbortSignal | undefined} */
+  let lookupSignal;
+  /** @type {ReadableStreamDefaultController<Uint8Array> | undefined} */
+  let stream;
+  let stage = 'lookup';
+  const record = text => new TextEncoder().encode(text + '\n');
+  t.mock.method(global,'fetch',async (url, options) => {
+    if (url === 'http://127.0.0.1:8888/search') {
+      lookups++;
+      lookupSignal = options.signal;
+      if (stage === 'lookup') return new Promise(resolve => { finishLookup = resolve; });
+      assert.equal(stage,'stream');
+      return Response.json(result);
+    }
+    if (url.endsWith('/show')) return Response.json(info);
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    const request = JSON.parse(options.body);
+    if (request.tools[0]?.function.name === 'lookup_web') {
+      return Response.json({message:{tool_calls:[query]},done:true});
+    }
+    if (stage === 'stream') {
+      return new Response(new ReadableStream({
+        start(controller) {
+          stream = controller;
+          controller.enqueue(record('{"message":{"content":"Partial answer"}}'));
+        },
+      }));
+    }
+    assert.equal(stage,'retry');
+    assert.doesNotMatch(JSON.stringify(request.messages),/CANCELLED_SNIPPET|Partial answer|late content|cancelled-lookup/);
+    return new Response('{"message":{"content":"Fresh answer"},"done":true}\n{"message":{"content":"late content"}}\n');
+  });
+  assert.ok(chat.setAccess({web:true}));
+  assert.ok(chat.send(draft,'low'));
+  await new Promise(setImmediate);
+  assert.equal(lookups,1);
+  chat.stop();
+  assert.ok(lookupSignal?.aborted);
+  finishLookup(Response.json(result));
+  await new Promise(setImmediate);
+  assert.equal(chat.entries[0].status,'interrupted');
+  assert.equal(chat.entries[0].reply,'');
+  assert.equal(chat.entries[0].references,undefined);
+
+  stage = 'stream';
+  assert.ok(chat.send(draft,'low'));
+  await new Promise(setImmediate);
+  assert.equal(lookups,2);
+  assert.equal(chat.entries[1].reply,'Partial answer');
+  assert.equal(chat.entries[1].references.length,1);
+  chat.stop();
+  assert.ok(stream);
+  stream.enqueue(record('{"message":{"content":"late content"},"done":true}'));
+  stream.close();
+  await new Promise(setImmediate);
+  assert.equal(chat.entries[1].status,'interrupted');
+  assert.equal(chat.entries[1].reply,'Partial answer');
+  assert.equal(chat.entries[1].references,undefined);
+
+  stage = 'retry';
+  assert.ok(chat.setAccess({web:false}));
+  assert.ok(chat.send(draft,'low'));
+  await new Promise(setImmediate);
+  assert.equal(lookups,2);
+  assert.equal(chat.entries[2].status,'completed');
+  assert.equal(chat.entries[2].reply,'Fresh answer');
+  assert.equal(chat.entries[2].references,undefined);
+});
+
+test('an interrupted Ollama stream remains continuable without running a lookup', async t => {
+  const tag = qwenProfiles.research;
+  const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
+  let attempts = 0;
+  t.mock.method(global,'fetch',async (url, options) => {
+    if (url.endsWith('/show')) return Response.json(info);
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    const request = JSON.parse(options.body);
+    assert.equal(request.model,tag);
+    assert.ok(request.tools.every(tool => tool.function.name !== 'lookup_web'));
+    if (!attempts++) return new Response('{"message":{"content":"First"}}\n');
+    assert.match(request.messages.at(-1).content,/Continue your interrupted answer/);
+    return Response.json({message:{content:' and last'},done:true});
+  });
+  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {});
+  assert.ok(chat.send('Search the web for a public release.','low'));
+  await new Promise(setImmediate);
+  assert.equal(chat.entries[0].status,'failed');
+  assert.match(chat.entries[0].error,/Continue the partial reply/);
+  assert.ok(chat.setAccess({web:true}));
+  assert.ok(chat.continueReply({continuationId:chat.continuationId,modelId:selected.id,effort:'low'}));
+  await new Promise(setImmediate);
+  assert.equal(chat.entries[0].status,'completed');
+  assert.equal(chat.entries[0].reply,'First and last');
+  assert.equal(attempts,2);
+});
