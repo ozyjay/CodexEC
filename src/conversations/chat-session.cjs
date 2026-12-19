@@ -52,7 +52,7 @@ function failureDetails(error) {
   return details;
 }
 
-const {guideProfile, qwenProfiles} = require('../providers/local-routing.cjs');
+const {guideRoute, qwenProfiles} = require('../providers/local-routing.cjs');
 
 class ChatSession {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -151,7 +151,7 @@ class ChatSession {
     if (!selected || this.active) return false;
     if (selected.efforts.length ? !selected.efforts.includes(effort) : effort !== '') return false;
     const tag = this.connection.local?.automatic
-      ? (continuing && entry.ollama) || guideProfile(entry.draft, entry.reviewTask || options.reviewPrompt)
+      ? (continuing && entry.ollama) || guideRoute(entry.draft, entry.reviewTask || options.reviewPrompt).tag
       : this.connection.local?.tag;
     const model = tag && tag !== selected.tag ? {...selected, id:'ollama/' + tag, tag, name:tag} : selected;
 

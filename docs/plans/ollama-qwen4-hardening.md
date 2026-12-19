@@ -6,7 +6,7 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 
 ## Milestones
 
-- [ ] M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+- [x] M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
 - [ ] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
 - [ ] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
 - [ ] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
@@ -34,8 +34,16 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
 
 ## Activity
 
 Initial review at 0abd323 reproduced both the migration and debugging examples selecting Research. This establishes a routing defect. No outbound search was observed in the router-only check.
+
+### Work · M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+
+Added a conservative Guide routing decision and table-driven cases for explicit public requests, private context, opt-outs, mixed intents and quotes.
+
+### Guide · M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+
+The routing and Ollama chat suites passed 25 tests. The route exposes search permission separately from the profile.
