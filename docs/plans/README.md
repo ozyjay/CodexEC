@@ -2,7 +2,7 @@
 
 ## Active
 
-- [VS Code Codex extension versus Cona](vscode-codex-vs-cona.md)
+- [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
 
 ## Queued
 
