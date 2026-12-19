@@ -6,7 +6,7 @@ Compare acceptance, usage and intervention across three local workflows. Run a p
 
 ## Milestones
 
-- [ ] M1 - Prepare three fresh TestLean branches from one shared baseline and freeze the task, acceptance checks and verification evidence requirements.
+- [x] M1 - Prepare three fresh TestLean branches from one shared baseline and freeze the task, acceptance checks and verification evidence requirements.
 - [ ] M2 - Verify the interactive CLI and both VS Code sidebars can launch locally with matched model, effort, permissions and usage capture.
 - [ ] M3 - Run the fixed goal from the official Codex extension in VS Code and export usage for its dedicated thread.
 - [ ] M4 - Run Cona's ordered plan in VS Code and export Work, Guide and any recovery usage.
@@ -23,8 +23,16 @@ Set the same fixed goal with `/goal` in the official Codex sidebar and in the in
 
 ## Next action
 
-M1 - Prepare three fresh TestLean branches from one shared baseline and freeze the task, acceptance checks and verification evidence requirements.
+M2 - Verify the interactive CLI and both VS Code sidebars can launch locally with matched model, effort, permissions and usage capture.
 
 ## Activity
 
 The [earlier pilot](completed/standalone-codex-vs-cona-pilot.md) compared Cona with a Codex CLI App Server goal. This benchmark includes a fresh interactive CLI run and a separate Goal run in the official VS Code extension. [Codex Goal mode](https://learn.chatgpt.com/docs/long-running-work)
+
+### Verification · M1
+
+- Verified · M1 - Prepare three fresh TestLean branches from one shared baseline and freeze the task, acceptance checks and verification evidence requirements.
+- Evidence · Three clean TestLean worktrees at 015b49bee2ea5cd942a646aafcb63fa5cbe2c2bd passed lake build with Lean 4.37.0-rc2. All use the same checklist and verification evidence instructions.
+- Documentation · Worktrees are reservation-vscode-codex, reservation-vscode-cona and reservation-cli under TestLean. The canonical objective is saved locally under out/reservation-three-arm/objective.txt. SHA-256 aa888a3b2098f724b0a281b4266655cc6831c93b6604584c5eac5eb3012df5b7.
+
+Work on the Cona CLI took priority before launching any measured benchmark run.

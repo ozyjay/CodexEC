@@ -158,7 +158,9 @@ Pass the active target model's supported levels to assessment and validate the r
 
 ## Workflow coordination
 
-The extension routes task messages through `WorkflowApplication` in `src/workflow/application.cjs`. Its factory supplies WorkflowCoordinator with WorkflowStore, GuideReview, task history, project plans and the structured verification function. The application combines a validated proposal with workflow settings and rechecks approval after asynchronous Git setup. One preparation step supplies the workflow ID and plan for dispatch and acceptance. Only a successful Work send returns an `accepted` outcome. The application then updates workflow progress. Cancelling a preview invalidates the pending proposal. Stopping an accepted task goes through CodexSession.
+Both the VS Code extension and [Cona CLI](cli.md) dispatch through `WorkflowApplication` in `src/workflow/application.cjs`. Its factory supplies WorkflowCoordinator with WorkflowStore, GuideReview, task history, project plans and the structured verification function. The application combines a validated proposal with workflow settings and rechecks approval after asynchronous Git setup. One preparation step supplies the workflow ID and plan for dispatch and acceptance. Only a successful Work send returns an `accepted` outcome. The application then updates workflow progress. Cancelling a preview invalidates the pending proposal. Stopping an accepted task goes through CodexSession.
+
+The CLI composes these services in `src/cli/`. It supplies local workspace, terminal approval, provider sign-in and storage adapters. Each workspace and plan pair gets a separate, locked state file. The CLI exports the shared plan benchmark format and leaves milestone commits to the workspace's Git workflow.
 
 TaskCoordinator reports `finished`, `unresolved` and `recovered` outcomes with detached task facts. Raw completion checkpoints and link snapshots stay in the journal. The application passes the result and recovery status to WorkflowCoordinator. WorkflowCoordinator can look up a task and await a journal save through a narrow history interface. Neither coordinator holds the other.
 
@@ -199,7 +201,7 @@ The conversation handler schedules workflow reconciliation and execution only wh
 
 ## Workflow safeguards and coverage
 
-Conatus remains a modular monolith. The application coordinates Work and Guide in one extension host. The following checks cover the original design concerns and the limits of each safeguard.
+Conatus remains a modular monolith. The application coordinates Work and Guide in one process, launched by VS Code or the CLI. The following checks cover the original design concerns and the limits of each safeguard.
 
 | Concern | Safeguard and regression coverage | Remaining exposure |
 | --- | --- | --- |

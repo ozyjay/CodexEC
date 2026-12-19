@@ -294,4 +294,4 @@ class ChatGptAuth {
   }
 }
 
-module.exports = { ChatGptAuth, resource };
+module.exports = { ChatGptAuth, resource, sessionKey, hostKey };

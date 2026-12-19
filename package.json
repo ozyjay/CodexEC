@@ -111,6 +111,7 @@
     "bundle": "node scripts/bundle-extension.cjs && esbuild media/view.mjs --bundle --format=esm --splitting --minify --chunk-names=[name] --outdir=media/generated",
     "vscode:prepublish": "npm run bundle && node native/build.cjs",
     "test": "node --test",
+    "cona": "node src/cli/cona.cjs",
     "benchmark:goal": "node scripts/goal-benchmark.cjs",
     "benchmark": "node scripts/benchmark.mjs",
     "package": "npm run check && node scripts/package.cjs",

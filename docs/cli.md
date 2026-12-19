@@ -1,0 +1,40 @@
+# Cona CLI
+
+The CLI runs saved Conatus milestone plans from a terminal. It uses the same Work session, Guide review, Markdown plan store and benchmark export as the VS Code sidebar.
+
+From the Conatus source checkout, use Node.js 24 and run `npm ci`. Install Codex CLI for Work. The CLI lists plans in the selected local workspace.
+
+```sh
+npm run cona -- plans --workspace /path/to/project
+```
+
+## Run a plan
+
+For a ChatGPT-backed Guide, use `--chatgpt`. The CLI opens Sign in with ChatGPT on macOS and Linux. Complete sign-in in the browser. Guide uses your ChatGPT plan and receives the task summaries needed for review. Work uses the installed Codex CLI and its existing account, provider and permission settings.
+
+```sh
+npm run cona -- run example.md --workspace /path/to/project --chatgpt
+```
+
+For local inference, select an installed Ollama tag with tool support. Guide uses Ollama on loopback and Work uses the same tag through the Codex App Server.
+
+```sh
+npm run cona -- run example.md --workspace /path/to/project --ollama qwen4-code:64k
+```
+
+- `--guide-model`, `--work-model`, `--guide-effort` and `--work-effort` select supported models and efforts. The Ollama tag selects the local model.
+- `--workspace-reads` allows Guide to read relevant files in the selected workspace. With ChatGPT, those excerpts can be sent to OpenAI. Guide web search and repository skill reads stay off.
+- `--run-until-complete` approves dispatch and further verified milestones for this invocation. Ordinary terminal runs ask before each milestone. The flag also allows runs without an interactive terminal. Codex command and file requests still follow the configured approval policy. The terminal can approve eligible requests once. Requests requiring unsupported interactions are cancelled.
+- `--codex-path` selects an absolute Codex executable. Run `npm run cona -- --help` for all options.
+
+The CLI exits successfully when Guide verifies the full plan. Exit code 2 means the plan is paused or dispatch was declined. Read the plan's Activity and rerun the command to resume. If a previous Work outcome is unresolved, inspect the Codex thread before continuing. Ctrl-C withdraws live continuation approval and requests a Work stop.
+
+## State and benchmark export
+
+Cona stores CLI conversation history, plan progress and usage in a private state directory under `$XDG_STATE_HOME/conatus` or `~/.local/state/conatus`. Use `--state-dir` to select a different private directory. A lock keeps two CLI processes from running the same plan at once. The CLI keeps ChatGPT credentials in process memory and saves the registration identifiers for reuse at the next sign-in.
+
+Run `benchmark` against a completed plan to export its measured usage. Pass the same workspace and state directory used for the run. The output is JSON and can be used with the [benchmark procedure](benchmarks.md). Ollama Guide rows currently provide timing without token counts. Treat those counts as unavailable when comparing totals.
+
+```sh
+npm run --silent cona -- benchmark example.md --workspace /path/to/project > cona-usage.json
+```

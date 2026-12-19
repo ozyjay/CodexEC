@@ -25,6 +25,7 @@ Guide and Work can run at the same time. Each busy tab shows **Active**. Choose 
 - [Install Conatus](docs/installation.md) and choose a build.
 - [Set up providers](docs/providers.md) for Guide, Work and Effort Check.
 - [Run benchmarks](docs/benchmarks.md) for Effort Check or a completed plan.
+- [Run a saved plan in the terminal](docs/cli.md) with Cona CLI.
 
 1. Type “Find out why queue jobs sometimes run twice after a worker restarts.” Open the suggestion beside your draft to see Cona’s reasoning. For example, if you see **Suggest High**, choose **Use High** to apply it or press Escape to keep your current setting.
 2. To see the effort selector at all times, open **Settings**, expand **Effort Check** and choose **Manual** under **Effort selection**.

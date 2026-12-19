@@ -41,6 +41,7 @@ function groupedGraph(modules, group) {
 const rules = 'media/assessment/assessment.mjs';
 const allowed = new Map([
   ['src/assessment', ['src/providers']],
+  ['src/cli', ['src/codex','src/conversations','src/handover','src/providers','src/runtime','src/usage','src/workflow','package.json']],
   ['src/codex', ['src/handover','src/providers','src/usage','src/workspace']],
   ['src/conversations', ['src/handover','src/providers','src/workspace']],
   ['src/handover', ['src/providers']],
@@ -146,7 +147,7 @@ test('construction checks reject dependency assignments in activation and factor
 });
 
 test('host and sidebar imports respect feature boundaries and remain acyclic', () => {
-  const sources = new Map();
+  const sources = new Map([['package.json', '']]);
   for (const base of ['src', 'media']) {
     for (const entry of readdirSync(join(root, base), { recursive: true, withFileTypes: true })) {
       if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
