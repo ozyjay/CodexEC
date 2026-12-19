@@ -2,7 +2,7 @@
 
 ## Active
 
-No active plans.
+- [VS Code Codex extension versus Cona](vscode-codex-vs-cona.md)
 
 ## Queued
 
