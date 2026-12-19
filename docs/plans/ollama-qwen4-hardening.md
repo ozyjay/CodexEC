@@ -95,3 +95,23 @@ Recorded local profile, public search decision, lookup count and outcome in Cona
 ### Guide · M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
 
 Tests checked allowed and denied lookup counts and verified that prompt, query, snippet, URL, workspace and server-error markers stayed out of diagnostics. The full check passed 390 tests and type checking.
+
+### Work · M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
+
+`npm test` passed all 390 tests on Node.js 24.15.0. The live service check used the Conatus Guide session and provider directly with Ollama 0.40.24 and SearXNG 2026.12.18+f1f69fe65. All four Qwen4 tags advertised completion, tools and Low, High and Extra High thinking efforts. Guide sent these requests at Low.
+
+| Case | Profile | Lookup dispatches | Result |
+| --- | --- | ---: | --- |
+| Private migration status, Web search on | Guide | 0 | Completed |
+| Debugging with explicit search opt-out | Code | 0 | Completed |
+| Patch review with a lookup request | Review | 0 | Completed with the separate research notice |
+| Explicit public lookup, Web search on | Research | 1 | Completed with six validated links |
+| Same public request, Web search off | Research | 0 | Completed with the search-off notice |
+| Cancel at lookup dispatch | Research | 1 | Interrupted with no reply or references |
+| Fresh retry, Web search off | Research | 0 | Completed with no references from the cancelled turn |
+
+Work resolved to the Code tag, whose local capability check passed. The automated Work test blocked dispatch when that tag lost tool support. Outage and malformed-response recovery ran with test doubles.
+
+### Guide · M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
+
+An isolated VS Code 1.151.0 profile started, but the accessibility tool targeted the existing user window. UI work stopped there. The F5 session and a Work turn through the Codex CLI remain unverified. The installed CLI reported 0.178.0. M8 remains open.
