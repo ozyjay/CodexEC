@@ -47,6 +47,7 @@ function activate(context) {
     version: context.extension.packageJSON.version,
     onChange() { workflowChanged(); publish(); },
     onSave: record => handover.save('codex', record),
+    log: (event, details) => log.info(event, details),
     approve: (...args) => promptRequest(vscode, ...args),
   });
   session.ollama = workProfile(local);

@@ -12,6 +12,7 @@ async function lookupPublicWeb(query, research, signal) {
   }
   try {
     const lookupSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+    research.publicSearchDispatched = true;
     const response = await fetch(endpoint, {
       method:'POST',
       body:new URLSearchParams({q:query.trim(), format:'json'}),

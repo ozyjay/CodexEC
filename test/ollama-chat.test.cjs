@@ -116,7 +116,9 @@ test('Work stops before thread creation if the selected Code tag loses tools', a
     assert.deepEqual(JSON.parse(options.body),{model:qwenProfiles.code});
     return Response.json({...info,capabilities:['completion']});
   });
-  const session = new CodexSession({onChange(){},canUseWorkspace:()=>true});
+  const logs = [];
+  const session = new CodexSession({onChange(){},canUseWorkspace:()=>true,
+    log:(event,details) => logs.push({event,...details})});
   session.ollama = qwenProfiles.code;
   session.model = {id:qwenProfiles.code,efforts:[]};
   session.server = {request:assert.fail};
@@ -125,6 +127,7 @@ test('Work stops before thread creation if the selected Code tag loses tools', a
   assert.equal(session.entries[0].status,'failed');
   assert.match(session.entries[0].error,/qwen4-code:64k.*tool support/);
   assert.equal(session.threadId,undefined);
+  assert.deepEqual(logs,[{event:'Ollama Work finished',profile:qwenProfiles.code,status:'failed',dispatched:false}]);
 });
 
 test('local Codex rejects an unexpected endpoint, provider or model', async () => {
@@ -231,6 +234,47 @@ test('SearXNG gets only a public query, never history or workspace evidence', as
   assert.deepEqual(chunks,['Answer']);
   assert.deepEqual(refs,[metadata]);
   assert.equal(lookups,1);
+});
+
+test('Conatus lookup diagnostics contain outcomes and exclude model and workspace content', async t => {
+  const logs = [];
+  const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
+  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {}, undefined,
+    (reason,attempt,details) => logs.push({reason,attempt,...details}),
+    (event,details) => logs.push({event,...details}));
+  chat.workspace = () => '/ROOT_MARKER';
+  t.mock.method(Research.prototype,'text',async file => {
+    assert.equal(file,'PATH_MARKER');
+    return ['WORKSPACE_MARKER'];
+  });
+  const tool = (name, args) =>
+    Response.json({message:{tool_calls:[{function:{name,arguments:args}}]},done:true});
+  let rounds = 0;
+  t.mock.method(global,'fetch',async (url, options) => {
+    if (url === 'http://127.0.0.1:8888/search') {
+      assert.equal(options.body.get('q'),'QUERY_MARKER');
+      return Response.json({results:[{url:'https://example.org/URL_MARKER',title:'TITLE_MARKER',content:'SNIPPET_MARKER'}]});
+    }
+    if (url.endsWith('/show')) return Response.json(info);
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    const request = JSON.parse(options.body);
+    if (rounds++ === 0) return tool('lookup_web',{query:'QUERY_MARKER'});
+    if (rounds === 2) {
+      for (const marker of ['PROMPT_MARKER','SNIPPET_MARKER','TITLE_MARKER']) assert.match(JSON.stringify(request.messages),new RegExp(marker));
+      return tool('read',{path:'PATH_MARKER',line:1});
+    }
+    assert.match(request.messages.at(-1).content,/WORKSPACE_MARKER/);
+    return Response.json({error:'SERVER_ERROR_MARKER'});
+  });
+  assert.ok(chat.setAccess({web:true,files:true,root:'/ROOT_MARKER'}));
+  assert.ok(chat.send('Search the web for PROMPT_MARKER.','low'));
+  await new Promise(setImmediate);
+  assert.equal(chat.entries.at(-1).status,'failed');
+  assert.deepEqual(logs.at(-1),{
+    event:'Chat reply finished',attempt:1,status:'failed',toolCalls:2,elapsedMs:logs.at(-1).elapsedMs,
+    profile:qwenProfiles.research,searchDecision:'allowed',lookups:1,searchOutcome:'completed',
+  });
+  assert.doesNotMatch(JSON.stringify(logs),/_MARKER/);
 });
 
 test('Guide distinguishes empty and unavailable SearXNG responses', async t => {

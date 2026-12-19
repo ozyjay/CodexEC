@@ -33,6 +33,7 @@ class Research {
   localSearchDraft;
   /** @type {'rejected' | 'empty' | 'completed' | 'unavailable' | undefined} */
   publicSearchOutcome;
+  publicSearchDispatched = false;
 
   /** @param {(name:string, outcome:string) => void} [logTool] */
   constructor(access, root, authorised, report, logTool = () => {}, plannedReview = false) {
@@ -54,8 +55,10 @@ class Research {
   }
 
   checkPublicSearch(signal) {
-    this.check(signal);
-    if (!this.access.web || !this.localSearchDraft) throw Error('Public lookup is not authorised.');
+    signal.throwIfAborted();
+    if (!this.access.web || !this.localSearchDraft || !this.authorised()) {
+      throw Object.assign(Error('Public lookup permission changed.'), {code:'ollama_search_permission'});
+    }
     return this.localSearchDraft;
   }
 

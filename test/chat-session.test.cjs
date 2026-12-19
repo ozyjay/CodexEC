@@ -10,7 +10,9 @@ const mixedReview = 'Review this patch and look up the latest release.';
 test('local Guide checks search permission again before SearXNG dispatch', async t => {
   const toolCall = {function:{name:'lookup_web',arguments:{query:'Ollama release'}}};
   const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
-  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {});
+  const logs = [];
+  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {}, undefined, undefined,
+    (event, details) => logs.push({event, ...details}));
   let requests = [], lookups = 0, revoke = false;
   t.mock.method(global,'fetch',async (url, options) => {
     if (url === 'http://127.0.0.1:8888/search') {
@@ -51,6 +53,17 @@ test('local Guide checks search permission again before SearXNG dispatch', async
   assert.equal(requests.length,1);
   revoke = false;
   assert.equal((await send(publicRequest,qwenProfiles.research,true,{dispatches:1})).status,'completed');
+  assert.deepEqual(logs.filter(log => log.event === 'Chat reply finished')
+    .map(({profile,searchDecision,lookups,searchOutcome}) => [profile,searchDecision,lookups,searchOutcome]), [
+    [qwenProfiles.guide,'no-public-request',0,'not-run'],
+    [qwenProfiles.code,'no-public-request',0,'not-run'],
+    [qwenProfiles.review,'review',0,'not-run'],
+    [qwenProfiles.research,'web-off',0,'not-run'],
+    [qwenProfiles.research,'attachment',0,'not-run'],
+    [qwenProfiles.review,'review',0,'not-run'],
+    [qwenProfiles.research,'allowed',0,'not-run'],
+    [qwenProfiles.research,'allowed',1,'empty'],
+  ]);
 });
 
 function streamingChat() {

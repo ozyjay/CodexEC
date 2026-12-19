@@ -12,7 +12,7 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 - [x] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
 - [x] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 - [x] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
-- [ ] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
+- [x] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
 - [ ] M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
 
 ## Decisions and dependencies
@@ -34,7 +34,7 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
+M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
 
 ## Activity
 
@@ -87,3 +87,11 @@ Kept partial replies continuable, dropped late stream data and removed reference
 ### Guide · M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
 
 The Chat and Ollama suites passed 37 tests and type checking passed. Cancellation during lookup and streaming left no late evidence, and a fresh send with search off succeeded without another lookup.
+
+### Work · M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
+
+Recorded local profile, public search decision, lookup count and outcome in Conatus logs. Updated the README, privacy notice and architecture notes.
+
+### Guide · M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
+
+Tests checked allowed and denied lookup counts and verified that prompt, query, snippet, URL, workspace and server-error markers stayed out of diagnostics. The full check passed 390 tests and type checking.

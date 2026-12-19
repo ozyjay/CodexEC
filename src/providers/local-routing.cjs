@@ -29,4 +29,8 @@ function workProfile(local) {
   return local?.automatic ? qwenProfiles.code : local?.tag;
 }
 
-module.exports = {qwenProfiles, guideRoute, workProfile};
+function diagnosticProfile(tag) {
+  return Object.values(qwenProfiles).find(profile => profile === tag) ?? 'fixed-model';
+}
+
+module.exports = {qwenProfiles, guideRoute, workProfile, diagnosticProfile};

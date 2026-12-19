@@ -36,7 +36,7 @@ const diagnosticCodes = new Set([
   'ollama_unavailable', 'ollama_stream_error', 'ollama_length', 'ollama_interrupted',
   'ollama_round_limit', 'ollama_batch_limit', 'ollama_tools_disabled', 'ollama_unknown_tool',
   'ollama_missing_model', 'ollama_non_local', 'ollama_model_unavailable', 'ollama_no_tools', 'ollama_unsupported_effort',
-  'searxng_unavailable',
+  'searxng_unavailable', 'ollama_search_permission',
 ]);
 
 function failureDetails(error) {
@@ -56,7 +56,16 @@ function failureDetails(error) {
   return details;
 }
 
-const {guideRoute} = require('../providers/local-routing.cjs');
+const {guideRoute, diagnosticProfile, qwenProfiles} = require('../providers/local-routing.cjs');
+
+function localSearchDecision(route, continuing, attachment, web) {
+  if (!route) return 'fixed-model';
+  if (continuing) return 'continuation';
+  if (route.tag === qwenProfiles.review) return 'review';
+  if (!route.publicSearch) return 'no-public-request';
+  if (attachment) return 'attachment';
+  return web ? 'allowed' : 'web-off';
+}
 
 class ChatSession {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -215,14 +224,17 @@ class ChatSession {
     const started = Date.now();
     const usage = [];
     let toolCalls = 0, localReview = false;
+    /** @type {Research | undefined} */
+    let research;
+    const searchDecision = local && localSearchDecision(route, continuationRevision !== undefined, entry.attachment, this.access.web);
     try {
       const access = this.access;
       const root = this.workspace?.();
-      const publicSearch = route?.publicSearch === true && access.web && !entry.attachment &&
-        continuationRevision === undefined;
+      const publicSearch = searchDecision === 'allowed';
       const toolAccess = local ? {...access, web:publicSearch} : access;
-      const research = continuationRevision !== undefined ? undefined :
+      research = continuationRevision !== undefined ? undefined :
         new Research(toolAccess, root, () => this.access === access && this.connection.local === local &&
+          (!publicSearch || this.access.web === true) &&
           (!access.files || (!!root && root === this.chosenRoot && this.workspace?.() === root)), ref => {
           if (signal.aborted || this.active !== controller) return;
           entry.references ??= [];
@@ -235,14 +247,15 @@ class ChatSession {
           this.log('Chat research tool', {attempt, tool, outcome});
         }, !!(options.reviewPrompt && options.step));
       if (research && publicSearch) research.localSearchDraft = entry.draft;
-      if (route?.publicSearch && continuationRevision === undefined && !publicSearch) {
-        entry.searchNotice = entry.attachment
-          ? 'Web search was skipped for this attachment. Send a separate public request to look it up.'
-          : 'Web search is off. Enable it and send a public request to look it up.';
+      if (searchDecision === 'attachment') {
+        entry.searchNotice = 'Web search was skipped for this attachment. Send a separate public request to look it up.';
+      } else if (searchDecision === 'web-off') {
+        entry.searchNotice = 'Web search is off. Enable it and send a public request to look it up.';
       }
       const web = toolAccess.web;
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
+        ...(local && {profile:diagnosticProfile(entry.ollama), searchDecision}),
         tools:research ? ['local_time', ...(web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});
       let verified;
       if (options.localReview && research) {
@@ -283,6 +296,8 @@ class ChatSession {
             entry.error = 'Guide reached its research limit before finishing the reply. Try narrowing the request or naming the files to inspect.';
           } else if (details.code === 'searxng_unavailable') {
             entry.error = searchUnavailable;
+          } else if (details.code === 'ollama_search_permission') {
+            entry.error = 'Web search permission changed. Review Guide access before retrying with ' + entry.ollama + '.';
           } else if (details.code === 'ollama_interrupted' || details.code === 'ollama_length') {
             entry.error = 'Ollama stopped before completing the reply with ' + entry.ollama +
               (entry.reply.trim() ? '. Continue the partial reply or resend a shorter request.' : '. Resend a shorter request.');
@@ -307,7 +322,12 @@ class ChatSession {
         provider:localReview ? options.localProvider : undefined, localReview,
         turn:entry.id, origin:continuationRevision !== undefined ? entry.id : options.origin,
         status:entry.status, chars:entry.attachment?.text.length, usage:entry.status === 'completed' ? usage : [...usage, undefined]});
-      this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started});
+      this.log('Chat reply finished', {attempt, status:entry.status, toolCalls, elapsedMs:Date.now()-started,
+        ...(local && {
+          profile:diagnosticProfile(entry.ollama), searchDecision, lookups:research?.publicSearchDispatched ? 1 : 0,
+          searchOutcome:research?.publicSearchOutcome ??
+            (searchDecision === 'allowed' && signal.aborted ? 'cancelled' : 'not-run'),
+        })});
       this.active = undefined;
       this.onSave({ entries: this.entries }, continuationRevision);
       options.onReviewed?.();

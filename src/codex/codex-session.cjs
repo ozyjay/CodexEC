@@ -10,6 +10,7 @@ const { RequestCoordinator, supported } = require('./requests.cjs');
 const path = require('node:path');
 const { realpath } = require('node:fs/promises');
 const { modelEfforts } = require('../providers/model-efforts.cjs');
+const {diagnosticProfile} = require('../providers/local-routing.cjs');
 
 const supportedEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
 const supportsEffort = (model, effort) => model.efforts.length ? model.efforts.includes(effort) : effort === '';
@@ -82,9 +83,10 @@ class CodexSession {
   /**
    * @param {{locate?:Function, canUseWorkspace?:(cwd:string)=>boolean, version?:string,
    *   onChange:()=>void, approve?:Function, modelPreference?:string,
-   *   onSave?:(record:{entries:object[], threadId?:string, cwd?:string})=>void}} options
+   *   onSave?:(record:{entries:object[], threadId?:string, cwd?:string})=>void,
+   *   log?:(event:string, details:object)=>void}} options
    */
-  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {} }) {
+  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {}, log = () => {} }) {
     this.modelPreference = modelPreference;
     this.models = new Map();
     this.rejectedModels = new Set();
@@ -95,6 +97,7 @@ class CodexSession {
     this.approve = approve;
     this.requests = new RequestCoordinator();
     this.onSave = onSave;
+    this.log = log;
     this.entries = [];
     this.tools = [];
     this.historyRevision = 0;
@@ -540,6 +543,9 @@ class CodexSession {
     if (this.active !== active) return;
     this.requests.clear();
     this.settleEntry(active.entry, status, error);
+    if (active.entry.ollama) this.log('Ollama Work finished', {
+      profile:diagnosticProfile(active.entry.ollama), status, dispatched:!!active.dispatched,
+    });
     if (status === 'failed' && modelRejected(error) && this.catalogue &&
         usesOpenaiProvider(this.catalogue.config) && this.catalogue.accountType !== 'apiKey') {
       this.rejectedModels.add(active.model.id);

@@ -112,7 +112,7 @@ Install the four named Ollama models below, then choose **Automatic · Qwen4 pro
 | Work, plus explicit coding or debugging questions in Guide | `qwen4-code:64k` |
 | Guide task reviews and explicit code review requests | `qwen4-review:64k` |
 
-Guide routes from the current request or the task's review state. For public research, make the intent explicit, for example “Search the web for the latest Ollama release”. If a request is ambiguous, Guide uses the conversation profile. Review requests can use approved workspace reads. Effort Check is selected independently. On supported Macs, choose **Use Apple Foundation Models**. OpenCode runs separately with its own profile.
+Guide routes from the current request or the task's review state. Task and explicit code reviews take precedence and can use approved workspace reads. Send any public lookup as a separate request starting with “Search the web”, such as “Search the web for the latest Ollama release”. Coding and debugging questions without an explicit public lookup use Code. Ambiguous requests use the conversation profile. Effort Check is selected independently. On supported Macs, choose **Use Apple Foundation Models**. OpenCode runs separately with its own profile.
 
 To enable search, start SearXNG on this computer from the repository root:
 
@@ -120,7 +120,9 @@ To enable search, start SearXNG on this computer from the repository root:
 SEARXNG_SECRET="$(openssl rand -hex 32)" docker compose -f integrations/searxng/compose.yaml up -d
 ```
 
-With automatic profiles selected, tick **Web search** in Guide. It starts off. Conatus sends a model-generated query to SearXNG at `127.0.0.1:8888`. The lookup sees the current public request, without conversation history, attachments, workspace tool output or the local clock. SearXNG sends terms to upstream search engines. Use public terms. Guide uses returned snippets and links as evidence, and shows the links under **Research**. If search is unavailable, turn off **Web search** to continue with local evidence.
+With automatic profiles selected, tick **Web search** in Guide. It starts off. An explicit public request can make one lookup while permission is active. Reviews, attachment turns, continuations and requests that opt out of search skip the lookup. Ollama generates the query from the current draft alone. Conatus sends only that query to SearXNG at `127.0.0.1:8888`, which forwards search terms to upstream engines. Keep secrets and private details out of the public request itself. They can still reach an upstream engine if the model includes them in its query.
+
+Guide shows validated, deduplicated links under **Research**. If the lookup returns no usable links, try different public terms. If search is unavailable, restore SearXNG or turn off **Web search** and resend for a reply using local evidence. If the selected tag, tool capability or thinking effort is unavailable, Conatus shows the affected profile so you can adjust the selection or restore the model before retrying.
 
 #### Optional Ollama draft checks
 
