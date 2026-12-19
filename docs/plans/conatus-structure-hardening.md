@@ -10,7 +10,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 - [x] M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
 - [x] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
 - [x] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
-- [ ] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
+- [x] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
 - [ ] M6 - `docs/plans/` given a status index distinguishing active from completed plans
 - [ ] M7 - Build artifacts confirmed ignored or relocated out of the repository root
 
@@ -18,7 +18,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 ## Next action
 
-M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
+M6 - `docs/plans/` given a status index distinguishing active from completed plans
 
 ## Activity
 
@@ -65,3 +65,9 @@ HEAD at recording · ffa2c3ce791077e05df18c3b0c2387e88397f1c3
 Milestone · M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
 
 VS Code 1.151.0 loaded the rebuilt repository extension in an isolated Extension Development Host. The smoke test activated Conatus, checked all seven contributed commands and focused, hid and reopened the sidebar. The host exited successfully.
+
+### Verification · M5
+
+- Verified · M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
+- Evidence · All original Unreleased bullets appear once under Added, Changed or Fixed. Git history identifies the runtime and logo prose with 1.2.0 and the rename with 1.1.0.
+- Documentation · Updated CHANGELOG.md.
