@@ -110,8 +110,8 @@ Tests checked allowed and denied lookup counts and verified that prompt, query, 
 | Cancel at lookup dispatch | Research | 1 | Interrupted with no reply or references |
 | Fresh retry, Web search off | Research | 0 | Completed with no references from the cancelled turn |
 
-Work resolved to the Code tag, whose local capability check passed. The automated Work test blocked dispatch when that tag lost tool support. Outage and malformed-response recovery ran with test doubles.
+Work resolved to the Code tag, whose local capability check passed. The live Work check used Conatus's Codex session with Codex CLI 0.178.0 and an empty temporary workspace. The App Server confirmed the local Ollama provider and `qwen4-code:64k`. The first check hit the smoke test's 60-second deadline during prompt processing. The retry with a longer harness deadline returned the expected `WORK_OK` response, with no tool activity. The automated Work test blocked dispatch when that tag lost tool support. Outage and malformed-response recovery ran with test doubles.
 
 ### Guide · M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
 
-An isolated VS Code 1.151.0 profile started, but the accessibility tool targeted the existing user window. UI work stopped there. The F5 session and a Work turn through the Codex CLI remain unverified. The installed CLI reported 0.178.0. M8 remains open.
+An isolated VS Code 1.151.0 profile started, but the accessibility tool targeted the existing user window. UI work stopped there. The live Work turn through Codex CLI 0.178.0 is verified separately. M8 remains open for the Extension Development Host checks.
