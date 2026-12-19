@@ -8,7 +8,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 - [x] M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
 - [x] M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
-- [ ] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
+- [x] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
 - [ ] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
 - [ ] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
 - [ ] M6 - `docs/plans/` given a status index distinguishing active from completed plans
@@ -18,7 +18,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 ## Next action
 
-M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
+M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
 
 ## Activity
 
@@ -47,3 +47,9 @@ HEAD at recording · ffa2c3ce791077e05df18c3b0c2387e88397f1c3
 - Verified · M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
 - Evidence · The activation and service factories pass session configuration, metrics and Handover callbacks at construction. All six dependency tests passed, including fixtures that reject property assignments and prohibited imports.
 - Documentation · The architecture milestone documents the construction check.
+
+### Verification · M3
+
+- Verified · M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
+- Evidence · The summary table links to the main concerns. A paragraph comparison against the previous document verified that every original body paragraph and table survived the move before updating the two composition descriptions.
+- Documentation · Updated docs/architecture.md and verified its local links and anchors.
