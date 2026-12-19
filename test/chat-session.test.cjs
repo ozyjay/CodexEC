@@ -11,7 +11,10 @@ test('local Guide checks search permission again before SearXNG dispatch', async
   const toolCall = {function:{name:'lookup_web',arguments:{query:'Ollama release'}}};
   const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
   const logs = [];
-  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {}, undefined, undefined,
+  const chat = new ChatSession({local:selected,chatModel:selected,
+    reply(model,history,effort,signal,delta,research,usage,review) {
+      return replyLocal(model,history,effort,signal,delta,research,'balanced',usage,review);
+    }}, () => {}, undefined, undefined,
     (event, details) => logs.push({event, ...details}));
   let requests = [], lookups = 0, revoke = false;
   t.mock.method(global,'fetch',async (url, options) => {
@@ -48,6 +51,8 @@ test('local Guide checks search permission again before SearXNG dispatch', async
   await send(publicRequest,qwenProfiles.research,false);
   await send(publicRequest,qwenProfiles.research,true,{attachment:{text:'private attachment'}});
   await send(publicRequest,qwenProfiles.review,true,{options:{reviewPrompt:'Inspect the existing result.'}});
+  assert.match(requests[0].messages[0].content,/reviewing completed Work/);
+  assert.doesNotMatch(requests[0].messages[0].content,/Plan title:|Response length:|mermaid/);
   revoke = true;
   assert.equal((await send(publicRequest,qwenProfiles.research,true)).status,'failed');
   assert.equal(requests.length,1);

@@ -108,6 +108,8 @@ if (process.argv.includes('--version')) {
     }
     assert.equal(target, 'http://127.0.0.1:11434/api/chat');
     const body = JSON.parse(request.body);
+    assert.match(body.messages[0].content,/reviewing completed Work/);
+    assert.doesNotMatch(body.messages[0].content,/Plan title:|Response length:/);
     reviews++;
     if (reviews === 3) {
       assert.deepEqual(body.tools,[]);

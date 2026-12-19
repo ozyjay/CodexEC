@@ -270,11 +270,12 @@ class ChatSession {
         research.check(signal);
         localReview = !!verified;
       }
+      const review = options.reviewPrompt ? options.reviewReply ?? {} : undefined;
       const reply = verified || await this.connection.reply(model, history, entry.effort, signal, delta => {
         if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
         this.#scheduleStreamUpdate();
-      }, research, u => usage.push(u), options.reviewReply);
+      }, research, u => usage.push(u), review);
       signal.throwIfAborted();
       if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
       if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;

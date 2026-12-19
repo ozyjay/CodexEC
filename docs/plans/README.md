@@ -3,6 +3,7 @@
 ## Active
 
 - [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
+- [Guide and Work redesign](guide-work-redesign.md)
 
 ## Queued
 

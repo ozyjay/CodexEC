@@ -5,7 +5,7 @@ const { resource } = require('./chatgpt-auth.cjs');
 const { responseUsage } = require('../usage/metrics.cjs');
 const { modelEfforts } = require('./model-efforts.cjs');
 
-const {guideInstructions} = require('../workspace/project-guidance.cjs');
+const {guideInstructions, guideReviewInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
 const { instructions, parseAdvice } = require('./model-assessment.cjs');
 
@@ -204,11 +204,11 @@ class ChatGptConnection {
     return result.text;
   }
 
-  async reply(model, history, effort, signal, onDelta, research, onUsage) {
+  async reply(model, history, effort, signal, onDelta, research, onUsage, review) {
     return this.withClient(signal, 120000, async (client, deadline, refresh) => {
       const params = {
         model: model.id, input: history,
-        instructions: [
+        instructions: review ? guideReviewInstructions : [
           'You are a conversational assistant in Conatus. Use Australian English.',
           guideInstructions(research?.access),
           diagramInstructions,

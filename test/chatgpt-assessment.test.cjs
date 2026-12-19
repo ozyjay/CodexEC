@@ -367,4 +367,9 @@ test('Chat response length guides prose independently of reasoning effort', asyn
     assert.ok(body.instructions.includes('"- [ ] M1 - outcome", "- [ ] M2 - outcome"'));
     assert.equal(body.reasoning.effort, 'high');
   }
+  await service.reply({id:'fixture'}, [], 'high', new AbortController().signal, undefined, undefined, undefined, {});
+  assert.ok(body);
+  assert.match(body.instructions,/reviewing completed Work/);
+  assert.doesNotMatch(body.instructions,/Plan title:|in depth|fenced mermaid block/);
+  assert.equal(body.reasoning.effort,'high');
 });

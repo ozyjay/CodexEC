@@ -57,9 +57,8 @@ function createProviders(context, { post, workflowChanged }) {
   const connection = {
     get local() { return local; },
     get chatModel() { return local ?? assessment.chatModel; },
-    reply(...args) {
-      if (!local) return assessment.reply(...args);
-      const [model, history, effort, signal, delta, research, onUsage, review] = args;
+    reply(model, history, effort, signal, delta, research, onUsage, review) {
+      if (!local) return assessment.reply(model, history, effort, signal, delta, research, onUsage, review);
       return replyLocal(model, history, effort, signal, delta, research, assessment.responseLength, onUsage, review);
     },
   };
