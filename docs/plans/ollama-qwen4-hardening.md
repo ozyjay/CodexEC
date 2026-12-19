@@ -13,7 +13,7 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 - [x] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 - [x] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
 - [x] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
-- [ ] M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
+- [x] M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
 
 ## Decisions and dependencies
 
@@ -34,7 +34,7 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
+Plan complete
 
 ## Activity
 
@@ -114,4 +114,8 @@ Work resolved to the Code tag, whose local capability check passed. The live Wor
 
 ### Guide · M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
 
-An isolated VS Code 1.151.0 profile started, but the accessibility tool targeted the existing user window. UI work stopped there. The live Work turn through Codex CLI 0.178.0 is verified separately. M8 remains open for the Extension Development Host checks.
+VS Code 1.151.0 launched the repository's Run Conatus (F5) configuration in an isolated profile. The renderer log confirmed that it loaded the repository's development extension, and the Extension Development Host log confirmed startup. The accessibility tool could only target a window in the primary VS Code instance, so the interactive checks ran against the same rebuilt bundle in a separate Extension Development Host opened for the empty test workspace.
+
+At High effort, the Guide UI and Conatus logs reproduced the table's routes and lookup counts. Review showed the notice about requesting research separately. The successful lookup showed six Research links. Stop interrupted one turn before dispatch and another after one dispatch, with no new Research references on either stopped turn. The search-off retry completed with zero lookups and no references from the cancelled turn. In the same development host, Work selected `qwen4-code:64k` at the CLI's default effort, displayed `WORK_OK` and left the test workspace empty. The Conatus log recorded a completed dispatch using Codex CLI 0.178.0.
+
+The final `npm run check` passed type checking and all 390 tests. The disposable test window was closed after revoking its workspace trust.
