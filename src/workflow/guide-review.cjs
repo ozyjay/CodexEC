@@ -1,6 +1,6 @@
 const {recentAssessmentHistory} = require('../assessment/assessment-history.cjs');
 const {assessmentPrompt,reviewEffort,reviewScope} = require('./workflow-effort.cjs');
-const {reviewPrompt,parseReview,verifyDocument} = require('./workflow-review.cjs');
+const {reviewPrompt,reviewReply,parseReview,verifyDocument} = require('./workflow-review.cjs');
 
 // Execute one Guide review without granting consent or advancing workflow state.
 class GuideReview {
@@ -54,7 +54,8 @@ class GuideReview {
         localModel:checker.model,localProvider:checker.provider}),
       step:w.plan && w.plan.completed.length + 1,workflow:w.id,automatic:true,fallback,checkId:check.checkId,recommendation:check.recommendation,
       applied, reviewPrompt:reviewPrompt(w.goal,entry.draft,summary,plan,recovery),
-      parseReview:entry => parseReview(entry,w.plan,!!recovery),
+      ...(plan && this.chat.connection.local && {reviewReply:reviewReply(w.plan,!!recovery)}),
+      parseReview:entry => { entry.error = parseReview(entry,w.plan,!!recovery) ?? ''; },
       onReviewed:() => onReviewed(review)};
     return this.chat.start(review,effort,false,options);
   }

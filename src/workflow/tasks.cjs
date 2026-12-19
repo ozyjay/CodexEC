@@ -170,7 +170,8 @@ class TaskCoordinator {
       throw Error('Check the linked Work session.');
     // Only the approved checklist supplies the request. Guide's suggestion is background.
     const attachment = {id:randomUUID(),source:'chat',sourceId:chat,destinationId:codex,
-      format:'original',text:review.instructions,indices:[index],position:index+1};
+      format:'original',text:review.instructions === draft ? review.milestone?.evidence : review.instructions,
+      indices:[index],position:index+1};
     return {preview:{index,attachment,model,cwd,threadId,destination:'Linked Work thread'},
       request:{id:randomUUID(),draft,effort:previous.effort,guidance:false,share:true}};
   }

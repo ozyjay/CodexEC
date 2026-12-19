@@ -40,6 +40,25 @@ test('local Chat streams selected effort, restricts tools and rechecks each roun
   assert.deepEqual(requests,['show','show','chat','show','chat'].map(path=>'http://127.0.0.1:11434/api/'+path));
 });
 
+test('an invalid local milestone review gets only one structured retry', async t => {
+  const {reviewReply} = require('../src/workflow/workflow-review.cjs');
+  const review = reviewReply({pending:['M1 - First','M2 - Second']},false);
+  const invalid = JSON.stringify({decision:'propose',review:'Ready.',milestoneMet:true,evidence:'',documentation:'None.'});
+  let replies = 0;
+  t.mock.method(globalThis,'fetch',async (url, options) => {
+    if (url.endsWith('/show')) return Response.json(info);
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body.format,review.format);
+    assert.deepEqual(body.tools,[]);
+    if (++replies === 2) assert.match(body.messages.at(-1).content,/evidence must be a non-empty string/);
+    return Response.json({message:{content:invalid},done:true});
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await replyLocal({tag},[],'low',signal,()=>{},undefined,'balanced',undefined,review),invalid);
+  assert.equal(replies,2);
+  assert.match(review.issue(invalid),/evidence must be a non-empty string/);
+});
+
 test('a tag redirected to cloud blocks Chat and Codex before dispatch', async t => {
   t.mock.method(global, 'fetch', async (url, options) => {
     assert.equal(url,'http://127.0.0.1:11434/api/show');

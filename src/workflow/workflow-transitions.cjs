@@ -77,7 +77,7 @@ function afterCheck(w, authorised, question) {
 function reviewResult(w, review, canCommit) {
   if (w?.stage !== 'reviewing' || w.review !== review.id) return;
   if (review.status !== 'completed' || !review.decision)
-    return paused('Review incomplete. Check the reply or retry.');
+    return paused(review.error ? 'Guide review incomplete. ' + review.error : 'Review incomplete. Check the reply or retry.');
   return {commit:!!canCommit && !!review.milestone?.met};
 }
 

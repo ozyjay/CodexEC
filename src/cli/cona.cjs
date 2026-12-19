@@ -157,7 +157,7 @@ async function runMilestones(config, services, doc, prompt, signal) {
     if (state?.stage === 'complete') return 0;
     if (state?.stage === 'paused') {
       const review = workflow.lastReview(state);
-      write(review?.reply || state.reason);
+      write(review?.decision && review.reply || state.reason);
       const work = codex.entries.find(entry => entry.taskId === state.task);
       if (work?.error) write('Work · ' + work.error);
       return 2;

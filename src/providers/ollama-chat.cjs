@@ -22,7 +22,7 @@ async function checkLocalChatModel(tag, effort, signal, requireTools) {
   return current;
 }
 
-async function replyLocal(model, history, effort, stop, onDelta, research, length, onUsage) {
+async function replyLocal(model, history, effort, stop, onDelta, research, length, onUsage, review) {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(300000)]);
   const search = model.tag === qwenProfiles.research && research?.localSearchDraft
     ? research.tools.find(group => group.name === 'web')?.tools[0] : undefined;
@@ -42,25 +42,29 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       functions.set(name, {namespace:group.name, tool:{type:'function',function:{name,description,parameters}}});
     }
   }
-  for (let round = 0; round <= maxResearchRounds; round++) {
+  let repairing = false;
+  for (let round = 0; round <= maxResearchRounds + 1; round++) {
     const searching = !!search && round === 0;
     const current = await checkLocalChatModel(model.tag, effort, signal, searching);
     const finalRound = round === maxResearchRounds;
-    if (finalRound) messages.push({role:'user', content:
+    if (finalRound && !repairing) messages.push({role:'user', content:
       'The tool limit has been reached. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
     const tools = searching ? [{type:'function', function:{
       name:search.name, description:search.description, parameters:search.parameters,
     }}]
-      : current.tools && !finalRound ? Array.from(functions.values(), item => item.tool) : [];
+      : current.tools && !finalRound && !repairing ? Array.from(functions.values(), item => item.tool) : [];
     // The lookup model can see only the current public request during the web round.
     // Conversation history and workspace tools become available after the lookup.
     const input = searching ? [
       {role:'system', content:'Call lookup_web once with concise public search terms drawn only from this request. Omit identifying or sensitive data. Do not answer yet.'},
       {role:'user', content:research.checkPublicSearch(signal)},
     ] : messages;
+    // A tool-free request can constrain the reply without restricting research.
+    if (repairing) research?.check(signal);
     const response = await fetch('http://127.0.0.1:11434/api/chat', {
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:model.tag, messages:input, stream:true, tools, ...(effort && {think:effort})}),
+      body:JSON.stringify({model:model.tag, messages:input, stream:true, tools, ...(effort && {think:effort}),
+        ...(review && !tools.length && {format:review.format})}),
     });
     signal.throwIfAborted();
     if (!response.ok || !response.body) throw Object.assign(Error('Local reply unavailable.'),
@@ -83,7 +87,7 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       const delta = part.message?.content;
       if (delta) {
         assistant.content += delta;
-        if (!searching && !assistant.tool_calls.length) onDelta(delta);
+        if (!searching && !repairing && !assistant.tool_calls.length) onDelta(delta);
       }
       done = part.done === true;
       if (done && onUsage) {
@@ -120,7 +124,15 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       messages[0].content += '\n' + searchNotRun + ' Answer using local evidence. Do not claim that a public lookup ran.';
       continue;
     }
-    if (!assistant.tool_calls.length) return assistant.content;
+    if (!assistant.tool_calls.length) {
+      const issue = !repairing && review?.issue(assistant.content);
+      if (!issue) return assistant.content;
+      repairing = true;
+      messages.push({role:'assistant',content:assistant.content.slice(0,6000)}, {role:'user',content:
+        'The review could not be used. ' + issue + ' Return the corrected JSON using the evidence already gathered. ' +
+        'Keep the same decision if the evidence supports it. Report an unresolved gap as blocked.'});
+      continue;
+    }
     if (!tools.length || assistant.tool_calls.length > 8) throw Object.assign(Error('Tool limit reached.'),
       {code:finalRound ? 'ollama_round_limit' : !tools.length ? 'ollama_tools_disabled' : 'ollama_batch_limit'});
     messages.push(assistant);

@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {interpretReview,parseReview,reviewPrompt,recentActivity} = require('../src/workflow/workflow-review.cjs');
+const {interpretReview,parseReview,reviewPrompt,reviewReply,recentActivity} = require('../src/workflow/workflow-review.cjs');
 const {assessmentPrompt,reviewEffort,supported} = require('../src/workflow/workflow-effort.cjs');
 
 const plan = Object.freeze({completed:[],pending:Object.freeze(['Store entries','List entries']),notes:'Local only'});
@@ -44,6 +44,29 @@ test('a milestone proposal needs valid evidence and cannot complete a multi-step
     {decision:'complete',instructions:''},{decision:'correct'}]) {
     assert.equal(interpretReview(JSON.stringify({...proposal,...evidence,...change}),plan),undefined);
   }
+});
+
+test('the checklist supplies a verified next task and Guide still supplies correction instructions', () => {
+  const ready = {decision:'propose',review:'Ready.',...evidence};
+  assert.equal(interpretReview(JSON.stringify(ready),plan)?.instructions,plan.pending[1]);
+  const recovery = {...ready,milestones:[{title:plan.pending[0],...evidence}]};
+  assert.equal(interpretReview(JSON.stringify(recovery),plan,true)?.instructions,plan.pending[1]);
+  for (const response of [{...ready,milestoneMet:false},{...ready,milestoneMet:false,decision:'correct'}]) {
+    const entry = Object.freeze({reply:JSON.stringify(response),decision:''});
+    assert.match(parseReview(entry,plan),/Instructions are required/);
+  }
+});
+
+test('review validation identifies the rejected field for local repair', () => {
+  const ready = {decision:'propose',review:'Ready.',...evidence};
+  const regular = reviewReply(plan,false);
+  const retry = reviewReply(plan,true);
+  assert.equal(regular.issue(JSON.stringify(ready)),undefined);
+  assert.match(regular.issue(JSON.stringify({...ready,documentation:'x'.repeat(617)})),/documentation exceeds 600/);
+  assert.match(retry.issue(JSON.stringify({...ready,milestones:[{title:plan.pending[0],...evidence,
+    evidence:'x'.repeat(932)}]})),/evidence exceeds 600/);
+  assert.match(retry.issue('```json\n{"decision":"propose"'),/JSON object/);
+  assert.match(regular.issue(JSON.stringify({...ready,evidence:''})),/evidence must be a non-empty string/);
 });
 
 test('recovery accepts only an ordered prefix with the matching next task', () => {

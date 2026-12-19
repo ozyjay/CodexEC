@@ -28,6 +28,8 @@ npm run cona -- run example.md --workspace /path/to/project --ollama qwen4-code:
 - `--adapt-work-effort` requires `--run-until-complete`. The first Work milestone uses the selected effort. After Guide verifies a milestone, local rules use the next saved title to recommend an effort for Work. Work uses the selected effort when the rules have no recommendation or the model cannot use it. Guide keeps its selected effort.
 - `--codex-path` selects an absolute Codex executable. Run `npm run cona -- --help` for all options.
 
+After Guide verifies a milestone, Cona can take the next task directly from the approved checklist. An invalid Ollama milestone review gets one repair attempt using the evidence already gathered. If it still fails validation, Cona prints the reason and pauses.
+
 The CLI exits successfully when Guide verifies the full plan. Exit code 2 means the plan is paused or dispatch was declined. Read the plan's Activity and rerun the command to resume. If a previous Work outcome is unresolved, inspect the Codex thread before continuing. Ctrl-C withdraws live continuation approval and requests a Work stop.
 
 ## State and benchmark export

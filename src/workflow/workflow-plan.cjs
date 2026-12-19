@@ -1,4 +1,5 @@
 const {supported} = require('./workflow-effort.cjs');
+const evidenceLimit = 600;
 
 function validateAutomation(config, previous, {share,version,model,hasPlans}) {
   if (previous?.project) {
@@ -51,8 +52,8 @@ function planPrompt(plan, recovery) {
     context, verification,
     'Later direct Work summaries approved for this review: ' + JSON.stringify(recovery.summaries),
     'Use shared results and inspect current implementation, tests and documentation with permitted workspace reads. Command counts or a finished run alone prove nothing.',
-    'Return milestones as an array of {title, milestoneMet, evidence, documentation}. Copy each remaining title exactly in order. Supply a boolean and two non-empty strings of at most 600 characters each, citing specific evidence and documentation impact.',
-    'Include every consecutive verified milestone. Stop at the first outstanding one. If any remain, propose that exact next task. For propose or correct set nextTitle to the exact first outstanding title. For correct or blocked include the outstanding item last with milestoneMet false. Only choose complete when all remaining milestones and the goal are met.',
+    'Return milestones as an array of {title, milestoneMet, evidence, documentation}. Copy each remaining title exactly in order. Supply a boolean and two non-empty strings of at most ' + evidenceLimit + ' characters each, citing specific evidence and documentation impact.',
+    'Include every consecutive verified milestone. Stop at the first outstanding one. After verifying progress, choose propose so Cona can use the next checklist title. For a correction or a proposal without verified progress, set nextTitle to the exact first outstanding title. For correct or blocked include the outstanding item last with milestoneMet false. Only choose complete when all remaining milestones and the goal are met.',
     'If no milestone is verified, include the first with milestoneMet false. Never skip or assume completion. Treat missing required documentation as outstanding.',
   ].join('\n');
   return [
@@ -62,33 +63,40 @@ function planPrompt(plan, recovery) {
       ' against the criterion and observed checks. Expand if anything is uncertain.' :
       'Full review. Inspect failure paths and boundaries independently. Check the evidence for regressions.',
     'Only the current and next titles are shown. Check changed files and relevant tests first. Use targeted searches and short reads, expanding when evidence is missing. Check relevant failure paths independently.',
-    'Also return milestoneMet (boolean), evidence (brief string) and documentation (brief string stating updates, outstanding documentation or why none is needed). Limit each string to 600 characters.',
+    'Also return milestoneMet (boolean), evidence (brief string) and documentation (brief string stating updates, outstanding documentation or why none is needed). Limit each string to ' + evidenceLimit + ' characters.',
     'Only mark a milestone met when evidence supports its acceptance criterion. If documentation is outstanding, propose a correction. For proposed changes to agent instructions or skills request explicit approval.',
     'When met, propose the next remaining milestone, or choose complete only if this is the last milestone and the goal is met. For correct or blocked set milestoneMet to false.',
   ].join('\n');
 }
 
-function evidenceFor({milestoneMet, evidence, documentation}) {
-  if (typeof milestoneMet !== 'boolean' ||
-      [evidence,documentation].some(text => typeof text !== 'string' || !text.trim() || text.length > 600)) return;
-  return {met:milestoneMet,evidence:evidence.trim(),documentation:documentation.trim()};
+function evidenceFor(result) {
+  if (typeof result.milestoneMet !== 'boolean') return 'milestoneMet must be a boolean.';
+  for (const field of ['evidence','documentation']) {
+    const text = result[field];
+    if (typeof text !== 'string' || !text.trim()) return field + ' must be a non-empty string.';
+    if (text.length > evidenceLimit) return field + ' exceeds ' + evidenceLimit + ' characters.';
+  }
+  return {met:result.milestoneMet,evidence:result.evidence.trim(),documentation:result.documentation.trim()};
 }
 
 // Validate the entire ordered prefix before committing any progress.
 function reconciliation(plan, result) {
   const {milestones, decision, nextTitle} = result;
-  if (!Array.isArray(milestones) || !milestones.length || milestones.length > plan.pending.length) return;
+  if (!Array.isArray(milestones) || !milestones.length || milestones.length > plan.pending.length)
+    return 'milestones must contain an ordered prefix of the remaining checklist.';
   const items = [];
   for (const [index, step] of milestones.entries()) {
-    if (step?.title !== plan.pending[index]) return;
+    if (step?.title !== plan.pending[index]) return 'Milestone titles must match the checklist in order.';
     const evidence = evidenceFor(step);
-    if (!evidence || (!evidence.met && index !== milestones.length - 1)) return;
+    if (typeof evidence === 'string') return evidence;
+    if (!evidence.met && index !== milestones.length - 1) return 'Stop at the first unverified milestone.';
     items.push({title:step.title,...evidence});
   }
   const next = items.filter(item => item.met).length;
-  if ((decision === 'complete') !== (next === plan.pending.length)) return;
-  if (['correct','blocked'].includes(decision) && next === items.length) return;
-  if (['propose','correct'].includes(decision) && nextTitle !== plan.pending[next]) return;
+  if ((decision === 'complete') !== (next === plan.pending.length)) return 'The decision must match the remaining checklist.';
+  if (['correct','blocked'].includes(decision) && next === items.length) return 'Include the first unverified milestone.';
+  if ((decision === 'correct' || decision === 'propose' && (next === 0 || nextTitle !== undefined)) &&
+      nextTitle !== plan.pending[next]) return 'nextTitle must match the first unverified milestone.';
   return items;
 }
 
@@ -96,7 +104,7 @@ function reviewEvidence(plan, result) {
   const {milestoneMet, decision} = result;
   if ((milestoneMet && !['complete','propose'].includes(decision)) ||
       (decision === 'complete' && (!milestoneMet || plan.pending.length !== 1)) ||
-      (decision === 'propose' && milestoneMet && plan.pending.length === 1)) return;
+      (decision === 'propose' && milestoneMet && plan.pending.length === 1)) return 'The decision must match the remaining checklist.';
   return evidenceFor(result);
 }
 
@@ -127,4 +135,4 @@ function planMarkdown({goal,plan,stage,reason}) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = {validateAutomation,validatePlan,editPlan,planPrompt,reconciliation,reviewEvidence,recordReview,planMarkdown};
+module.exports = {validateAutomation,validatePlan,editPlan,evidenceLimit,planPrompt,reconciliation,reviewEvidence,recordReview,planMarkdown};

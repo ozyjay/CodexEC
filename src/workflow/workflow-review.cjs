@@ -1,4 +1,5 @@
-const {planPrompt,reconciliation,reviewEvidence} = require('./workflow-plan.cjs');
+const {planPrompt,reconciliation,reviewEvidence,evidenceLimit} = require('./workflow-plan.cjs');
+const decisions = ['propose','correct','blocked','complete'];
 
 function recentActivity(history, summary) {
   const quoted = summary.split('\n').map(line => '> ' + line).join('\n');
@@ -14,38 +15,70 @@ function reviewPrompt(goal, instructions, summary, plan, recovery) {
     'Use permitted research as needed. Distinguish reported checks from independent inspection. State missing evidence. Do not claim success without evidence.',
     'Check README, docs and changelog impact. Flag any required agent instruction or skill changes for explicit review.',
     planPrompt(plan,recovery),
-    'Return only JSON containing the requested fields including "decision", "review" and "instructions" strings. Write the review in Australian English with evidence and references.',
-    'Choose propose for one next task or correct for a correction. Supply standalone actionable instructions, scope and checks only for these two decisions.',
+    'Return only JSON with a decision and a non-empty review in Australian English with evidence and references.',
+    plan ? 'When proposing the next checklist milestone after verification, omit instructions. Cona uses the approved title and your evidence as background. For a correction or a proposal without verified progress, supply actionable instructions, scope and checks.' :
+      'Choose propose for one next task or correct for a correction. Supply standalone actionable instructions, scope and checks for these decisions.',
     'Choose blocked with a focused question if evidence or a decision is missing, or complete with a final report if the goal is met. For either, instructions must be empty.',
   ].join('\n');
 }
 
-function interpretReview(reply, plan, recovering = false) {
-  if (typeof reply !== 'string') return;
+function inspectReview(reply, plan, recovering) {
+  const invalidJSON = {issue:'Guide must return a JSON object.'};
+  if (typeof reply !== 'string') return invalidJSON;
   const raw = reply.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi, '');
   let result;
-  try { result = JSON.parse(raw); } catch { return; }
-  const {decision, review, instructions} = result ?? {};
+  try { result = JSON.parse(raw); } catch { return invalidJSON; }
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return invalidJSON;
+  const {decision, review, instructions} = result;
+  if (!decisions.includes(decision)) return {issue:'Guide must give a valid review decision.'};
+  if (typeof review !== 'string' || !review.trim()) return {issue:'The review text is missing.'};
+
+  const evidence = plan && (recovering ? reconciliation(plan,result) : reviewEvidence(plan,result));
+  if (typeof evidence === 'string') return {issue:evidence};
+  const milestones = Array.isArray(evidence) ? evidence : undefined;
+  const milestone = milestones ? milestones.at(-1) : evidence;
+  const verified = milestones ? milestones.filter(item => item.met).length : milestone?.met ? 1 : 0;
   const proposal = ['propose','correct'].includes(decision);
-  if ((!proposal && !['blocked','complete'].includes(decision)) ||
-      typeof review !== 'string' || !review.trim() || typeof instructions !== 'string' ||
-      proposal !== !!instructions.trim()) return;
-  const milestones = plan && recovering ? reconciliation(plan,result) : undefined;
-  const milestone = plan && (recovering ? milestones?.at(-1) : reviewEvidence(plan,result));
-  if (plan && !milestone) return;
+  const checklist = decision === 'propose' && verified > 0 && plan.pending[verified];
+  if (instructions !== undefined && typeof instructions !== 'string') return {issue:'instructions must be a string.'};
+  const task = instructions?.trim() || checklist;
+  if (proposal && !task) return {issue:'Instructions are required for this decision.'};
+  if (!proposal && (task || !plan && instructions === undefined))
+    return {issue:'Instructions must be empty for this decision.'};
   let text = review.trim();
   if (milestone) text += '\n\n**Documentation** · ' + milestone.documentation;
   if (proposal) {
-    text += '\n\n**' + (decision === 'correct' ? 'Proposed correction' : 'Next task') + '**\n\n' + instructions.trim();
+    text += '\n\n**' + (decision === 'correct' ? 'Proposed correction' : 'Next task') + '**\n\n' + task;
   }
-  return {decision, proposal, reply:text, ...(proposal && {instructions:instructions.trim()}),
-    ...(milestone && {milestone}), ...(milestones && {milestones})};
+  return {fields:{decision, proposal, reply:text, ...(proposal && {instructions:task}),
+    ...(milestone && {milestone}), ...(milestones && {milestones})}};
+}
+
+function interpretReview(reply, plan, recovering = false) {
+  return inspectReview(reply,plan,recovering).fields;
 }
 
 // ChatSession supplies a live entry. Apply fields only after the whole reply validates.
 function parseReview(entry, plan, recovering = false) {
-  const fields = interpretReview(entry.reply,plan,recovering);
+  const {fields,issue} = inspectReview(entry.reply,plan,recovering);
   if (fields) Object.assign(entry,fields);
+  return issue;
+}
+
+function reviewReply(plan, recovering) {
+  const text = {type:'string'};
+  const evidence = {milestoneMet:{type:'boolean'},
+    evidence:{...text,minLength:1,maxLength:evidenceLimit},
+    documentation:{...text,minLength:1,maxLength:evidenceLimit}};
+  const milestone = {type:'object',additionalProperties:false,
+    required:['title',...Object.keys(evidence)],properties:{title:{enum:plan.pending},...evidence}};
+  const fields = recovering ? {milestones:{type:'array',minItems:1,maxItems:plan.pending.length,items:milestone}} : evidence;
+  return {
+    format:{type:'object',additionalProperties:false,required:['decision','review',...Object.keys(fields)],
+      properties:{decision:{enum:decisions},review:{...text,minLength:1},instructions:text,
+        ...fields,...(recovering && {nextTitle:{enum:plan.pending}})}},
+    issue:reply => inspectReview(reply,plan,recovering).issue,
+  };
 }
 
 // A local verifier can attest to a specific passage. It cannot supply
@@ -69,9 +102,9 @@ async function verifyDocument(checker, file, w, entry, summary, research, signal
       !text.includes(quote) || typeof reason !== 'string' || !reason.trim() || reason.length > 240 ||
       await research.reviewFile(file,signal) !== text) return;
   const evidence = file + ' · ' + reason.trim() + ' “' + quote + '”';
-  if (evidence.length > 600) return;
+  if (evidence.length > evidenceLimit) return;
   return JSON.stringify({decision:'propose',milestoneMet:true,review:'Local review · ' + evidence,
-    instructions:w.plan.pending[1],evidence,documentation:'Checked ' + file + ' locally.'});
+    evidence,documentation:'Checked ' + file + ' locally.'});
 }
 
-module.exports = {verifyDocument,recentActivity, reviewPrompt, interpretReview, parseReview};
+module.exports = {verifyDocument,recentActivity,reviewPrompt,reviewReply,interpretReview,parseReview};

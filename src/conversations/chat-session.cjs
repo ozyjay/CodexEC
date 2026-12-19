@@ -274,7 +274,7 @@ class ChatSession {
         if (signal.aborted || this.active !== controller) return;
         entry.reply += delta;
         this.#scheduleStreamUpdate();
-      }, research, u => usage.push(u));
+      }, research, u => usage.push(u), options.reviewReply);
       signal.throwIfAborted();
       if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
       if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;

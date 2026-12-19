@@ -11,8 +11,8 @@ function guideProvider(config, stateDirectory) {
     const connection = {
       get local() { return local; },
       get chatModel() { return local; },
-      reply(model, history, effort, signal, delta, research, onUsage) {
-        return replyLocal(model, history, effort, signal, delta, research, 'balanced', onUsage);
+      reply(model, history, effort, signal, delta, research, onUsage, review) {
+        return replyLocal(model, history, effort, signal, delta, research, 'balanced', onUsage, review);
       },
     };
     return {

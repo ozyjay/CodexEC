@@ -1918,6 +1918,17 @@ test('automatic continuation requires a plan and verified forward progress', asy
   }
 });
 
+test('a checklist proposal without verification evidence pauses before dispatch', async () => {
+  const f = automated();
+  f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,decision:'propose',review:'Ready.',evidence:''});
+  await f.application.run({...f.request,automation:{...f.config,plan:trackerPlan(),runUntilComplete:true}});
+  await finish();
+  assert.equal(f.workflow.state.stage,'paused');
+  assert.match(f.workflow.state.reason,/evidence must be a non-empty string/);
+  assert.deepEqual(f.workflow.state.plan.completed,[]);
+  assert.equal(f.calls.length,1);
+});
+
 test('pause or a changed Work model between review and dispatch stops continuation', async () => {
   for (const pause of [true,false]) {
     const f = automated();
