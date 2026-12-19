@@ -68,3 +68,11 @@ Verify that the available Work effort records agree across arms in addition to t
 - Verified · M1 - Freeze the TestLean benchmark revision, exact shared objective, two isolated branches and independent acceptance checks.
 - Evidence · Both clean branches match 72843b7d4c3a33b7e54480a6134e349e15fd130d, the plan files compare byte for byte, and lake build completed seven jobs in each checkout with Lean 4.37.0-rc2. The prepared goal matches the Conatus exporter objective and digest. All 12 benchmark and project plan tests passed.
 - Documentation · The TestLean plan supplies three ordered milestones and the shared contract. This coordination plan identifies the held-out acceptance file and how to run and analyse both arms.
+
+### Work · M2 preflight
+
+Milestone · M2 - Record matched Work model, effort, account, permissions, runtime and baseline checks before either run.
+
+Both clean checkouts still resolve to the benchmark baseline. A read-only connection through Codex CLI 0.178.0 confirmed a signed-in ChatGPT account and GPT-6.2 Sol (`gpt-6.2-sol`) with Medium available from both checkout roots. Conatus commit 20f55a4 was bundled and loaded in the Extension Development Host for the Cona checkout. Guide and the live sidebar settings still need confirmation before dispatch.
+
+The Cona sidebar connected to ChatGPT Guide with GPT-6.2 Sol, and Work displayed Medium effort in the benchmark checkout with a fresh thread. Disabled Guide web search and enabled 30-day local usage retention. Automatic approval review rejected enabling Guide workspace reads pending explicit permission to share file names, search matches and excerpts with OpenAI. Repository skills access stayed off. Both runs remain pending.
