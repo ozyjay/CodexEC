@@ -4,6 +4,7 @@ const { OpenAI } = require('openai');
 const { turnText } = require('../handover/handover.cjs');
 const { isUsageLimit } = require('../providers/chatgpt-assessment.cjs');
 const { localModelFailure } = require('../providers/ollama-assessment.cjs');
+const {searchNotRun, searchEmpty, searchUnavailable} = require('../providers/searxng.cjs');
 
 const streamIntervalMs = Math.round(1000 / 30);
 
@@ -35,6 +36,7 @@ const diagnosticCodes = new Set([
   'ollama_unavailable', 'ollama_stream_error', 'ollama_length', 'ollama_interrupted',
   'ollama_round_limit', 'ollama_batch_limit', 'ollama_tools_disabled', 'ollama_unknown_tool',
   'ollama_missing_model', 'ollama_non_local', 'ollama_model_unavailable', 'ollama_no_tools', 'ollama_unsupported_effort',
+  'searxng_unavailable',
 ]);
 
 function failureDetails(error) {
@@ -232,6 +234,11 @@ class ChatSession {
           this.log('Chat research tool', {attempt, tool, outcome});
         }, !!(options.reviewPrompt && options.step));
       if (research && publicSearch) research.localSearchDraft = entry.draft;
+      if (route?.publicSearch && continuationRevision === undefined && !publicSearch) {
+        entry.searchNotice = entry.attachment
+          ? 'Web search was skipped for this attachment. Send a separate public request to look it up.'
+          : 'Web search is off. Enable it and send a public request to look it up.';
+      }
       const web = toolAccess.web;
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
@@ -250,6 +257,8 @@ class ChatSession {
         this.#scheduleStreamUpdate();
       }, research, u => usage.push(u));
       signal.throwIfAborted();
+      if (research?.publicSearchOutcome === 'empty') entry.searchNotice = searchEmpty;
+      if (research?.publicSearchOutcome === 'rejected') entry.searchNotice = searchNotRun;
       if (reply) entry.reply = prefix + reply;
       if (!entry.reply.slice(prefix.length).trim()) {
         if (research?.emptyOutput) this.log('Chat empty output', {attempt, types:research.emptyOutput});
@@ -267,8 +276,8 @@ class ChatSession {
         if (entry.ollama) {
           if (details.code === 'ollama_round_limit' || details.code === 'ollama_batch_limit') {
             entry.error = 'Guide reached its research limit before finishing the reply. Try narrowing the request or naming the files to inspect.';
-          } else if (error instanceof Error && 'code' in error && error.code === 'searxng_unavailable') {
-            entry.error = error.message;
+          } else if (details.code === 'searxng_unavailable') {
+            entry.error = searchUnavailable;
           } else {
             entry.error = localModelFailure(entry.ollama, details.code) ??
               'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.';

@@ -205,7 +205,10 @@ test('SearXNG gets only a public query, never history or workspace evidence', as
       assert.equal(options.method,'POST');
       assert.deepEqual([...options.body], [['q','Ollama release notes'], ['format','json']]);
       assert.doesNotMatch(options.body.toString(), /_MARKER/);
-      return Response.json({results:[{...metadata,content:'Release notes'}, {url:'file:///private'}]});
+      return Response.json({results:[
+        {...metadata,content:'Release notes'}, {url:'https://EXAMPLE.org:443/release#duplicate'},
+        {url:'file:///private'}, {url:'https://user:password@example.org/'}, {url:'not a link'},
+      ]});
     }
     if (url.endsWith('/show')) return Response.json(info);
     const body = JSON.parse(options.body);
@@ -226,17 +229,66 @@ test('SearXNG gets only a public query, never history or workspace evidence', as
     {role:'user',content:research.localSearchDraft}], 'low', new AbortController().signal, d => chunks.push(d), research,'balanced');
   assert.equal(answer,'Answer');
   assert.deepEqual(chunks,['Answer']);
-  assert.deepEqual(refs,[{action:'web'},metadata]);
+  assert.deepEqual(refs,[metadata]);
   assert.equal(lookups,1);
 });
 
-test('a failed local search reports SearXNG availability and produces no references', async t => {
-  const {lookupPublicWeb} = require('../src/providers/searxng.cjs');
-  const research = new Research({web:true},undefined,()=>true,assert.fail);
-  research.localSearchDraft = 'Search the web for Ollama release notes';
-  t.mock.method(global, 'fetch', async () => new Response(null,{status:403}));
-  await assert.rejects(lookupPublicWeb('Ollama release notes',research,new AbortController().signal),
-    {code:'searxng_unavailable'});
+test('Guide distinguishes empty and unavailable SearXNG responses', async t => {
+  const draft = 'Search the web for Ollama release notes';
+  const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
+  /** @type {[string, () => Response, 'empty' | 'unavailable'][]} */
+  const cases = [
+    ['empty', () => Response.json({results:[]}), 'empty'],
+    ['only invalid links', () => Response.json({results:[null,{url:'file:///tmp/result'}]}), 'empty'],
+    ['invalid JSON', () => new Response('{'), 'unavailable'],
+    ['invalid shape', () => Response.json({results:'private backend content'}), 'unavailable'],
+    ['oversized response', () => new Response(' '.repeat(1024 * 1024 + 1)), 'unavailable'],
+    ['HTTP error', () => new Response(null,{status:403}), 'unavailable'],
+    ['timed out', () => Response.json({results:[{url:'https://example.org/late'}]}), 'unavailable'],
+  ];
+  for (const [label, getResponse, outcome] of cases) {
+    await t.test(label, async t => {
+      let lookups = 0, finalAnswers = 0;
+      const timeout = new AbortController();
+      const originalTimeout = AbortSignal.timeout;
+      t.mock.method(AbortSignal,'timeout',ms => ms === 15000 ? timeout.signal : originalTimeout(ms));
+      t.mock.method(global,'fetch',async (url, options) => {
+        if (url === 'http://127.0.0.1:8888/search') {
+          lookups++;
+          if (label === 'timed out') {
+            timeout.abort(new DOMException('Search timeout','TimeoutError'));
+            assert.ok(options.signal.aborted);
+          }
+          return getResponse();
+        }
+        if (url.endsWith('/show')) return Response.json(info);
+        assert.equal(url,'http://127.0.0.1:11434/api/chat');
+        const request = JSON.parse(options.body);
+        if (request.tools[0]?.function.name === 'lookup_web') {
+          return Response.json({message:{tool_calls:[{function:{name:'lookup_web',arguments:{query:'Ollama release'}}}]},done:true});
+        }
+        assert.match(request.messages.at(-1).content,/no usable results/);
+        finalAnswers++;
+        return Response.json({message:{content:'Local answer'},done:true});
+      });
+      const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {});
+      assert.ok(chat.setAccess({web:true}));
+      assert.ok(chat.send(draft,'low'));
+      await new Promise(setImmediate);
+      const entry = chat.entries.at(-1);
+      assert.equal(lookups,1);
+      assert.equal(entry.references,undefined);
+      if (outcome === 'empty') {
+        assert.equal(finalAnswers,1);
+        assert.equal(entry.status,'completed');
+        assert.match(entry.searchNotice,/no usable results/);
+      } else {
+        assert.equal(finalAnswers,0);
+        assert.equal(entry.status,'failed');
+        assert.match(entry.error,/SearXNG is unavailable.*turn off Web search/);
+      }
+    });
+  }
 });
 
 test('the public lookup rejects malformed, multiple and overlong calls before dispatch', async t => {
@@ -258,7 +310,7 @@ test('the public lookup rejects malformed, multiple and overlong calls before di
         if (url.endsWith('/show')) return Response.json(info);
         assert.equal(url,'http://127.0.0.1:11434/api/chat');
         if (!rounds++) return Response.json({message:{tool_calls:calls},done:true});
-        assert.match(JSON.parse(options.body).messages.at(-1).content, /search did not run|lookup did not run/);
+        assert.match(JSON.parse(options.body).messages[0].content, /search did not run/i);
         return Response.json({message:{content:'Local evidence only'},done:true});
       });
       assert.equal(await replyLocal({tag:qwenProfiles.research}, [], 'low', new AbortController().signal,

@@ -10,7 +10,7 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 - [x] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
 - [x] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
 - [x] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
-- [ ] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
+- [x] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 - [ ] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
 - [ ] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
 - [ ] M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
@@ -34,7 +34,7 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
+M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
 
 ## Activity
 
@@ -71,3 +71,11 @@ Added recovery messages that name the affected local tag. Guide and Work check t
 ### Guide · M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
 
 The Ollama and Codex suites passed 34 tests, with zero fallback requests when preflight failed. A fixed local model still replied using the selected effort. Type checking passed.
+
+### Work · M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
+
+Distinguished rejected queries, empty results and unavailable search. Research renders validated links, with duplicate destinations removed.
+
+### Guide · M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
+
+The Chat, Ollama and sidebar suites passed 39 tests and type checking passed. The checks covered empty, invalid, oversized, HTTP error and timed-out responses, with no links for failed or empty lookups.

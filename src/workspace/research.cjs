@@ -31,6 +31,8 @@ class Research {
   emptyOutput;
   /** @type {string | undefined} */
   localSearchDraft;
+  /** @type {'rejected' | 'empty' | 'completed' | 'unavailable' | undefined} */
+  publicSearchOutcome;
 
   /** @param {(name:string, outcome:string) => void} [logTool] */
   constructor(access, root, authorised, report, logTool = () => {}, plannedReview = false) {
@@ -55,6 +57,12 @@ class Research {
     this.check(signal);
     if (!this.access.web || !this.localSearchDraft) throw Error('Public lookup is not authorised.');
     return this.localSearchDraft;
+  }
+
+  /** @param {NonNullable<Research['publicSearchOutcome']>} outcome */
+  finishPublicSearch(outcome) {
+    this.publicSearchOutcome = outcome;
+    this.logTool('lookup_web', outcome);
   }
 
   async resolve(relative, signal, skillPath = false) {
