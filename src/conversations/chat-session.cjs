@@ -52,7 +52,7 @@ function failureDetails(error) {
   return details;
 }
 
-const {guideRoute, qwenProfiles} = require('../providers/local-routing.cjs');
+const {guideRoute} = require('../providers/local-routing.cjs');
 
 class ChatSession {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -80,7 +80,7 @@ class ChatSession {
     this.onFailure = onFailure;
     this.log = log;
     /** @type {{web:boolean, files:boolean, skills?:boolean}} */
-    this.access = {web:true, files:false};
+    this.access = {web:!connection.local, files:false};
     this.attempt = 0;
     this.entries = [];
     this.historyRevision = 0;
@@ -150,9 +150,9 @@ class ChatSession {
     const selected = this.connection.chatModel;
     if (!selected || this.active) return false;
     if (selected.efforts.length ? !selected.efforts.includes(effort) : effort !== '') return false;
-    const tag = this.connection.local?.automatic
-      ? (continuing && entry.ollama) || guideRoute(entry.draft, entry.reviewTask || options.reviewPrompt).tag
-      : this.connection.local?.tag;
+    const local = this.connection.local;
+    const route = local?.automatic ? guideRoute(entry.draft, entry.reviewTask || options.reviewPrompt) : undefined;
+    const tag = (route && continuing && entry.ollama) || route?.tag || local?.tag;
     const model = tag && tag !== selected.tag ? {...selected, id:'ollama/' + tag, tag, name:tag} : selected;
 
     const entryForReview = entry.reviewTask;
@@ -177,13 +177,16 @@ class ChatSession {
     }
     if (tag) entry.ollama = tag;
     Object.assign(entry, { effort, status: 'inProgress', error: '' });
+    if (route?.reviewWithSearch) {
+      entry.searchNotice = 'This review skips web search. Send a separate public request starting with “Search the web” to look it up.';
+    }
     const controller = new AbortController();
     this.active = controller;
     this.attempt++;
     const continuationRevision = continuing ? this.historyRevision : undefined;
     this.onSave({ entries: this.entries }, continuationRevision);
     this.onChange();
-    void this.runTurn(entry, model, history, controller, continuationRevision, options);
+    void this.runTurn(entry, model, history, controller, continuationRevision, options, route, local);
     return true;
   }
 
@@ -200,7 +203,7 @@ class ChatSession {
     this.#streamTimer = undefined;
   }
 
-  async runTurn(entry, model, history, controller, continuationRevision, options) {
+  async runTurn(entry, model, history, controller, continuationRevision, options, route, local) {
     const { signal } = controller;
     const prefix = entry.reply;
     const attempt = this.attempt;
@@ -210,8 +213,12 @@ class ChatSession {
     try {
       const access = this.access;
       const root = this.workspace?.();
+      const publicSearch = route?.publicSearch === true && access.web && !entry.attachment &&
+        continuationRevision === undefined;
+      const toolAccess = local ? {...access, web:publicSearch} : access;
       const research = continuationRevision !== undefined ? undefined :
-        new Research(access, root, () => this.access === access && (!access.files || (!!root && root === this.chosenRoot && this.workspace?.() === root)), ref => {
+        new Research(toolAccess, root, () => this.access === access && this.connection.local === local &&
+          (!access.files || (!!root && root === this.chosenRoot && this.workspace?.() === root)), ref => {
           if (signal.aborted || this.active !== controller) return;
           entry.references ??= [];
           if (!entry.references.some(r => JSON.stringify(r) === JSON.stringify(ref))) {
@@ -222,9 +229,8 @@ class ChatSession {
           toolCalls++;
           this.log('Chat research tool', {attempt, tool, outcome});
         }, !!(options.reviewPrompt && options.step));
-      if (research && this.connection.local?.automatic && entry.ollama === qwenProfiles.research &&
-          access.web && !entry.attachment) research.localSearchDraft = entry.draft;
-      const web = this.connection.local ? !!research?.localSearchDraft : access.web;
+      if (research && publicSearch) research.localSearchDraft = entry.draft;
+      const web = toolAccess.web;
       this.log('Chat reply started', {attempt, ...access, workspaceAvailable:!!root,
         continuation:continuationRevision !== undefined,
         tools:research ? ['local_time', ...(web ? ['web_search'] : []), ...(access.files ? ['workspace'] : [])] : []});

@@ -1,6 +1,57 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { ChatSession } = require('../src/conversations/chat-session.cjs');
+const {replyLocal} = require('../src/providers/ollama-chat.cjs');
+const {qwenProfiles} = require('../src/providers/local-routing.cjs');
+
+const publicRequest = 'Search the web for the latest Ollama release.';
+const mixedReview = 'Review this patch and look up the latest release.';
+
+test('local Guide checks search permission again before SearXNG dispatch', async t => {
+  const toolCall = {function:{name:'lookup_web',arguments:{query:'Ollama release'}}};
+  const selected = {tag:qwenProfiles.guide,id:'ollama/' + qwenProfiles.guide,automatic:true,efforts:['low']};
+  const chat = new ChatSession({local:selected,chatModel:selected,reply:replyLocal}, () => {});
+  let requests = [], lookups = 0, revoke = false;
+  t.mock.method(global,'fetch',async (url, options) => {
+    if (url === 'http://127.0.0.1:8888/search') {
+      lookups++;
+      return Response.json({results:[]});
+    }
+    if (url.endsWith('/show')) return Response.json({capabilities:['completion','tools'],thinking:{values:['low']}});
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    if (request.tools.some(tool => tool.function.name === 'lookup_web')) {
+      if (revoke) chat.resetAccess('workspace changed');
+      return Response.json({message:{tool_calls:[toolCall]},done:true});
+    }
+    return Response.json({message:{content:'Guide answer'},done:true});
+  });
+  /** @param {string} draft @param {string} tag @param {boolean} web
+   * @param {{attachment?: {text:string}, options?: {reviewPrompt:string}, dispatches?:number}} [settings] */
+  async function send(draft, tag, web, {attachment, options, dispatches = 0} = {}) {
+    requests = [];
+    lookups = 0;
+    assert.ok(chat.setAccess({web}));
+    assert.ok(chat.send(draft,'low',attachment,undefined,options));
+    await new Promise(setImmediate);
+    assert.ok(requests.length);
+    assert.ok(requests.every(request => request.model === tag && request.think === 'low'));
+    assert.equal(lookups,dispatches);
+    return chat.entries.at(-1);
+  }
+  await send('What is the current status of our migration?',qwenProfiles.guide,true);
+  await send('Do not search the web. Debug this stack trace.',qwenProfiles.code,true);
+  assert.match((await send(mixedReview,qwenProfiles.review,true)).searchNotice,/separate public request/);
+  await send(publicRequest,qwenProfiles.research,false);
+  await send(publicRequest,qwenProfiles.research,true,{attachment:{text:'private attachment'}});
+  await send(publicRequest,qwenProfiles.review,true,{options:{reviewPrompt:'Inspect the existing result.'}});
+  revoke = true;
+  assert.equal((await send(publicRequest,qwenProfiles.research,true)).status,'failed');
+  assert.equal(requests.length,1);
+  revoke = false;
+  assert.equal((await send(publicRequest,qwenProfiles.research,true,{dispatches:1})).status,'completed');
+});
 
 function streamingChat() {
   const turns = [];

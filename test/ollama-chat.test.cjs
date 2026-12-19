@@ -4,6 +4,7 @@ const {localChatModel, replyLocal} = require('../src/providers/ollama-chat.cjs')
 const {Research} = require('../src/workspace/research.cjs');
 const {CodexSession} = require('../src/codex/codex-session.cjs');
 const {ChatSession} = require('../src/conversations/chat-session.cjs');
+const {qwenProfiles} = require('../src/providers/local-routing.cjs');
 
 const tag = 'example:local';
 const info = {capabilities:['completion','tools'], thinking:{values:[false,'low','high'],default:'high'}};
@@ -116,28 +117,38 @@ test('SearXNG gets only a public query, never history or workspace evidence', as
   const research = new Research({web:true,files:true},undefined,()=>true,ref=>refs.push(ref));
   research.localSearchDraft = 'Search the web for Ollama release notes';
   const metadata = {url:'https://example.org/release',title:'Release'};
+  const privateContext = [
+    {role:'user',content:'HISTORY_MARKER'},
+    {role:'assistant',content:'ATTACHMENT_MARKER'},
+    {role:'tool',tool_name:'read',content:'WORKSPACE_MARKER'},
+    {role:'tool',tool_name:'local_time',content:'CLOCK_MARKER'},
+  ];
   let rounds = 0, lookups = 0;
   t.mock.method(global, 'fetch', async (url, options) => {
     assert.equal(options.redirect, 'error');
     if (url === 'http://127.0.0.1:8888/search') {
       lookups++;
       assert.equal(options.method,'POST');
-      assert.equal(options.body.toString(),'q=Ollama+release+notes&format=json');
+      assert.deepEqual([...options.body], [['q','Ollama release notes'], ['format','json']]);
+      assert.doesNotMatch(options.body.toString(), /_MARKER/);
       return Response.json({results:[{...metadata,content:'Release notes'}, {url:'file:///private'}]});
     }
     if (url.endsWith('/show')) return Response.json(info);
     const body = JSON.parse(options.body);
     if (!rounds++) {
       assert.deepEqual(body.tools.map(tool => tool.function.name), ['lookup_web']);
-      assert.doesNotMatch(JSON.stringify(body), /private history|workspace_read/);
+      assert.equal(body.messages.length,2);
+      assert.equal(body.messages[0].role,'system');
+      assert.deepEqual(body.messages[1],{role:'user',content:research.localSearchDraft});
+      assert.doesNotMatch(JSON.stringify(body.messages), /_MARKER|local_time|workspace/);
       return Response.json({message:{content:'Planning', tool_calls:[{function:{name:'lookup_web',arguments:{query:'Ollama release notes'}}}]},done:true});
     }
-    assert.ok(body.messages.some(message => message.content === 'private history'));
+    assert.deepEqual(body.messages.slice(1, 5), privateContext);
     assert.deepEqual(body.tools.map(tool => tool.function.name), ['local_time','project','list','search','read']);
     assert.match(body.messages.at(-1).content, /https:\/\/example\.org\/release/);
     return Response.json({message:{content:'Answer'},done:true});
   });
-  const answer = await replyLocal({tag}, [{role:'user',content:'private history'},
+  const answer = await replyLocal({tag:qwenProfiles.research}, [...privateContext,
     {role:'user',content:research.localSearchDraft}], 'low', new AbortController().signal, d => chunks.push(d), research,'balanced');
   assert.equal(answer,'Answer');
   assert.deepEqual(chunks,['Answer']);
@@ -148,9 +159,39 @@ test('SearXNG gets only a public query, never history or workspace evidence', as
 test('a failed local search reports SearXNG availability and produces no references', async t => {
   const {lookupPublicWeb} = require('../src/providers/searxng.cjs');
   const research = new Research({web:true},undefined,()=>true,assert.fail);
+  research.localSearchDraft = 'Search the web for Ollama release notes';
   t.mock.method(global, 'fetch', async () => new Response(null,{status:403}));
   await assert.rejects(lookupPublicWeb('Ollama release notes',research,new AbortController().signal),
     {code:'searxng_unavailable'});
+});
+
+test('the public lookup rejects malformed, multiple and overlong calls before dispatch', async t => {
+  const lookup = query => ({function:{name:'lookup_web',arguments:{query}}});
+  const cases = [
+    [], [lookup(null)], [lookup(' ')], [lookup('first\nsecond')], [lookup('a'.repeat(513))],
+    [lookup('a'), lookup('b')], [{function:{name:'lookup_web',arguments:'{"query":"a"}'}}],
+    [{function:{name:'lookup_web',arguments:{query:'a',extra:'private'}}}],
+    [{function:{name:'local_time',arguments:{}}}],
+  ];
+  for (const calls of cases) {
+    await t.test(JSON.stringify(calls).slice(0, 85), async t => {
+      let rounds = 0;
+      const outcomes = [];
+      const research = new Research({web:true},undefined,()=>true,assert.fail,
+        (tool,outcome) => outcomes.push([tool,outcome]));
+      research.localSearchDraft = 'Search the web for Ollama release notes';
+      t.mock.method(global,'fetch',async (url, options) => {
+        if (url.endsWith('/show')) return Response.json(info);
+        assert.equal(url,'http://127.0.0.1:11434/api/chat');
+        if (!rounds++) return Response.json({message:{tool_calls:calls},done:true});
+        assert.match(JSON.parse(options.body).messages.at(-1).content, /search did not run|lookup did not run/);
+        return Response.json({message:{content:'Local evidence only'},done:true});
+      });
+      assert.equal(await replyLocal({tag:qwenProfiles.research}, [], 'low', new AbortController().signal,
+        () => {}, research, 'balanced'), 'Local evidence only');
+      assert.deepEqual(outcomes,[['lookup_web','rejected']]);
+    });
+  }
 });
 
 test('Guide asks for a final answer after eight rounds and blocks further tools', async t => {

@@ -47,13 +47,13 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
     const canReview = entry.proposal && entry.status === 'completed';
     const activity = record?.live ? codex.entries?.find(e => e.taskId === record.id)?.activities ?? [] : [];
     const signature = JSON.stringify([latest, record, entry.dismissed, activity.length, activity.at(-1)?.status,
-      entry.references, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
+      entry.references, entry.searchNotice, canReview, chat.busy, codex.busy, codex.loading, codex.error, codex.needsLogin, codex.model?.id,
       codex.cwd, record?.live && codex.taskStatus, !!handover.pending]);
     if (container.renderKey === signature) return;
     container.renderKey = signature;
     const expanded = container.querySelector('.task-activity')?.open;
     container.replaceChildren();
-    container.hidden = !record && !canReview && !entry.references?.length;
+    container.hidden = !record && !canReview && !entry.references?.length && !entry.searchNotice;
     if (container.hidden) return;
     const add = (tag, text, parent = container) => {
       const node = document.createElement(tag);
@@ -61,6 +61,7 @@ export function createResearch(post, nextId, handover, preferences, getAssessmen
       parent.append(node);
       return node;
     };
+    if (entry.searchNotice) add('p', entry.searchNotice);
     if (entry.references?.length) {
       const details = add('details','');
       add('summary', 'Research · ' + entry.references.length, details);

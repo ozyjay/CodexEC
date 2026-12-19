@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {guideRoute, qwenProfiles, workProfile} = require('../src/providers/local-routing.cjs');
 
+/** @type {[string, keyof typeof qwenProfiles, boolean][]} */
 const cases = [
   ['What is the current status of our migration?', 'guide', false],
   ['Check the latest release against our internal status.', 'guide', false],

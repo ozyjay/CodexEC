@@ -51,6 +51,12 @@ class Research {
     if (!this.authorised()) throw Error('Research permissions changed.');
   }
 
+  checkPublicSearch(signal) {
+    this.check(signal);
+    if (!this.access.web || !this.localSearchDraft) throw Error('Public lookup is not authorised.');
+    return this.localSearchDraft;
+  }
+
   async resolve(relative, signal, skillPath = false) {
     this.check(signal);
     if (!this.root || typeof relative !== 'string' || !relative || path.isAbsolute(relative)) throw Error(blocked);

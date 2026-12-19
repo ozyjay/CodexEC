@@ -2,8 +2,8 @@ const endpoint = 'http://127.0.0.1:8888/search';
 const maximumResponseBytes = 1024 * 1024;
 
 async function lookupPublicWeb(query, research, signal) {
-  research.check(signal);
-  if (typeof query !== 'string' || !query.trim() || query.length > 512 || /[\r\n]/.test(query)) {
+  research.checkPublicSearch(signal);
+  if (typeof query !== 'string' || !query.trim() || query.length > 512 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(query)) {
     research.logTool('lookup_web', 'rejected');
     return 'Search query rejected. Use the available evidence and disclose that the search did not run.';
   }
@@ -24,7 +24,7 @@ async function lookupPublicWeb(query, research, signal) {
     }
     const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (!Array.isArray(payload?.results)) throw Error('Invalid search response.');
-    research.check(signal);
+    research.checkPublicSearch(signal);
     const results = [];
     const seen = new Set();
     for (const result of payload.results) {
@@ -43,7 +43,7 @@ async function lookupPublicWeb(query, research, signal) {
     research.logTool('lookup_web', 'completed');
     return results.length ? JSON.stringify(results) : 'SearXNG returned no usable results.';
   } catch {
-    research.check(signal);
+    research.checkPublicSearch(signal);
     research.logTool('lookup_web', 'unavailable');
     throw Object.assign(Error('SearXNG is unavailable. Start it on 127.0.0.1:8888 with JSON search enabled, or turn off Web search.'), {
       code:'searxng_unavailable',

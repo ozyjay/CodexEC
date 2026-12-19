@@ -7,8 +7,8 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 ## Milestones
 
 - [x] M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
-- [ ] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
-- [ ] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
+- [x] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
+- [x] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
 - [ ] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
 - [ ] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 - [ ] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
@@ -34,7 +34,7 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
+M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
 
 ## Activity
 
@@ -47,3 +47,19 @@ Added a conservative Guide routing decision and table-driven cases for explicit 
 ### Guide · M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
 
 The routing and Ollama chat suites passed 25 tests. The route exposes search permission separately from the profile.
+
+### Work · M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
+
+Bound each public lookup to an automatic Research turn with current Web search permission. Review notices explain how to request research separately.
+
+### Guide · M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
+
+Mocked HTTP recorded zero dispatches for private, opt-out, review, attachment, disabled and revoked cases, and one for the eligible request.
+
+### Work · M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
+
+Kept the lookup prompt and POST form isolated, and validated the generated call and query before dispatch.
+
+### Guide · M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
+
+The routing, Chat session and Ollama suites passed 42 tests. Synthetic history, attachment, workspace and clock markers stayed outside the lookup prompt and form. Type checking passed.

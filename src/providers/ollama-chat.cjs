@@ -1,5 +1,6 @@
 const {lookupPublicWeb} = require('./searxng.cjs');
 const { localInfo } = require('./ollama-assessment.cjs');
+const {qwenProfiles} = require('./local-routing.cjs');
 const {guideInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
 const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -23,7 +24,8 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     guideInstructions(research?.access),
     diagramInstructions,
   ].join('\n')}, ...history];
-  const search = research?.localSearchDraft && research.tools.find(group => group.name === 'web')?.tools[0];
+  const search = model.tag === qwenProfiles.research && research?.localSearchDraft
+    ? research.tools.find(group => group.name === 'web')?.tools[0] : undefined;
   const functions = new Map();
   for (const group of research?.tools ?? []) {
     if (!['workspace','conatus_clock'].includes(group.name)) continue;
@@ -35,18 +37,19 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     const current = await localChatModel(model.tag, signal);
     if (effort && !current.efforts.includes(effort)) throw Error('Thinking level unavailable.');
     const searching = !!search && round === 0;
-    if (searching) research.check(signal);
     if (searching && !current.tools) throw Error('The local research model needs tool support for web search.');
     const finalRound = round === maxResearchRounds;
     if (finalRound) messages.push({role:'user', content:
       'Research is complete. Do not call any more tools. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
-    const tools = searching ? [{type:'function', function:search}]
+    const tools = searching ? [{type:'function', function:{
+      name:search.name, description:search.description, parameters:search.parameters,
+    }}]
       : current.tools && !finalRound ? Array.from(functions.values(), item => item.tool) : [];
     // The lookup model can see only the current public request during the web round.
     // Conversation history and workspace tools become available after the lookup.
     const input = searching ? [
       {role:'system', content:'Call lookup_web once with concise public search terms drawn only from this request. Omit identifying or sensitive data. Do not answer yet.'},
-      {role:'user', content:research.localSearchDraft},
+      {role:'user', content:research.checkPublicSearch(signal)},
     ] : messages;
     const response = await fetch('http://127.0.0.1:11434/api/chat', {
       method:'POST', signal, redirect:'error', headers:{'Content-Type':'application/json'},
@@ -81,11 +84,13 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
       const call = assistant.tool_calls[0]?.function;
       if (call?.name === search.name && assistant.tool_calls.length === 1) {
         const args = call.arguments;
-        const query = args && typeof args === 'object' && 'query' in args ? args.query : undefined;
+        const query = args && typeof args === 'object' && Object.keys(args).length === 1 &&
+          Object.hasOwn(args, 'query') && 'query' in args ? args.query : undefined;
         const content = await lookupPublicWeb(query, research, signal);
         messages.push({role:'assistant',content:'',tool_calls:assistant.tool_calls},
           {role:'tool',tool_name:search.name,content});
       } else {
+        research.logTool('lookup_web', 'rejected');
         messages.push({role:'system',content:'The web lookup did not run. Tell the user that no web evidence was retrieved.'});
       }
       continue;
