@@ -80,7 +80,7 @@ class WorkflowApplication {
       throw Error('Milestone approval changed.');
     const proposal = this.tasks.continuation({chat:w.chat,codex:w.codex,draft:w.plan.pending[0],reviewId},previous);
     if (workflow.workFallback !== undefined) {
-      proposal.request.effort = workEffort(w.plan.pending[0],proposal.preview.model,workflow.workFallback);
+      Object.assign(proposal.request,workEffort(w.plan.pending[0],proposal.preview.model,workflow.workFallback));
     }
     const automation = {goal:w.goal,plan:w.plan,adaptive:w.adaptive,effort:w.effort,
       ...(workflow.localReview && {localReview:true}),

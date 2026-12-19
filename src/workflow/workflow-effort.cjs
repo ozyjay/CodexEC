@@ -24,10 +24,11 @@ const risk = /\b(?:auth\w*|permission\w*|access control|security|concurren\w*|ra
 const routine = /\b(?:typos?|spelling|punctuation|wording|copy|labels?|README|docs?|documentation|comments?)\b/i;
 
 function workEffort(title, model, fallback) {
-  const level = risk.test(title) ? 'high' :
+  const recommendation = risk.test(title) ? 'high' :
     routine.test(title) && title.length <= 160 ? 'low' :
-    /\b(?:add|implement|build|update|fix|test|verify|extract|introduce|replace)\b/i.test(title) ? 'medium' : fallback;
-  return supported(model,level) ? level : fallback;
+    /\b(?:add|implement|build|update|fix|test|verify|extract|introduce|replace)\b/i.test(title) ? 'medium' : undefined;
+  const applied = !!recommendation && supported(model,recommendation);
+  return {recommendation, applied, effort:applied ? recommendation : fallback};
 }
 
 // An uncertain result, a correction, recovery or final sign-off always needs

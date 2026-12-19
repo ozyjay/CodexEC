@@ -27,8 +27,10 @@ function planBenchmark(doc, rows) {
   const checks = rows.filter(r => r.kind === 'check' && flows.has(r.workflow));
   const remote = checks.filter(r => r.provider === 'chatgpt');
   const localReviews = matched.filter(r=>r.localReview).length;
-  const turns = [...matched.filter(r=>!r.localReview),...remote].map(({kind,start,end,model,effort,total,input,cached,output,reasoning,status}) =>
-    ({kind,start,end,model,effort,total,input,cached,output,reasoning,status}));
+  const turns = [...matched.filter(r=>!r.localReview),...remote].map(
+    ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,recommendation,applied}) =>
+      ({kind,start,end,model,effort,total,input,cached,output,reasoning,status,step,
+        ...(recommendation && {recommendation,applied:applied === true})}));
   const brief = objective(doc).trim().replace(/\r\n/g,'\n');
   return {brief,report:{kind:'conatus',revision:matched[0].revision,
     objectiveHash:createHash('sha256').update(brief).digest('hex'),

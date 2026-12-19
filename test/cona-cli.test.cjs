@@ -39,6 +39,10 @@ test('a headless dispatch needs explicit continuation consent before any state i
     { encoding: 'utf8' });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /explicitly select --run-until-complete/);
+  const adaptive = spawnSync(process.execPath, [cli, 'run', 'pending.md', '--workspace', workspace, '--state-dir', state,
+    '--chatgpt', '--adapt-work-effort'], { encoding: 'utf8' });
+  assert.equal(adaptive.status, 1);
+  assert.match(adaptive.stderr, /--adapt-work-effort requires --run-until-complete/);
   assert.ok(!existsSync(state));
 });
 
@@ -47,7 +51,8 @@ test('benchmark reads the selected plan’s retained usage and emits portable JS
   const directory = planStateDirectory(state, workspace, 'complete.md');
   prepareState(directory);
   const rows = [
-    { kind: 'codex', task: 'task', workflow: 'workflow', end: Date.parse(workTime), model: 'work' },
+    { kind: 'codex', task: 'task', workflow: 'workflow', end: Date.parse(workTime), model: 'work',
+      step: 1, effort: 'low', recommendation: 'low', applied: true },
     { kind: 'chat', automatic: true, workflow: 'workflow', end: Date.parse(guideTime), model: 'guide' },
   ];
   await openStorage(directory).update('usage.local.v1', { rows });
@@ -57,13 +62,17 @@ test('benchmark reads the selected plan’s retained usage and emits portable JS
   assert.equal(report.kind, 'conatus');
   assert.equal(report.milestones, 1);
   assert.deepEqual(report.turns.map(turn => turn.model), ['work', 'guide']);
+  assert.equal(report.turns[0].step, 1);
+  assert.equal(report.turns[0].effort, 'low');
+  assert.equal(report.turns[0].recommendation, 'low');
+  assert.equal(report.turns[0].applied, true);
 });
 
 test('the CLI continues only after Guide verifies each saved milestone', {
   timeout: 10000, skip: process.platform === 'win32' && 'Fixture uses a POSIX executable',
 }, async t => {
   const { workspace, state, plans } = fixtures(t);
-  const next = 'M2 - Finish the fixture';
+  const next = 'M2 - Document the fixture in README.md';
   const log = join(workspace, 'work-requests.jsonl');
   writeFileSync(join(plans, 'pending.md'), plan.replace('fixture\n\n## Decisions', 'fixture\n- [ ] ' + next + '\n\n## Decisions'));
   const executable = join(workspace, 'codex');
@@ -104,13 +113,16 @@ if (process.argv.includes('--version')) {
     return new Response(JSON.stringify({ message: { content: JSON.stringify(reply) }, done: true }) + '\n');
   });
   const status = await main(['run', 'pending.md', '--workspace', workspace, '--state-dir', state,
-    '--ollama', 'fixture', '--codex-path', executable, '--run-until-complete']);
+    '--ollama', 'fixture', '--codex-path', executable, '--run-until-complete', '--adapt-work-effort']);
   assert.equal(status, 0);
   assert.equal(reviews, 2);
   const work = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.equal(work.length, 2);
   assert.match(work[0], /Current user request\n\nM1 - Check the fixture/);
-  assert.match(work[1], /Current user request\n\nM2 - Finish the fixture/);
+  assert.ok(work[1].includes('Current user request\n\n' + next));
+  const usage = openStorage(planStateDirectory(state, workspace, 'pending.md')).get('usage.local.v1');
+  const decisions = usage.rows.filter(row => row.kind === 'codex');
+  assert.deepEqual(decisions.map(row => [row.recommendation, row.applied]), [[undefined, false], ['low', false]]);
   const archived = readFileSync(join(plans, 'completed', 'pending.md'), 'utf8');
   assert.equal(Array.from(archived.matchAll(/^- \[x\] M\d - /gm)).length, 2);
   assert.match(archived, /^### Guide · complete · /m);

@@ -17,13 +17,14 @@ const help = `Cona · run a saved Conatus milestone plan
   npm run cona -- plans [--workspace DIR]
   npm run cona -- run PLAN.md [--workspace DIR] (--chatgpt | --ollama TAG)
       [--guide-model ID] [--guide-effort LEVEL] [--work-model ID] [--work-effort LEVEL]
-      [--workspace-reads] [--run-until-complete] [--codex-path FILE] [--state-dir DIR]
+      [--workspace-reads] [--run-until-complete] [--adapt-work-effort] [--codex-path FILE] [--state-dir DIR]
   npm run --silent cona -- benchmark PLAN.md [--workspace DIR] [--state-dir DIR]
 
 Guide web search and repository skill reads are off. Workspace reads are opt-in.
 Run until complete grants approval for verified milestone continuation in this process.
-Without it, each dispatch needs an interactive confirmation. Codex keeps its own sandbox
-and approval policy. Checkouts and plan state are separate from the VS Code sidebar.
+Otherwise each dispatch needs an interactive confirmation. With run until complete,
+adapt Work effort uses local rules for later milestones after verified progress.
+Codex keeps its own sandbox and approval policy. CLI state is separate from the VS Code sidebar.
 `;
 
 const common = { workspace: { type: 'string' } };
@@ -41,6 +42,7 @@ const commands = {
     'work-effort': { type: 'string' },
     'workspace-reads': { type: 'boolean' },
     'run-until-complete': { type: 'boolean' },
+    'adapt-work-effort': { type: 'boolean' },
     'codex-path': { type: 'string' },
   },
 };
@@ -48,7 +50,7 @@ const commands = {
 /** @typedef {{
  * help?:boolean, workspace?:string, 'state-dir'?:string, chatgpt?:boolean, ollama?:string,
  * 'guide-model'?:string, 'guide-effort'?:string, 'work-model'?:string, 'work-effort'?:string,
- * 'workspace-reads'?:boolean, 'run-until-complete'?:boolean, 'codex-path'?:string
+ * 'workspace-reads'?:boolean, 'run-until-complete'?:boolean, 'adapt-work-effort'?:boolean, 'codex-path'?:string
  * }} CliFlags
  */
 
@@ -67,11 +69,15 @@ function options(args) {
   if (!statSync(workspace).isDirectory()) throw Error('Choose a local workspace folder.');
   if (command === 'run' && (!!values.chatgpt === !!values.ollama)) throw Error('Choose exactly one of --chatgpt and --ollama TAG.');
   if (values.ollama && values['guide-model']) throw Error('The Ollama tag selects the local Guide model.');
+  if (values['adapt-work-effort'] && !values['run-until-complete']) {
+    throw Error('--adapt-work-effort requires --run-until-complete.');
+  }
   return {
     command, workspace, plan: positionals[0], root: stateRoot(values['state-dir']), ollama: values.ollama,
     guideModel: values['guide-model'], guideEffort: values['guide-effort'], workModel: values['work-model'],
     workEffort: values['work-effort'], workspaceReads: values['workspace-reads'] === true,
-    runUntilComplete: values['run-until-complete'] === true, codexPath: values['codex-path'],
+    runUntilComplete: values['run-until-complete'] === true, adaptiveWork: values['adapt-work-effort'] === true,
+    codexPath: values['codex-path'],
   };
 }
 
@@ -116,7 +122,8 @@ async function runMilestones(config, services, doc, prompt, signal) {
   const { workflow, application, chat, codex, tasks, handover } = services;
   const workEffort = effort(codex.model, config.workEffort, 'Work');
   const guideEffort = effort(chat.connection.chatModel, config.guideEffort, 'Guide');
-  write('Work · ' + codex.model.id + ' · ' + (workEffort || 'default') + ' · Codex ' + services.resolver.selected.version);
+  write('Work · ' + codex.model.id + ' · ' + (workEffort || 'default') + ' · Codex ' + services.resolver.selected.version +
+    (config.adaptiveWork ? ' · adapt later Work effort' : ''));
   write('Guide · ' + chat.connection.chatModel.id + ' · ' + (guideEffort || 'default') +
     (config.workspaceReads ? ' · workspace reads enabled' : ''));
   const automation = () => {
@@ -125,7 +132,8 @@ async function runMilestones(config, services, doc, prompt, signal) {
     const current = state ? services.plans.check(state.project) : services.plans.check(doc.project);
     return { goal: current.goal, plan: { pending: current.plan.pending, notes: current.plan.notes },
       planTask: state?.task, version: workflow.version, effort: guideEffort, adaptive: false,
-      ...(config.runUntilComplete && { runUntilComplete: true }) };
+      ...(config.runUntilComplete && { runUntilComplete: true }),
+      ...(config.adaptiveWork && { adaptiveWork: true }) };
   };
 
   if (workflow.state) {

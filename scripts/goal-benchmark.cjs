@@ -145,6 +145,7 @@ function reconcile(plan,work) {
   rows.forEach((row,i)=>{
     const turn = primary[i];
     if (turn.start < row.start-1000 || Math.abs(turn.end-row.end)>2000 || row.model !== turn.model ||
+        (row.effort !== undefined && turn.effort !== undefined && row.effort !== turn.effort) ||
         ![turn,turn.counters].some(sample=>sample && fields.every(k=>row[k] === undefined || row[k] === sample[k])))
       throw Error('Work rollout does not match the plan measurements.');
     for (const k of [...fields,'reasoning','source','responses','compacted']) if (turn[k] !== undefined) row[k] = turn[k];
@@ -170,25 +171,62 @@ function summarise(rows) {
     models:[...new Set(rows.map(r=>r.model))],efforts:[...new Set(rows.map(r=>r.effort).filter(Boolean))]};
 }
 
-function compare(plan,goal) {
-  if (plan.kind !== 'conatus' || goal.kind !== 'goal' ||
-      !/^[a-f0-9]{64}$/.test(plan.objectiveHash) || plan.objectiveHash !== goal.objectiveHash)
-    throw Error('Goal and plan acceptance criteria differ.');
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(plan.revision) || plan.revision !== goal.revision)
+function requireMatchedInputs(plan, baseline, kind) {
+  if (plan.kind !== 'conatus' || baseline.kind !== kind ||
+      !/^[a-f0-9]{64}$/.test(plan.objectiveHash) || plan.objectiveHash !== baseline.objectiveHash)
+    throw Error('Run types or acceptance criteria differ.');
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(plan.revision) || plan.revision !== baseline.revision)
     throw Error('Starting revisions differ or are unavailable.');
+}
+
+function usageDelta(first, second) {
+  return Object.fromEntries(['total','uncachedInput','cachedInput','output','activeMs','elapsedMs']
+    .map(key => [key, second[key] - first[key]]));
+}
+
+function compare(plan,goal) {
+  requireMatchedInputs(plan,goal,'goal');
   const work = summarise(plan.turns.filter(r=>r.kind==='codex'));
   const guide = summarise(plan.turns.filter(r=>r.kind==='chat'));
   const conatus = summarise(plan.turns), standalone = summarise(goal.turns);
   const primary = summarise(goal.turns.filter(t=>t.kind==='codex'));
   if (work.models.length !== 1 || !work.models[0] || primary.models.length !== 1 || work.models[0] !== primary.models[0])
     throw Error('Use the same Work model for both runs.');
-  const delta = Object.fromEntries(['total','uncachedInput','cachedInput','output','activeMs','elapsedMs']
-    .map(k=>[k,conatus[k]-standalone[k]]));
+  const delta = usageDelta(standalone,conatus);
   const approvalUsage = rows => sumUsage(rows.filter(t=>t.kind==='guardian'));
   return {conatus,standalone,conatusMinusStandalone:delta,work,guide,primary,
     approvals:{conatus:approvalUsage(plan.turns),standalone:approvalUsage(goal.turns)},
     milestones:plan.milestones,corrections:plan.corrections,localChecks:plan.localChecks,localReviews:plan.localReviews,
     scope:'Reported tokens and timing only. Check both outputs against the same acceptance tests before interpreting differences.'};
+}
+
+function comparePlans(fixed, adaptive) {
+  requireMatchedInputs(adaptive,fixed,'conatus');
+  if (fixed.milestones !== adaptive.milestones) throw Error('Use the same completed milestones in both runs.');
+  function summarisePlan(plan) {
+    const work = plan.turns.filter(r => r.kind === 'codex');
+    const guide = plan.turns.filter(r => r.kind === 'chat');
+    if (guide.some(r => !r.effort) || work.some(r => !r.effort)) throw Error('Work and Guide effort measurements are required.');
+    return {
+      total: summarise(plan.turns), work: summarise(work), guide: summarise(guide),
+      decisions: work.map(({step,effort,recommendation,applied}) => ({step,effort,recommendation,applied})),
+      corrections: plan.corrections, approvals: sumUsage(plan.turns.filter(r=>r.kind==='guardian')),
+    };
+  }
+  const first = summarisePlan(fixed), second = summarisePlan(adaptive);
+  if (first.work.models.length !== 1 || !first.work.models[0] || second.work.models.length !== 1 ||
+      first.work.models[0] !== second.work.models[0])
+    throw Error('Use the same Work model for both runs.');
+  if (first.guide.models.length !== 1 || !first.guide.models[0] || second.guide.models.length !== 1 ||
+      first.guide.models[0] !== second.guide.models[0] || first.guide.efforts.length !== 1 ||
+      second.guide.efforts.length !== 1 || first.guide.efforts[0] !== second.guide.efforts[0])
+    throw Error('Use the same Guide model and fixed effort for both runs.');
+  if (first.work.efforts.length !== 1 || first.decisions[0].effort !== second.decisions[0].effort ||
+      first.decisions.some(turn => turn.effort !== first.work.efforts[0] || turn.recommendation) ||
+      second.decisions[0].recommendation ||
+      !second.decisions.slice(1).some(turn => turn.recommendation))
+    throw Error('Use fixed Work effort in the baseline and record adaptive Work recommendations in the second run.');
+  return {fixed:first,adaptive:second,adaptiveMinusFixed:usageDelta(first.total,second.total),milestones:fixed.milestones};
 }
 
 // Each fresh Work thread has independent counters and can start after a
@@ -214,15 +252,16 @@ async function main(args) {
   if (action === 'audit' && a) return audit(read(a));
   if (action === 'work' && a && b) return reconcile(read(a),await workRollouts(args.slice(2)));
   if (action === 'goal' && a) return rollout(a);
+  if (action === 'compare-plans' && a && b && !c) return comparePlans(read(a),read(b));
   if (action === 'compare' && a && b) {
     const plan = read(a);
     return compare(c ? reconcile(plan,await workRollouts(args.slice(3))) : plan, read(b));
   }
-  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl> [...], goal <rollout.jsonl> or compare <plan.json> <goal.json> [work-rollout.jsonl ...].');
+  throw Error('Use audit <metrics.json>, work <plan.json> <work.jsonl> [...], goal <rollout.jsonl>, compare <plan.json> <goal.json> [work-rollout.jsonl ...], or compare-plans <fixed.json> <adaptive.json>.');
 }
 
 if (require.main === module) main(process.argv.slice(2)).then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{
   console.error(error instanceof SyntaxError ? 'Invalid benchmark JSON.' : error.message);
   process.exitCode = 1;
 });
-module.exports = {audit,rollout,reconcile,summarise,compare};
+module.exports = {audit,rollout,reconcile,summarise,compare,comparePlans};

@@ -5,7 +5,7 @@ const path = require('node:path');
 const {tmpdir} = require('node:os');
 const {execFileSync} = require('node:child_process');
 const {planBenchmark} = require('../src/usage/plan-benchmark.cjs');
-const {compare,rollout,reconcile} = require('../scripts/goal-benchmark.cjs');
+const {compare,comparePlans,rollout,reconcile} = require('../scripts/goal-benchmark.cjs');
 
 const revision = 'a'.repeat(40);
 const doc = {goal:'Build tracker',plan:{pending:[],completed:[{title:'Persist entries'}],notes:'Offline'},
@@ -58,6 +58,29 @@ test('portable benchmark compares equivalent work, counts cumulative usage once 
   assert.equal(result.conatusMinusStandalone.activeMs,0);
   assert.equal(result.guide.total,110);
   assert.equal(result.localChecks,1);
+});
+
+test('paired plan comparison preserves Work decisions and rejects unmatched Guide effort',t=>{
+  const {dir,report} = fixture(t);
+  const [work,guide] = report.turns;
+  const fixed = {...report,milestones:2,turns:[
+    {...work,step:1,effort:'medium'},{...guide,step:1,effort:'medium'},
+    {...work,step:2,start:work.start+8000,end:work.end+8000,effort:'medium'},
+    {...guide,step:2,start:guide.start+8000,end:guide.end+8000,effort:'medium'},
+  ]};
+  const adaptive = structuredClone(fixed);
+  Object.assign(adaptive.turns[2],{effort:'low',recommendation:'low',applied:true,output:5,total:105});
+  const files = [path.join(dir,'fixed.json'),path.join(dir,'adaptive.json')];
+  fs.writeFileSync(files[0],JSON.stringify(fixed));
+  fs.writeFileSync(files[1],JSON.stringify(adaptive));
+  const result = JSON.parse(execFileSync(process.execPath,
+    ['scripts/goal-benchmark.cjs','compare-plans',...files],{encoding:'utf8'}));
+  assert.deepEqual(result.adaptive.decisions[1],{step:2,effort:'low',recommendation:'low',applied:true});
+  assert.equal(result.adaptiveMinusFixed.total,-5);
+  assert.equal(result.adaptive.guide.total,result.fixed.guide.total);
+  assert.throws(()=>comparePlans(fixed,fixed),/record adaptive Work recommendations/);
+  adaptive.turns[3].effort = 'low';
+  assert.throws(()=>comparePlans(fixed,adaptive),/same Guide model and fixed effort/);
 });
 
 test('a plan can span distinct Work rollouts with independent counters and milestone commits',t=>{

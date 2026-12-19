@@ -142,7 +142,12 @@ test('routine review bounds checklist context while recovery keeps every title a
 
 test('automatic Work effort never requests unsupported levels',()=>{
   const {workEffort} = require('../src/workflow/workflow-effort.cjs');
-  assert.equal(workEffort('Fix intermittent failure',{efforts:['low','medium']},'medium'),'medium');
-  assert.equal(workEffort('Add a view',{efforts:['low','medium']},'low'),'medium');
-  assert.equal(workEffort('Fix README typo',{efforts:[]},''),'');
+  assert.deepEqual(workEffort('Fix intermittent failure',{efforts:['low','medium']},'medium'),
+    {recommendation:'high',applied:false,effort:'medium'});
+  assert.deepEqual(workEffort('Add a view',{efforts:['low','medium']},'low'),
+    {recommendation:'medium',applied:true,effort:'medium'});
+  assert.deepEqual(workEffort('Fix README typo',{efforts:[]},''),
+    {recommendation:'low',applied:false,effort:''});
+  assert.deepEqual(workEffort('Unspecified',{efforts:['low','medium']},'medium'),
+    {recommendation:undefined,applied:false,effort:'medium'});
 });

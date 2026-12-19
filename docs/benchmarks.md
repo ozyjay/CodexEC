@@ -4,6 +4,8 @@
 
 Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-comparison) for synthetic tests of local rules and optional model checkers.
 
+Use the [paired TestLean plan](plans/fixed-vs-adaptive-work-effort.md) to measure the effect of adaptive Work effort on a complete CLI run with a fixed Guide. Reconcile both plan JSON files with their Work rollouts, then use `node scripts/goal-benchmark.cjs compare-plans fixed.json adaptive.json`. The report includes the Work decisions, Work and Guide totals, approval usage and the difference from the fixed run.
+
 ## Compare a plan with a standalone Codex goal
 
 Before dispatch, record the effective sandbox, approval policy and approval reviewer for each arm. Check Cona's settings for workspace reads, shared Work summaries, automatic milestone dispatch and local milestone commits. Use existing approval within its documented scope. Record time spent waiting for permission as elapsed time, and report any change to the dispatch policy during the run. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)

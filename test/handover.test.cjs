@@ -2455,6 +2455,9 @@ test('Open plan reconnects a renamed and retitled plan only after confirmation a
 
 test('opted-in continuation uses the checklist and retains the first Work effort as fallback', async t=>{
   const f = projectFixture(t);
+  const {Metrics} = require('../src/usage/metrics.cjs');
+  const metrics = new Metrics(f.tasks.storage,()=>{},assert.fail);
+  f.codex.metrics = metrics;
   f.codex.model.efforts.push('medium','high');
   const plan = {notes:'',pending:['Edit label','Fix intermittent race','Check spelling in README','Unspecified']};
   f.chat.connection.reply = async () => JSON.stringify({...trackerEvidence,review:'Verified.',
@@ -2462,6 +2465,8 @@ test('opted-in continuation uses the checklist and retains the first Work effort
   await f.application.run({...f.request,effort:'medium',automation:{...f.config,plan,adaptiveWork:true,runUntilComplete:true}});
   await finish();
   assert.deepEqual(f.tasks.tasks.map(r=>r.effort),['medium','high','low','medium']);
+  assert.deepEqual(metrics.rows.filter(row=>row.kind === 'codex').map(row=>[row.step,row.recommendation,row.applied]),
+    [[1,undefined,false],[2,'high',true],[3,'low',true],[4,undefined,false]]);
   assert.equal(f.workflow.workFallback,undefined);
   assert.equal(f.workflow.state.stage,'complete');
 });
