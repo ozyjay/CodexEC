@@ -10,7 +10,7 @@ async function request(path, signal, body) {
       body: JSON.stringify(body),
     }),
   });
-  if (!response.ok) throw new Error('Ollama request failed.');
+  if (!response.ok) throw Object.assign(new Error('Ollama request failed.'), {status:response.status});
   return response.json();
 }
 
@@ -44,12 +44,38 @@ const format = {
 
 async function localInfo(model, signal) {
   // Recheck the tag before sending any text in case it now points to a cloud model.
-  if (!model || /[:-]cloud$/i.test(model)) throw Error('Choose a local model.');
-  const info = await request('show', signal, { model });
-  if (!isLocal(info) || !info.capabilities?.includes('completion')) {
-    throw new Error('Choose a local completion model.');
+  if (!model || /[:-]cloud$/i.test(model)) throw localModelError(model, 'ollama_non_local');
+  let info;
+  try {
+    info = await request('show', signal, { model });
+  } catch (error) {
+    signal.throwIfAborted();
+    throw localModelError(model, error instanceof Error && 'status' in error && error.status === 404
+      ? 'ollama_missing_model' : 'ollama_model_unavailable');
+  }
+  signal.throwIfAborted();
+  if (!info || !isLocal(info) || !Array.isArray(info.capabilities) || !info.capabilities.includes('completion')) {
+    throw localModelError(model, 'ollama_non_local');
   }
   return info;
+}
+
+const modelRecovery = {
+  ollama_missing_model: 'This tag is missing. Restore the tag or select an installed Ollama model.',
+  ollama_non_local: 'Choose a local completion model or restore this tag to a local completion model.',
+  ollama_model_unavailable: 'Check that Ollama is running on 127.0.0.1:11434, then retry.',
+  ollama_no_tools: 'This model lacks tool support. Restore the profile or select a tool-capable local model. In Guide, you can turn off Web search to use local evidence.',
+  ollama_unsupported_effort: 'The selected thinking effort is unavailable. Choose a supported effort or restore the profile.',
+};
+
+/** @param {string} model @param {keyof typeof modelRecovery} code */
+function localModelError(model, code) {
+  return Object.assign(Error('Ollama · ' + model + '. ' + modelRecovery[code]), {code});
+}
+
+/** @param {string} model @param {string | undefined} code */
+function localModelFailure(model, code) {
+  if (code && Object.hasOwn(modelRecovery, code)) return localModelError(model, /** @type {keyof typeof modelRecovery} */ (code)).message;
 }
 
 async function describeLocalModel(model, signal) {
@@ -99,4 +125,4 @@ async function assessWithOllama(model, input, signal) {
   };
 }
 
-module.exports = { localInfo, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };
+module.exports = { localInfo, localModelError, localModelFailure, listLocalModels, describeLocalModel, briefWithOllama, assessWithOllama };

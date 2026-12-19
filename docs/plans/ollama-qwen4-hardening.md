@@ -9,7 +9,7 @@ Keep private Guide requests local even when Web search is on. Make automatic Qwe
 - [x] M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
 - [x] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
 - [x] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
-- [ ] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
+- [x] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
 - [ ] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 - [ ] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
 - [ ] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
@@ -34,7 +34,7 @@ For live verification, use Run Conatus (F5) with all four profiles and local Sea
 
 ## Next action
 
-M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
+M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
 
 ## Activity
 
@@ -63,3 +63,11 @@ Kept the lookup prompt and POST form isolated, and validated the generated call 
 ### Guide · M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
 
 The routing, Chat session and Ollama suites passed 42 tests. Synthetic history, attachment, workspace and clock markers stayed outside the lookup prompt and form. Type checking passed.
+
+### Work · M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
+
+Added recovery messages that name the affected local tag. Guide and Work check the selected tag, effort and required tool support before dispatch.
+
+### Guide · M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
+
+The Ollama and Codex suites passed 34 tests, with zero fallback requests when preflight failed. A fixed local model still replied using the selected effort. Type checking passed.

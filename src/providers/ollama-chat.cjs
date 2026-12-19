@@ -1,5 +1,5 @@
 const {lookupPublicWeb} = require('./searxng.cjs');
-const { localInfo } = require('./ollama-assessment.cjs');
+const {localInfo, localModelError} = require('./ollama-assessment.cjs');
 const {qwenProfiles} = require('./local-routing.cjs');
 const {guideInstructions} = require('../workspace/project-guidance.cjs');
 const diagramInstructions = require('../workspace/diagram-instructions.cjs');
@@ -8,10 +8,18 @@ const maxResearchRounds = 8;
 
 async function localChatModel(tag, signal) {
   const info = await localInfo(tag, signal);
-  const efforts = levels.filter(value => info.thinking?.values?.includes(value));
+  const values = Array.isArray(info.thinking?.values) ? info.thinking.values : [];
+  const efforts = levels.filter(value => values.includes(value));
   return {id:'ollama/' + tag, tag, name:tag, efforts,
     defaultEffort:efforts.includes(info.thinking?.default) ? info.thinking.default : efforts[0] ?? '',
     tools:info.capabilities.includes('tools')};
+}
+
+async function checkLocalChatModel(tag, effort, signal, requireTools) {
+  const current = await localChatModel(tag, signal);
+  if (effort && !current.efforts.includes(effort)) throw localModelError(tag, 'ollama_unsupported_effort');
+  if (requireTools && !current.tools) throw localModelError(tag, 'ollama_no_tools');
+  return current;
 }
 
 async function replyLocal(model, history, effort, stop, onDelta, research, length) {
@@ -34,10 +42,8 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
     }
   }
   for (let round = 0; round <= maxResearchRounds; round++) {
-    const current = await localChatModel(model.tag, signal);
-    if (effort && !current.efforts.includes(effort)) throw Error('Thinking level unavailable.');
     const searching = !!search && round === 0;
-    if (searching && !current.tools) throw Error('The local research model needs tool support for web search.');
+    const current = await checkLocalChatModel(model.tag, effort, signal, searching);
     const finalRound = round === maxResearchRounds;
     if (finalRound) messages.push({role:'user', content:
       'Research is complete. Do not call any more tools. Answer my original request now using the evidence gathered. State any gaps or uncertainty.'});
@@ -109,4 +115,4 @@ async function replyLocal(model, history, effort, stop, onDelta, research, lengt
   }
 }
 
-module.exports = {localChatModel, replyLocal};
+module.exports = {localChatModel, checkLocalChatModel, replyLocal};

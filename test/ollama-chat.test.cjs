@@ -53,6 +53,80 @@ test('a tag redirected to cloud blocks Chat and Codex before dispatch', async t 
   assert.equal(session.threadId,undefined);
 });
 
+test('automatic Guide preflight names the affected tag and preserves the selected effort', async t => {
+  const profile = qwenProfiles.research;
+  /** @type {[Response, string, RegExp][]} */
+  const expected = [
+    [new Response('private backend error',{status:404}), 'ollama_missing_model', /Restore the tag/],
+    [Response.json({...info,remote_model:'private cloud model'}), 'ollama_non_local', /local completion model/],
+    [Response.json({...info,capabilities:['completion']}), 'ollama_no_tools', /turn off Web search/],
+    [Response.json({...info,thinking:{values:['high']}}), 'ollama_unsupported_effort', /Choose a supported effort/],
+  ];
+  const checked = [];
+  t.mock.method(global,'fetch',async (url, options) => {
+    assert.equal(url,'http://127.0.0.1:11434/api/show');
+    const {model} = JSON.parse(options.body);
+    checked.push(model);
+    return model === qwenProfiles.guide ? Response.json(info) : expected[checked.length - 2][0];
+  });
+  const selected = {...await localChatModel(qwenProfiles.guide, new AbortController().signal),automatic:true};
+  const failures = [];
+  const chat = new ChatSession({chatModel:selected,local:selected,reply:replyLocal}, () => {}, undefined,
+    (_reason, _attempt, details) => failures.push(details));
+  chat.setAccess({web:true});
+  for (const [_response, code, recovery] of expected) {
+    assert.ok(chat.send('Search the web for Ollama releases.','low'));
+    await new Promise(setImmediate);
+    const entry = chat.entries.at(-1);
+    assert.equal(entry.status,'failed');
+    assert.equal(entry.ollama,profile);
+    assert.equal(entry.effort,'low');
+    assert.ok(entry.error.includes(profile));
+    assert.match(entry.error,recovery);
+    assert.doesNotMatch(entry.error,/private/i);
+    assert.deepEqual(failures.at(-1),{code});
+  }
+  assert.deepEqual(checked,[qwenProfiles.guide,profile,profile,profile,profile]);
+});
+
+test('fixed Ollama selection still sends an explicit public prompt to the selected model only', async t => {
+  const calls = [];
+  t.mock.method(global,'fetch',async (url, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(request.model,tag);
+    calls.push(url);
+    if (url.endsWith('/show')) return Response.json({...info,capabilities:['completion']});
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    assert.equal(request.think,'low');
+    assert.deepEqual(request.tools,[]);
+    return Response.json({message:{content:'Local answer'},done:true});
+  });
+  const model = await localChatModel(tag, new AbortController().signal);
+  const chat = new ChatSession({chatModel:model,local:model,reply:replyLocal}, () => {});
+  chat.setAccess({web:true});
+  assert.ok(chat.send('Search the web for Ollama releases.','low'));
+  await new Promise(setImmediate);
+  assert.equal(chat.entries.at(-1).reply,'Local answer');
+  assert.equal(calls.length,3);
+});
+
+test('Work stops before thread creation if the selected Code tag loses tools', async t => {
+  t.mock.method(global,'fetch',async (url, options) => {
+    assert.equal(url,'http://127.0.0.1:11434/api/show');
+    assert.deepEqual(JSON.parse(options.body),{model:qwenProfiles.code});
+    return Response.json({...info,capabilities:['completion']});
+  });
+  const session = new CodexSession({onChange(){},canUseWorkspace:()=>true});
+  session.ollama = qwenProfiles.code;
+  session.model = {id:qwenProfiles.code,efforts:[]};
+  session.server = {request:assert.fail};
+  assert.ok(session.send('Synthetic task',''));
+  await new Promise(setImmediate);
+  assert.equal(session.entries[0].status,'failed');
+  assert.match(session.entries[0].error,/qwen4-code:64k.*tool support/);
+  assert.equal(session.threadId,undefined);
+});
+
 test('local Codex rejects an unexpected endpoint, provider or model', async () => {
   const session = new CodexSession({onChange(){}});
   session.ollama = tag;

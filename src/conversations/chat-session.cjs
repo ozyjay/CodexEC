@@ -3,6 +3,7 @@ const { Research } = require('../workspace/research.cjs');
 const { OpenAI } = require('openai');
 const { turnText } = require('../handover/handover.cjs');
 const { isUsageLimit } = require('../providers/chatgpt-assessment.cjs');
+const { localModelFailure } = require('../providers/ollama-assessment.cjs');
 
 const streamIntervalMs = Math.round(1000 / 30);
 
@@ -33,6 +34,7 @@ const diagnosticCodes = new Set([
   'context_length_exceeded', 'rate_limit_exceeded', 'server_error', 'content_filter',
   'ollama_unavailable', 'ollama_stream_error', 'ollama_length', 'ollama_interrupted',
   'ollama_round_limit', 'ollama_batch_limit', 'ollama_tools_disabled', 'ollama_unknown_tool',
+  'ollama_missing_model', 'ollama_non_local', 'ollama_model_unavailable', 'ollama_no_tools', 'ollama_unsupported_effort',
 ]);
 
 function failureDetails(error) {
@@ -268,7 +270,8 @@ class ChatSession {
           } else if (error instanceof Error && 'code' in error && error.code === 'searxng_unavailable') {
             entry.error = error.message;
           } else {
-            entry.error = 'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.';
+            entry.error = localModelFailure(entry.ollama, details.code) ??
+              'Ollama could not finish this reply with ' + entry.ollama + '. Check the local server and model.';
           }
         }
         if (continuationRevision === undefined && details.code === 'subscription_sharing_unsupported_capability' && this.access.web &&

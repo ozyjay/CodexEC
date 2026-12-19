@@ -339,9 +339,8 @@ class CodexSession {
         }
       }
       if (this.ollama) {
-        const {localChatModel} = require('../providers/ollama-chat.cjs');
-        const local = await localChatModel(this.ollama, AbortSignal.timeout(5000));
-        if (!local.tools) throw Error('Select a local Ollama model with tool support for Codex.');
+        const {checkLocalChatModel} = require('../providers/ollama-chat.cjs');
+        await checkLocalChatModel(this.ollama, effort, AbortSignal.timeout(5000), true);
         if (this.active !== active) return;
         if (active.cancelled) return this.finish(active, 'interrupted');
       }
