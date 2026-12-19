@@ -1,10 +1,16 @@
 # Conatus project plans
 
-## Active
+## Next priority
 
-- [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md)
+- Implement [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md), starting with Effort Check model and effort recommendations. Defer further benchmark testing and comparisons until the adaptive implementation is ready to evaluate.
+
+## Other active work
+
 - [Guide and Work redesign](guide-work-redesign.md)
-- [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md) begins with Effort Check model and effort recommendations. Context allocation and adaptive execution remain queued.
+
+## Deferred
+
+- [Codex CLI, VS Code Codex and Cona benchmark](vscode-codex-vs-cona.md). Comparing Codex and Cona now is unlikely to inform the adaptive implementation.
 
 ## Superseded
 

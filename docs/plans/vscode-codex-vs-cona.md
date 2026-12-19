@@ -15,6 +15,8 @@ Compare acceptance, usage and intervention across three local workflows. Run a p
 
 ## Decisions and dependencies
 
+**Deferred** · Implement [Adaptive Intelligence Allocation](adaptive-intelligence-allocation.md) first. Pause benchmark preflights, measured runs and comparisons. A comparison at this stage is unlikely to inform the adaptive implementation. Revisit the benchmark when the adaptive implementation is ready to evaluate.
+
 Start from the TestLean benchmark baseline `72843b7`. Use a fresh worktree and conversation for each arm. Before freezing the task, give all three runners the same requirement to record the exact check command, exit code and case results after each milestone. Keep the independent acceptance file outside all three worktrees. Confirm that Guide can see check evidence in a preflight with a separate fixture.
 
 Run the CLI locally in its checkout and use single-folder VS Code windows for the other two arms. Record the CLI and extension versions, the effective Codex runtime, model, reasoning effort, service tier, account type, sandbox, approval policy and reviewer. Match these where possible and report differences. Disable automatic IDE context in the official extension if the setting is available, and start without unrelated files or selections. Set a fixed Guide model and effort in Cona. Keep adaptive effort and automatic milestone commits off. Run sequentially and record the order, approvals and interventions. Include recovery turns in measured usage.

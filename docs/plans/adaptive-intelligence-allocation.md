@@ -4,7 +4,9 @@
 
 Make adaptive intelligence allocation the primary long-term purpose of Conatus: dynamically allocate local and cloud capabilities, reasoning effort and relevant context throughout a task to achieve reliable outcomes with minimum unnecessary resource consumption.
 
-**Status** · The first advisory scope covers model and effort recommendations in Effort Check. [Codebase refactoring](completed/codebase-refactoring.md) is complete. Context allocation and adaptive execution remain queued.
+**Next priority** · Implement this plan, starting with model and effort recommendations in Effort Check. Defer further benchmark testing and [Codex versus Cona comparisons](vscode-codex-vs-cona.md) until the adaptive implementation is ready to evaluate. Keep the focused verification needed to deliver each milestone.
+
+[Codebase refactoring](completed/codebase-refactoring.md) is complete. Context allocation and adaptive execution follow the initial advisory scope.
 
 Maintain the unified Guide/Work experience as the secondary objective and first host for the allocation engine. Continue improving that experience while a suitable unified ChatGPT/Codex interface is unavailable; reassess its role as supported external integrations evolve. Do not recreate Codex execution capabilities unnecessarily.
 
