@@ -14,6 +14,12 @@
 - In every project plan, start at `- [ ] M1 - Outcome` and continue with `M2 - `, `M3 - ` and so on. Use a plain hyphen with one space on each side. Place any bold formatting after the prefix.
 - Count checked and unchecked milestones together. Keep completed titles stable. Copy the full numbered title into Next action and matching Work and Guide activity records so review evidence stays linked.
 
+## Approval review
+
+- The project maintainer approves using automatic approval review for eligible Conatus work. Reuse explicit approvals within their stated scope and duration.
+- Keep the configured sandbox and permission settings in force. Treat workspace trust, cloud sharing, automatic milestone dispatch, local milestone commits and pushes as separate actions. If review requires a fresh decision, report the specific action and reason, then continue work that does not depend on it.
+- For benchmark runs, record the configured reviewer and confirm the review settings before dispatch. Selecting **Run until complete** also selects local milestone commits. Clear that checkbox before dispatch when the benchmark excludes commits. See [the benchmark procedure](docs/benchmarks.md).
+
 ## Debugging Conatus
 
 - For live debugging, use VS Code’s **Run and Debug → Run Conatus** (F5). The [launch configuration](.vscode/launch.json) bundles the extension and starts an Extension Development Host with the debugger attached.

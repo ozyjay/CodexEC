@@ -102,6 +102,8 @@ To let Cona finish the checklist, choose **Work approvals → Run until complete
 
 Choosing **Run until complete** automatically ticks **Commit each verified milestone locally, including the plan**. Clear it before starting if you want automatic progress without Git commits. With commits enabled, Conatus waits for a successful commit before starting the next milestone. With **Review each task**, select the checkbox for each task you want committed.
 
+Codex can review eligible permission requests automatically when its configured approval reviewer supports it. The Work approval setting in Conatus controls milestone dispatch. Check the task review dialog for the Work approval choice, context sharing and local commits before dispatch. **Resume** restores Guide review authority. Check the next task review to grant automatic Work continuation again. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
+
 Guide saves its findings before Conatus attempts the commit. If the final commit fails, the checklist can still show **All milestones complete**. Check the automation message, Git status and history to confirm whether the final changes and plan were committed.
 
 Open the repository root on a local branch with an existing commit. Save your files and commit or stash existing changes first. Use Git with `git hook run` support. Conatus uses your Git identity, signing settings and commit hooks and never pushes.

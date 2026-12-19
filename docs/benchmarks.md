@@ -6,6 +6,8 @@ Use the [evaluation procedure](product-evaluation.md#reproduce-the-assessment-co
 
 ## Compare a plan with a standalone Codex goal
 
+Before dispatch, record the effective sandbox, approval policy and approval reviewer for each arm. Check Cona's settings for workspace reads, shared Work summaries, automatic milestone dispatch and local milestone commits. Use existing approval within its documented scope. Record time spent waiting for permission as elapsed time, and report any change to the dispatch policy during the run. [Codex sandbox and approvals](https://learn.chatgpt.com/docs/sandboxing)
+
 1. Use a clean Git checkout and a fresh Work thread. Keep the plan requirements stable. Enable local usage history if the run spans sessions. After Guide verifies the plan, run **Conatus: Export Plan Benchmark** from the Command Palette and select its completed Markdown file.
 2. Save the JSON tab as `plan.json` outside the repository. The separate plain text tab contains the goal, acceptance criteria and decisions. Review this text before sharing it. In a fresh standalone Codex thread on a clean checkout of the same starting commit, set that exact text as the goal. Use the same Work model, tools and environment. Wait for completion.
 3. On the standalone machine, use Node.js and [the portable benchmark script](../scripts/goal-benchmark.cjs). Copy just the script if needed. Run `node goal-benchmark.cjs goal /path/to/rollout.jsonl > goal.json` from its directory. Choose the dedicated thread under `~/.codex/sessions`. Transfer only `goal.json` back.
@@ -16,3 +18,9 @@ For response-level accounting, supply the Work rollout even when the totals look
 Use `node scripts/goal-benchmark.cjs audit codex-goal-metrics.json` to check an exported response ledger with primary and guardian totals independently of a matched benchmark. It excludes the post-goal reply. Only approval usage present in the supplied data can be counted.
 
 The comparison checks the objective digest, starting revision and Work model. It rejects missing measurements or a mixed standalone thread. Negative differences mean Conatus used less. Compare uncached input, cached input, output, active time and elapsed time separately. Active time counts overlapping requests once. Elapsed time includes pauses. The plan side includes Work, automatic Guide reviews and linked ChatGPT checks. Local checks are counted separately. Initial planning, unrelated sessions and account balances are excluded. Run the same acceptance tests on both results before drawing conclusions about efficiency.
+
+### Verification and recovery
+
+Before a pilot, check whether Conatus recognises its verification commands and records the exit codes in the Work summary. When Guide needs details from commands that the summary omits, retain a workspace-scoped record of the exact check commands, exit codes and case results for Guide to inspect with approved access. Keep the objective and acceptance criteria fixed through recovery.
+
+Track any manual Guide messages or verification-only Work follow-ups used to recover the plan. The standard plan export follows automatic review and recorded milestone activity. When a benchmark requires the full cost of recovery, reconcile those direct turns against the dedicated run's retained usage and include them once. The [TestLean pilot](plans/completed/standalone-codex-vs-cona-pilot.md) shows how missing Lake evidence affected the comparison.
