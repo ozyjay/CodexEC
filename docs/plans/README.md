@@ -2,7 +2,7 @@
 
 ## Active
 
-No active plans.
+- [Standalone Codex versus Cona pilot](standalone-codex-vs-cona-pilot.md)
 
 ## Queued
 
