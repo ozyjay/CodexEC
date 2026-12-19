@@ -85,13 +85,18 @@ class ChatSession {
    * @param {(record:{entries:object[]}, revision?:number) => void} [onSave]
    * @param {(reason:string, attempt:number, details:object) => void} [onFailure]
    * @param {(event:string, details:object) => void} [log]
+   * @param {Partial<Pick<ChatSession, 'workspace'|'preferences'|'metrics'>>} [options]
    */
-  constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}) {
+  constructor(connection, onChange, onSave = () => {}, onFailure = () => {}, log = () => {}, options = {}) {
+    const { workspace, preferences, metrics } = options;
     this.connection = connection;
     this.onChange = onChange;
     this.onSave = onSave;
     this.onFailure = onFailure;
     this.log = log;
+    this.workspace = workspace;
+    this.preferences = preferences;
+    this.metrics = metrics;
     /** @type {{web:boolean, files:boolean, skills?:boolean}} */
     this.access = {web:!connection.local, files:false};
     this.attempt = 0;

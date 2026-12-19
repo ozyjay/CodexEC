@@ -72,6 +72,7 @@ const workflowImports = new Map([
 function permitted(file, target) {
   const from = feature(file), to = feature(target);
   if (file === 'src/extension.cjs') return target.startsWith('src/');
+  if (from === 'src/extension-host') return target.startsWith('src/') && target !== 'src/extension.cjs';
   if (file === 'media/view.mjs') return target.startsWith('media/');
   if (file === rules) return false;
   if (file.startsWith('src/') && target === 'src/errors.cjs') return true;
@@ -106,6 +107,44 @@ function checkDependencies(sources) {
   }
 }
 
+function checkConstruction(file, source) {
+  const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  function visit(node) {
+    if (ts.isBinaryExpression(node) &&
+        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+        (ts.isPropertyAccessExpression(node.left) || ts.isElementAccessExpression(node.left)) &&
+        !(node.parent.parent === syntax && node.left.getText(syntax) === 'module.exports')) {
+      assert.fail(file + ': pass ' + node.left.getText(syntax) + ' through a constructor or factory argument');
+    }
+    if (ts.isCallExpression(node) && ['Object.assign', 'Object.defineProperty', 'Object.defineProperties', 'Reflect.set']
+        .includes(node.expression.getText(syntax))) {
+      assert.fail(file + ': configure services through constructor or factory arguments');
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(syntax);
+}
+
+test('activation and service factories pass dependencies through construction', () => {
+  for (const file of ['src/extension.cjs', 'src/extension-host/services.cjs']) {
+    checkConstruction(file, readFileSync(join(root, file), 'utf8'));
+  }
+});
+
+test('construction checks reject dependency assignments in activation and factory callbacks', () => {
+  const file = 'src/extension.cjs';
+  checkConstruction(file, 'const session = new CodexSession({ metrics });');
+  for (const source of [
+    'function activate() { session.metrics = metrics; }',
+    'function createSession() { session["metrics"] = metrics; }',
+    'function activate() { register(() => { session.metrics = metrics; }); }',
+    'function activate() { Object.assign(session, { metrics }); }',
+  ]) {
+    assert.throws(() => checkConstruction(file, source), /constructor or factory argument/);
+  }
+});
+
 test('host and sidebar imports respect feature boundaries and remain acyclic', () => {
   const sources = new Map();
   for (const base of ['src', 'media']) {
@@ -121,7 +160,8 @@ test('host and sidebar imports respect feature boundaries and remain acyclic', (
 
 test('entry points compose features and the host can load shared assessment rules', () => {
   checkDependencies(new Map([
-    ['src/extension.cjs', "require('./workflow/application.cjs'); require('./workflow/tasks.cjs')"],
+    ['src/extension.cjs', "require('./extension-host/services.cjs')"],
+    ['src/extension-host/services.cjs', "require('../workflow/application.cjs'); require('../workflow/tasks.cjs')"],
     ['src/workflow/application.cjs', "require('./workflow.cjs'); require('./guide-review.cjs')"],
     ['src/workflow/tasks.cjs', "require('../usage/task-result.cjs')"],
     ['src/workflow/workflow.cjs', "require('./workflow-transitions.cjs')"],
@@ -144,6 +184,8 @@ test('one-way boundary violations identify both modules without needing a cycle'
     ['src/workflow/tasks.cjs','src/codex/codex-session.cjs'],
     ['src/usage/nested/result.cjs','src/workflow/application.cjs'],
     ['src/providers/model.cjs','src/extension.cjs'],
+    ['src/providers/model.cjs','src/extension-host/services.cjs'],
+    ['src/extension-host/services.cjs','src/extension.cjs'],
     ['src/messages/commands.cjs','media/assessment/assessment-controller.mjs'],
     ['media/view.mjs','src/workflow/application.cjs'],
     ['media/composer/input.mjs','media/workflow/workflow.mjs'],

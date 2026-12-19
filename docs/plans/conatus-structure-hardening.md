@@ -6,8 +6,8 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 ## Milestones
 
-- [ ] M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
-- [ ] M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
+- [x] M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+- [x] M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
 - [ ] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
 - [ ] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
 - [ ] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
@@ -18,7 +18,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 ## Next action
 
-M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
 
 ## Activity
 
@@ -35,3 +35,15 @@ HEAD at recording · ffa2c3ce791077e05df18c3b0c2387e88397f1c3
 > Commands · 16 succeeded, 0 failed, 0 unconfirmed.
 > Verification · No recognised test result.
 > Outstanding · Review incomplete work or failures in Codex.
+
+### Verification · M1
+
+- Verified · M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+- Evidence · activate() is 36 lines. Named factories construct services and bind the sidebar and account actions. npm run check passed type checking and all 392 tests on Node.js 24.15.0. npm run bundle passed.
+- Documentation · The architecture milestone documents the new composition files.
+
+### Verification · M2
+
+- Verified · M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
+- Evidence · The activation and service factories pass session configuration, metrics and Handover callbacks at construction. All six dependency tests passed, including fixtures that reject property assignments and prohibited imports.
+- Documentation · The architecture milestone documents the construction check.

@@ -29,10 +29,14 @@ class Metrics {
   /** @type {(() => string) | undefined} */
   readRevision;
 
-  constructor(storage, notify, warn) {
+  /** @param {Partial<Pick<Metrics, 'readAllowance'|'readRevision'>>} [options] */
+  constructor(storage, notify, warn, options = {}) {
+    const { readAllowance, readRevision } = options;
     this.storage = storage;
     this.notify = data => { try { notify(data); } catch { warn(); } };
     this.warn = warn;
+    this.readAllowance = readAllowance;
+    this.readRevision = readRevision;
     this.tail = Promise.resolve();
     this.session = randomUUID();
     const saved = storage.get(key);

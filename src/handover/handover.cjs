@@ -37,11 +37,15 @@ class Handover {
   /** @type {Pick<import('../usage/metrics.cjs').Metrics, 'record'> | undefined} */
   metrics;
 
-  constructor(storage, stores, sessions, onError) {
+  /** @param {Partial<Pick<Handover, 'post'|'metrics'>>} [options] */
+  constructor(storage, stores, sessions, onError, options = {}) {
+    const { post, metrics } = options;
     this.storage = storage;
     this.stores = stores;
     this.sessions = sessions;
     this.onError = onError;
+    this.post = post;
+    this.metrics = metrics;
     this.links = storage.get(key) ?? [];
     this.linkWrites = Promise.resolve();
   }

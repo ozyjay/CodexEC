@@ -84,9 +84,9 @@ class CodexSession {
    * @param {{locate?:Function, canUseWorkspace?:(cwd:string)=>boolean, version?:string,
    *   onChange:()=>void, approve?:Function, modelPreference?:string,
    *   onSave?:(record:{entries:object[], threadId?:string, cwd?:string})=>void,
-   *   log?:(event:string, details:object)=>void}} options
+   *   log?:(event:string, details:object)=>void} & Partial<Pick<CodexSession, 'ollama'|'metrics'>>} options
    */
-  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {}, log = () => {} }) {
+  constructor({ locate, canUseWorkspace, version, onChange, approve, modelPreference = '', onSave = () => {}, log = () => {}, ollama, metrics }) {
     this.modelPreference = modelPreference;
     this.models = new Map();
     this.rejectedModels = new Set();
@@ -98,6 +98,8 @@ class CodexSession {
     this.requests = new RequestCoordinator();
     this.onSave = onSave;
     this.log = log;
+    this.ollama = ollama;
+    this.metrics = metrics;
     this.entries = [];
     this.tools = [];
     this.historyRevision = 0;

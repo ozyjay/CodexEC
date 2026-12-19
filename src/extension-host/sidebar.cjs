@@ -1,0 +1,86 @@
+const vscode = require('vscode');
+const { readFile } = require('node:fs/promises');
+const { createAssessments } = require('../assessment/assessment-host.cjs');
+const { createConversationHandlers } = require('../messages/conversation-handlers.cjs');
+const { createProviderHandlers } = require('../messages/provider-handlers.cjs');
+const { createMessageHandler } = require('../messages/extension-messages.cjs');
+const { qwenProfiles, workProfile } = require('../providers/local-routing.cjs');
+const { listLocalModels, assessWithOllama } = require('../providers/ollama-assessment.cjs');
+const { localChatModel } = require('../providers/ollama-chat.cjs');
+const apple = require('../providers/apple-assessment.cjs');
+const { localWorkspace } = require('../runtime/runtime-host.cjs');
+const { openWorkspaceFile } = require('../workspace/workspace-file.cjs');
+
+function createSidebarState() {
+  return {
+    /** @type {import('vscode').WebviewView | undefined} */
+    view: undefined,
+    /** @type {((reason: string) => void) | undefined} */
+    cancelAssessment: undefined,
+    showingMetrics: false,
+  };
+}
+
+function createSidebarProvider(context, sidebar, log, services, account) {
+  const { chat, session, tasks, handover, codexStore, chatStore, assessment, metrics, sessions,
+    connection, workflow, plans, application, publish, publishAssessment, workflowChanged, accessKey, providers } = services;
+  const { signInCodex, connectChatGPT, manageUsage, isSigningOut } = account;
+  const media = vscode.Uri.joinPath(context.extensionUri, 'media');
+  return {
+    async resolveWebviewView(view) {
+      sidebar.view = view;
+      const { webview } = view;
+      webview.options = { enableScripts: true, localResourceRoots: [media] };
+      const post = data => void webview.postMessage(data);
+      const checks = createAssessments({
+        webview, log, chat, session, tasks, handover, codexStore, assessment, metrics, getChecker:() => providers.checker,
+      });
+      const { cancelAssessment } = checks;
+      sidebar.cancelAssessment = cancelAssessment;
+      const isCurrent = () => sidebar.view === view;
+      const { globalState, workspaceState } = context;
+      const conversations = createConversationHandlers({
+        sessions, connection, chatStore, codexStore, handover, assessment, workflow, plans, tasks:application,
+        post, publish, workflowChanged, signInCodex, cancelAssessment, workspaceState, accessKey,
+        isCurrent, vscode, openFile: (file, line) => openWorkspaceFile(vscode, localWorkspace(), file, line),
+      });
+      const providerHandlers = createProviderHandlers({
+        providers, assessment, checks, sessions, chatStore, codexStore, handover, globalState, workspaceState,
+        publish, publishAssessment, post, connectChatGPT, manageUsage, isCurrent, isSigningOut,
+        window: vscode.window, apple, listLocalModels, localChatModel, assessWithOllama, qwenProfiles, workProfile,
+      });
+      const messages = webview.onDidReceiveMessage(createMessageHandler({
+        conversations, providers: providerHandlers, globalState, assessment, post, log, metrics,
+        setShowingMetrics: visible => { sidebar.showingMetrics = visible; },
+      }));
+      const visibility = view.onDidChangeVisibility(() => {
+        if (!view.visible) cancelAssessment('sidebar hidden');
+        else if (sidebar.showingMetrics) metrics.handle({action:'sync'});
+      });
+      view.onDidDispose(() => {
+        cancelAssessment('sidebar disposed');
+        visibility.dispose();
+        messages.dispose();
+        if (sidebar.view === view) {
+          sidebar.showingMetrics = false;
+          sidebar.cancelAssessment = undefined;
+          tasks.preview = undefined;
+          if (!chat.active) {
+            chat.resetAccess('sidebar disposed');
+            workflow.reconcile();
+          }
+          handover.clear();
+          sidebar.view = undefined;
+        }
+      });
+      const html = await readFile(vscode.Uri.joinPath(media, 'index.html').fsPath, 'utf8');
+      webview.html = html
+        .replace('{{version}}', context.extension.packageJSON.version)
+        .replace('{{build}}', process.env.CONATUS_BUILD_NUMBER ?? 'development')
+        .replaceAll('{{cspSource}}', webview.cspSource)
+        .replace('{{media}}', webview.asWebviewUri(media).toString());
+    },
+  };
+}
+
+module.exports = { createSidebarState, createSidebarProvider };
