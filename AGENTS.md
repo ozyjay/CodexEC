@@ -9,6 +9,11 @@
 - Keep Chat and Codex routing explicit. A mode change invalidates advice from the previous mode.
 - When implementing protocol changes, check the public Codex App Server documentation and the schema for the CLI version under test. Use effort values supported by the selected mode and model.
 
+## Milestone numbering
+
+- In every project plan, start at `- [ ] M1 - Outcome` and continue with `M2 - `, `M3 - ` and so on. Use a plain hyphen with one space on each side. Place any bold formatting after the prefix.
+- Count checked and unchecked milestones together. Keep completed titles stable. Copy the full numbered title into Next action and matching Work and Guide activity records so review evidence stays linked.
+
 ## Debugging Conatus
 
 - For live debugging, use VS Code’s **Run and Debug → Run Conatus** (F5). The [launch configuration](.vscode/launch.json) bundles the extension and starts an Extension Development Host with the debugger attached.
