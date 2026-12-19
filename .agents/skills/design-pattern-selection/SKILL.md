@@ -10,3 +10,5 @@ Identify what varies today and what must remain stable. Trace actual callers and
 - Consider a Strategy when callers genuinely swap behaviours under one contract. In Conatus, shared controls alone do not justify merging Chat history and Codex thread management.
 
 Recommend the simplest option that handles the evidence. Explain its cost, what would justify revisiting it and how to verify the first incremental change. Keep analysis separate from permission to refactor.
+
+When writing or reviewing a project plan, follow [milestone numbering](../../../AGENTS.md#milestone-numbering). Start with `- [ ] M1 - Outcome`, continue with `M2 - ` and preserve the prefix in review records.

@@ -12,3 +12,5 @@ For implementation changes, check the full path from typing to sending. Exercise
 For live checks, follow the [Conatus debugging workflow](../../../AGENTS.md#debugging-conatus) and use **Run Conatus** (F5) in VS Code.
 
 For composer changes, exercise the narrow sidebar, keyboard disclosure and Escape. Check that the draft stays editable, the collapsed control fits in the toolbar and applying the suggestion updates the selector.
+
+When writing or reviewing a project plan, follow [milestone numbering](../../../AGENTS.md#milestone-numbering). Start with `- [ ] M1 - Outcome`, continue with `M2 - ` and preserve the prefix in review records.

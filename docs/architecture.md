@@ -195,6 +195,8 @@ The conversation handler schedules workflow reconciliation and execution only wh
 
 **Milestone plans.** Both Guide providers request a plain `Plan title:` and `Goal:` in the planning reply. The sidebar reads those lines before the checklist for a new plan and lets the user edit both fields before approval. This uses no separate model call or Effort Check request. A saved plan keeps its filename and heading.
 
+Guide requests consecutive milestone titles such as `- [ ] M1 - Add tests` and `- [ ] M2 - Verify recovery`. The prefix is part of the title and counts towards its 300-character limit. Keep it when ticking the box, recording activity or copying the first pending title to **Next action**. Review evidence matches the full title. Existing unnumbered plans remain readable.
+
 ProjectPlans owns the Markdown record under `docs/plans/` in one trusted local workspace. ProjectPlans archives finished records in `docs/plans/completed/` on final review or when listing plans. It resolves saved filenames in the active directory first, then the archive.
 
 WorkflowStore saves the filename and content hash alongside workflow metadata. On activation it reads the goal, ordered checklist, notes and evidence through ProjectPlans. Markdown and workspace writes are separate. If a referenced document changed before the workspace write finished, the restart transition uses the current checklist to determine whether the plan is complete or paused. Loading does not write progress or start Work.

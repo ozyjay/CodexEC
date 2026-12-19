@@ -1578,6 +1578,8 @@ test('project plans keep the checklist in Markdown and confirm only the next tas
 test('Guide plan suggestions require a checklist and accept plain or bold labels', async () => {
   const {suggestedPlan} = await import('../media/workflow/workflow.mjs');
   const steps = '- [ ] Check task recovery\n- [ ] Verify milestone commits';
+  const numbered = '- [ ] M1 - Check task recovery\n- [ ] M2 - Verify milestone commits';
+  assert.equal(suggestedPlan(numbered).pending,numbered);
   assert.deepEqual(suggestedPlan(steps),{pending:steps,title:'',goal:''});
   assert.deepEqual(suggestedPlan('Plan title: Example\nGoal: Sample\n- [ ] One task'),
     {pending:'',title:'',goal:''});

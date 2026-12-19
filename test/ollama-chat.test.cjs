@@ -20,6 +20,7 @@ test('local Chat streams selected effort, restricts tools and rechecks each roun
     if (url.endsWith('/show')) return Response.json(info);
     assert.equal(body.think,'low');
     assert.match(body.messages[0].content, /Plan title: .*\nGoal: /);
+    assert.ok(body.messages[0].content.includes('"- [ ] M1 - outcome", "- [ ] M2 - outcome"'));
     assert.deepEqual(body.tools.map(tool => tool.function.name), ['local_time']);
     if (!calls++) return Response.json({message:{tool_calls:[{function:{name:'local_time',arguments:{}}}]},done:true});
     assert.equal(body.messages.at(-1).role,'tool');

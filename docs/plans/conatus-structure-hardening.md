@@ -6,19 +6,19 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 ## Milestones
 
-- [ ] `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
-- [ ] Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
-- [ ] `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
-- [ ] `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
-- [ ] `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
-- [ ] `docs/plans/` given a status index distinguishing active from completed plans
-- [ ] Build artifacts confirmed ignored or relocated out of the repository root
+- [ ] M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+- [ ] M2 - Every cross-wiring assignment in `activate()` replaced by constructor or factory arguments, verified by `test/dependencies.test.cjs`
+- [ ] M3 - `docs/architecture.md` restructured with a scannable section per concern and a stable summary table at the top; no factual content lost
+- [ ] M4 - `README.md` split so install steps, provider setup and benchmark procedures are separately reachable
+- [ ] M5 - `CHANGELOG.md` `## Unreleased` regrouped into Added / Changed / Fixed with the closing prose moved to the release section
+- [ ] M6 - `docs/plans/` given a status index distinguishing active from completed plans
+- [ ] M7 - Build artifacts confirmed ignored or relocated out of the repository root
 
 ## Decisions and dependencies
 
 ## Next action
 
-`src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
 
 ## Activity
 
@@ -26,7 +26,7 @@ Reduce composition-root and documentation load in Conatus so the enforced archit
 
 <!-- conatus-work:649e75c148a8671a7e03d834c08b01fdd84ff565eabdeb048dd5fe7457680a9a -->
 
-Milestone · `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
+Milestone · M1 - `src/extension.cjs` decomposed into named service factories with no post-construction property assignment; `npm test` passes and `activate()` is under ~150 lines
 
 HEAD at recording · ffa2c3ce791077e05df18c3b0c2387e88397f1c3
 

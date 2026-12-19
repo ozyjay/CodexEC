@@ -190,11 +190,11 @@ For workflows without a project file, **Latest Work** in Guide shows the most re
 
 #### Track a multi-step plan
 
-Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Use one verifiable outcome per line, as in this refactoring plan.
+Ask Guide for a Markdown checklist. Choose **Review task → Automate → Milestones**. A reply with two or more unchecked Markdown items pre-fills the list. You can also type outcomes or paste a checklist. Number each plan from `M1 - ` and keep the number when you tick a milestone. Use one verifiable outcome per line.
 
-- [ ] Extract history selection and pass the unit tests.
-- [ ] Verify that switching providers preserves each conversation.
-- [ ] Update the documented history behaviour and run the full suite.
+- [ ] M1 - Extract history selection and pass the unit tests.
+- [ ] M2 - Verify that switching providers preserves each conversation.
+- [ ] M3 - Update the documented history behaviour and run the full suite.
 
 Edit the first task’s instructions before running. Add any decisions and dependencies. Leave milestones empty for a goal-only workflow. Plans support up to 30 outcomes of 300 characters each.
 

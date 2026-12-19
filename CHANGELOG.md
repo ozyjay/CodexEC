@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guide now requests numbered milestones (`M1 - `, `M2 - `, …) in new plans.
+
 - Added automatic local Qwen4 routing for Guide, Work, research and reviews, with optional public search through SearXNG.
 
 - Added a fresh Work conversation option that keeps a saved plan, its progress and recent evidence.

@@ -10,12 +10,12 @@ Maintain the unified Guide/Work experience as the secondary objective and first 
 
 ## Milestones
 
-- [ ] **Establish baseline and allocation contract** — inventory current Guide, Work, Effort Check, handover and usage capabilities after refactoring; define task-level and subtask-level decision contracts, permissions and measurable baselines.
-- [ ] **Implement advisory allocation engine** — produce explainable model, effort, context and execution recommendations from local rules, Apple Foundation Models, Ollama or an explicitly enabled economical cloud checker; validate against live capabilities.
-- [ ] **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
-- [ ] **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
-- [ ] **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
-- [ ] **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
+- [ ] M1 - **Establish baseline and allocation contract** — inventory current Guide, Work, Effort Check, handover and usage capabilities after refactoring; define task-level and subtask-level decision contracts, permissions and measurable baselines.
+- [ ] M2 - **Implement advisory allocation engine** — produce explainable model, effort, context and execution recommendations from local rules, Apple Foundation Models, Ollama or an explicitly enabled economical cloud checker; validate against live capabilities.
+- [ ] M3 - **Evaluate context preparation and allocation quality** — measure brief fidelity, classification accuracy, completed-task quality and total overhead against fixed configurations and existing Effort Check.
+- [ ] M4 - **Introduce bounded adaptive execution** — prototype opt-in, reviewed policies for eligible subtasks, progressive escalation and de-escalation at supported boundaries; retain explicit destination and approval controls.
+- [ ] M5 - **Add outcome feedback and budget awareness** — correlate actual usage and verification outcomes with decisions, distinguish estimates from observed data and adapt recommendations within user-approved limits.
+- [ ] M6 - **Evaluate and consolidate** — compare end-to-end outcomes with baselines, document trade-offs, verify privacy and failure recovery, and decide whether to retain, revise or disable each adaptive capability.
 
 ## Decisions and dependencies
 
@@ -82,7 +82,7 @@ For each milestone use focused unit and integration coverage, run `npm run check
 
 ## Next action
 
-**Establish baseline and allocation contract** — only after completion and verification of [codebase refactoring](completed/codebase-refactoring.md) and explicit activation. Inspect the resulting architecture, reuse the existing assessment and usage mechanisms, and define an advisory-first contract and benchmark protocol before writing execution changes.
+M1 - **Establish baseline and allocation contract** — only after completion and verification of [codebase refactoring](completed/codebase-refactoring.md) and explicit activation. Inspect the resulting architecture, reuse the existing assessment and usage mechanisms, and define an advisory-first contract and benchmark protocol before writing execution changes.
 
 ## Activity
 

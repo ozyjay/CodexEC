@@ -1,0 +1,41 @@
+# Ollama Qwen4 hardening
+
+## Goal
+
+Keep private Guide requests local even when Web search is on. Make automatic Qwen4 routing predictable across conversation, research, coding and review. When a model or search fails, show what happened and how to continue without silently changing provider, effort or permissions.
+
+## Milestones
+
+- [ ] M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+- [ ] M2 - Enforce search permission in src/conversations/chat-session.cjs and at dispatch. With mocked HTTP, assert zero SearXNG calls for denied cases, including revoked access and attachments. A valid public request with Web search on makes one lookup.
+- [ ] M3 - In test/ollama-chat.test.cjs, inspect both the isolated lookup prompt and the outgoing form. Seed history, attachments, workspace output and clock data with distinct markers. Prove none crosses the boundary. Reject malformed, multiple and overlong queries before dispatch.
+- [ ] M4 - Exercise missing tags, non-local models, missing tool support and unsupported effort after selection. Name the affected profile and recovery action. Assert no silent substitution or cloud retry. Verify manual Ollama selection still works.
+- [ ] M5 - Test empty, malformed, oversized and timed-out SearXNG responses. Distinguish no usable results from unavailable search. Show only validated, deduplicated links under Research. Never report a successful lookup when none ran.
+- [ ] M6 - Test cancellation during lookup and streaming, interrupted replies and exhausted tool rounds. Discard late output and references. At the round limit allow one tool-free answer, then stop. Confirm a fresh send succeeds without replaying the cancelled search.
+- [ ] M7 - Record the selected profile, search decision and outcome in Conatus logs. Test that prompts, queries, snippets and workspace content stay out of diagnostics. Align README.md, PRIVACY.md and docs/architecture.md with the verified behaviour.
+- [ ] M8 - Run npm test and the F5 checks below. Record the tested versions, observed routes, lookup counts and recovery results in Activity. Leave this milestone open if the live checks cannot run.
+
+## Decisions and dependencies
+
+Keep the four existing tags. Work uses Code. In Guide, task and explicit code reviews take precedence. An explicit public lookup can use Research. Otherwise use Code for debugging and coding, and Guide for ambiguous requests. A profile alone never authorises a lookup.
+
+Use these regression cases with Web search on.
+
+- “What is the current status of our migration?” → Guide, zero lookups.
+- “Do not search the web. Debug this stack trace.” → Code, zero lookups.
+- “Review this patch and look up the latest release.” → Review, zero lookups. Explain how to request research separately.
+- “Search the web for the latest Ollama release.” → Research, one lookup with a valid tool call. Repeat with Web search off and expect zero lookups.
+
+Only the current public request goes to the isolated query generator. SearXNG forwards generated terms to external engines. Isolation cannot guarantee removal of secrets typed into the request itself. Document this limitation. Use synthetic fixtures and stub both services in automated tests.
+
+Start with test/chat-session.test.cjs and test/ollama-chat.test.cjs. Preserve existing limits and safeguards where tests already pass. Keep Effort Check independent. Only an explicit user action applies a suggestion, and Send uses the selected effort while a check is pending.
+
+For live verification, use Run Conatus (F5) with all four profiles and local SearXNG. Exercise the cases above using public or synthetic data. Verify Work routing, cancel a lookup, retry with search disabled and confirm the next reply is clean. Simulate outages with test doubles to avoid changing the user's services.
+
+## Next action
+
+M1 - Fix Guide routing in src/providers/local-routing.cjs. Add table-driven tests for the examples below, mixed intents and quoted instructions. Assert both the selected profile and whether the request permits public search.
+
+## Activity
+
+Initial review at 0abd323 reproduced both the migration and debugging examples selecting Research. This establishes a routing defect. No outbound search was observed in the router-only check.
